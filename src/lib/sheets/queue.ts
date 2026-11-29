@@ -37,6 +37,8 @@ export interface QueueItem {
   adjustId?: string
   /** On an adjust: the id of the add it undoes. */
   undoOf?: string
+  /** Counts up with each confirmed save, to find the latest reply. */
+  savedOrder?: number
 }
 
 export interface QueueState {
@@ -63,6 +65,13 @@ export interface Entry {
   retryId: string | null
   /** Item whose "check the row" warning can be dismissed. */
   dismissId: string | null
+  /** Whether "+1" makes sense: the entry still counts as added. */
+  canRepeat: boolean
+  /**
+   * The sheet row's quantity from the latest save. Only on the newest entry for
+   * that row, and only while it can be trusted.
+   */
+  sheetTotal: number | null
 }
 
 export interface QueueDeps {
@@ -346,6 +355,7 @@ export class SheetQueue {
     if (reply.type === 'ok') {
       item.status = 'saved'
       item.result = { action: reply.action, quantity: reply.quantity }
+      item.savedOrder = 1 + Math.max(0, ...this.items.map((i) => i.savedOrder ?? 0))
       if (item.op === 'add' && item.undoRequested) this.queueAdjust(item)
       if (item.undoOf) {
         const add = this.find(item.undoOf)
@@ -437,22 +447,71 @@ function undoState(add: QueueItem, adjust: QueueItem | undefined): UndoState | n
   return add.status === 'unknown' ? 'undo_unconfirmed' : 'undoing'
 }
 
+/** Identifies a sheet row. Matches the Key column in Code.gs. */
+export function sheetKey(payload: EntryPayload): string {
+  return [payload.scryfallId, payload.finish, payload.condition, payload.language].join('|')
+}
+
+/**
+ * The quantity in each sheet row, from the replies. A row is left out when the
+ * latest reply may not match the sheet any more.
+ */
+function sheetTotals(items: QueueItem[]): Map<string, number> {
+  const rows = new Map<string, QueueItem[]>()
+  for (const item of items) {
+    const key = sheetKey(item.payload)
+    const row = rows.get(key)
+    if (row) row.push(item)
+    else rows.set(key, [item])
+  }
+  const totals = new Map<string, number>()
+  for (const [key, row] of rows) {
+    // Something is still on its way.
+    if (row.some(needsAttention)) continue
+    let latest = -1
+    row.forEach((item, i) => {
+      if (!item.result) return
+      if (latest < 0 || (item.savedOrder ?? 0) >= (row[latest].savedOrder ?? 0)) latest = i
+    })
+    if (latest < 0) continue
+    const item = row[latest]
+    // A retried save can be answered with the reply from its first attempt,
+    // which may be old by now. So can one that a retried save overtook.
+    const retried = (i: QueueItem) => i.retryBase > 0
+    if (retried(item) || (item.maybeSent && row.some((i) => i.result && retried(i)))) continue
+    // Later signs that the sheet differs: an unconfirmed save, or a failed undo.
+    const doubt = row
+      .slice(latest + 1)
+      .some((i) => i.status === 'unknown' || (i.op === 'adjust' && i.status === 'failed'))
+    if (doubt) continue
+    totals.set(key, item.result!.quantity)
+  }
+  return totals
+}
+
 /** One row per add, newest first, for Recent Entries. */
 export function recentEntries(items: QueueItem[]): Entry[] {
   const byId = new Map(items.map((i) => [i.id, i]))
+  const totals = sheetTotals(items)
   const entries: Entry[] = []
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]
     if (item.op !== 'add') continue
     const adjust = item.adjustId ? byId.get(item.adjustId) : undefined
     const unknown = [item, adjust].find((x) => x?.status === 'unknown' && !x.dismissed)
+    const undo = undoState(item, adjust)
+    const key = sheetKey(item.payload)
     entries.push({
       item,
-      undo: undoState(item, adjust),
+      undo,
       canUndo: canUndo(item),
       retryId: unknown && !unknown.needsCheck ? unknown.id : null,
       dismissId: unknown ? unknown.id : null,
+      canRepeat: undo === null && item.status !== 'failed',
+      sheetTotal: totals.get(key) ?? null,
     })
+    // Only the newest entry for a row shows its total.
+    totals.delete(key)
   }
   return entries
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { loadCodeGs } from '../../test/fakeAppsScript.ts'
 import { payload } from '../../test/fixtures.ts'
+import { statusText } from '../entryText.ts'
 import { faultyFetch, parseFaults } from '../devFaults.ts'
 import { holdSingleTab } from '../singleTab.ts'
 import { HISTORY_LIMIT, MAX_ATTEMPTS, recentEntries, SheetQueue, STORAGE_KEY } from './queue.ts'
@@ -385,6 +386,141 @@ describe('queue', () => {
     const q = makeQueue(scripted(OK).transport, storage)
     expect(q.add(payload())).toBe(false)
     expect(storage.getItem(STORAGE_KEY)).toBe('{broken')
+  })
+})
+
+describe('sheet totals and +1', () => {
+  /** A queue saving into the real Code.gs. `fail` answers the next requests. */
+  function sheetQueue(storage = memoryStorage()) {
+    const gs = loadCodeGs()
+    const real = createTransport('https://sheet', 'secret', (async (_u: unknown, init?: RequestInit) =>
+      new Response(JSON.stringify(gs.doPost(init!.body as string)))) as typeof fetch)
+    const fail: Reply[] = []
+    const q = makeQueue(async (request, signal) => fail.shift() ?? real(request, signal), storage)
+    q.start()
+    return { gs, q, fail }
+  }
+  const totals = (q: SheetQueue) => recentEntries(items(q)).map((e) => e.sheetTotal)
+  const addOne = async (q: SheetQueue, overrides = {}) => {
+    q.add(payload(overrides))
+    await run()
+  }
+
+  test('only the newest entry for a row shows its total, including after undo', async () => {
+    const { q, gs } = sheetQueue()
+    await addOne(q)
+    expect(totals(q)).toEqual([1])
+    await addOne(q)
+    expect(totals(q)).toEqual([2, null])
+    q.undo(entry(q).item.id)
+    await run()
+    expect(totals(q)).toEqual([1, null])
+    expect(statusText(entry(q))).toBe('undone · sheet total 1')
+    expect(gs.rows()[0][9]).toBe(1)
+  })
+
+  test('different rows have their own totals', async () => {
+    const { q } = sheetQueue()
+    await addOne(q, { quantity: 3 })
+    await addOne(q, { finish: 'foil' })
+    expect(totals(q)).toEqual([1, 3])
+    await addOne(q)
+    expect(totals(q)).toEqual([4, 1, null])
+    expect(statusText(entry(q))).toBe('merged · sheet total 4')
+  })
+
+  test('is hidden while a save for the row is waiting or unconfirmed', async () => {
+    const { q, fail } = sheetQueue()
+    await addOne(q)
+    fail.push(...Array<Reply>(MAX_ATTEMPTS).fill(TEMP))
+    q.add(payload())
+    await run()
+    expect(totals(q)).toEqual([null, null])
+    await run(EXHAUST)
+    expect(entry(q).item.status).toBe('unknown')
+    expect(totals(q)).toEqual([null, null])
+    // Still in doubt once dismissed: that save may or may not be in the sheet.
+    q.dismiss(entry(q).dismissId!)
+    expect(totals(q)).toEqual([null, null])
+    // A later save reports what the row really holds.
+    await addOne(q)
+    expect(totals(q)).toEqual([2, null, null])
+  })
+
+  test('is hidden after retrying an unconfirmed save, until a newer save', async () => {
+    const { q, fail } = sheetQueue()
+    fail.push(...Array<Reply>(MAX_ATTEMPTS).fill(TEMP))
+    q.add(payload())
+    await run(EXHAUST)
+    q.retry(entry(q).retryId!)
+    await run()
+    expect(entry(q).item.status).toBe('saved')
+    expect(totals(q)).toEqual([null])
+    await addOne(q)
+    expect(totals(q)).toEqual([2, null])
+  })
+
+  test('a stale reply that a retried save overtook is not shown', async () => {
+    const stored = (extra: Partial<QueueItem>) => ({
+      op: 'add', payload: payload(), status: 'saved', attempts: 1, retryBase: 0, maybeSent: false,
+      undoRequested: false, createdAt: 0, ...extra,
+    })
+    const q = makeQueue(
+      scripted(OK).transport,
+      memoryStorage(JSON.stringify({ items: [
+        stored({ id: 'a', retryBase: 8, savedOrder: 1, result: { action: 'merged', quantity: 2 } }),
+        // Lost its first reply, so this may be the answer from before 'a' was saved.
+        stored({ id: 'b', maybeSent: true, savedOrder: 2, result: { action: 'appended', quantity: 1 } }),
+      ] })),
+    )
+    expect(totals(q)).toEqual([null, null])
+  })
+
+  test('is hidden after a failed undo shows the sheet differs', async () => {
+    const { q, gs } = sheetQueue()
+    await addOne(q)
+    // The row is deleted by hand, so the undo finds nothing.
+    gs.sheets.get('Collection')!.rows.splice(1)
+    q.undo(entry(q).item.id)
+    await run()
+    expect(entry(q).undo).toBe('undo_failed')
+    expect(totals(q)).toEqual([null])
+  })
+
+  test('entries stored by an earlier version still load', () => {
+    const old = (id: string, quantity: number) => ({
+      id, op: 'add', payload: payload(), status: 'saved', attempts: 1, retryBase: 0,
+      maybeSent: false, undoRequested: false, createdAt: 0, result: { action: 'merged', quantity },
+    })
+    const q = makeQueue(
+      scripted(OK).transport,
+      memoryStorage(JSON.stringify({ items: [old('a', 1), old('b', 2)] })),
+    )
+    expect(totals(q)).toEqual([2, null])
+  })
+
+  test('+1 is offered unless the entry failed or is being undone', async () => {
+    const s = scripted(OK)
+    const q = makeQueue(s.transport)
+    q.start()
+    q.add(payload())
+    expect(entry(q).canRepeat).toBe(true)
+    await run()
+    expect(entry(q).canRepeat).toBe(true)
+    s.replies[0] = TEMP
+    q.undo(items(q)[0].id)
+    await run()
+    expect(entry(q)).toMatchObject({ undo: 'undoing', canRepeat: false })
+    await run(EXHAUST)
+    expect(entry(q)).toMatchObject({ undo: 'undo_unconfirmed', canRepeat: false })
+    s.replies[0] = { type: 'rejected', code: 'invalid', message: 'no' }
+    q.add(payload())
+    await run()
+    expect(entry(q)).toMatchObject({ item: { status: 'failed' }, canRepeat: false })
+    s.replies[0] = TEMP
+    q.add(payload())
+    await run(EXHAUST)
+    expect(entry(q)).toMatchObject({ item: { status: 'unknown' }, canRepeat: true })
   })
 })
 

@@ -1,7 +1,12 @@
 /** Readable wording for Recent Entries and the entry details dialog. */
 import type { Entry } from './sheets/queue.ts'
 
-export function statusText({ item, undo }: Entry): string {
+export function statusText(entry: Entry): string {
+  const total = entry.sheetTotal === null ? '' : ` · sheet total ${entry.sheetTotal}`
+  return `${saveText(entry)}${total}`
+}
+
+function saveText({ item, undo }: Entry): string {
   if (undo === 'undone') return 'undone'
   if (undo === 'undoing') return 'undoing…'
   if (undo === 'undo_unconfirmed') return 'undo not confirmed'
