@@ -438,6 +438,45 @@ describe('entry details', () => {
   })
 })
 
+describe('Scryfall section', () => {
+  const section = (name: string) =>
+    screen.getByRole('heading', { level: 3, name }).closest('section')!.textContent!
+
+  async function open(t: ReturnType<typeof setup>) {
+    await t.user.type(t.search(), 'm10 146')
+    t.enter()
+    t.loadImages()
+    t.enter()
+    await t.user.click(t.title('Lightning Bolt'))
+  }
+
+  test('holds the release date, prices, popularity and link', async () => {
+    const t = setup()
+    await open(t)
+    expect(section('Scryfall')).toBe(
+      'ScryfallReleased2009-07-17Prices in card dataNonfoil $1.00 · Foil $3.00' +
+        'EDHREC popularity rank159Open on Scryfall',
+    )
+    for (const moved of ['Released', 'Prices', 'popularity', 'Open on Scryfall']) {
+      expect(section('Printing')).not.toContain(moved)
+    }
+    // Last in its column.
+    const column = screen.getByRole('heading', { name: 'Scryfall' }).closest('section')!
+    expect(column.nextElementSibling).toBeNull()
+  })
+
+  test('has only the link without card data', async () => {
+    const t = setup()
+    await t.user.type(t.search(), 'm10 146')
+    t.enter()
+    t.loadImages()
+    t.enter()
+    t.rerender(null)
+    await t.user.click(t.title('Lightning Bolt'))
+    expect(section('Scryfall')).toBe('ScryfallOpen on Scryfall')
+  })
+})
+
 describe('preloader', () => {
   test('keeps few loads running and cancels unneeded ones', () => {
     vi.restoreAllMocks()

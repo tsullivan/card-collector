@@ -19,7 +19,15 @@ interface Props {
   onClose: () => void
 }
 
-function Rows({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
+function Rows({
+  title,
+  rows,
+  children,
+}: {
+  title: string
+  rows: [string, ReactNode][]
+  children?: ReactNode
+}) {
   return (
     <section>
       <h3 className="font-semibold">{title}</h3>
@@ -31,6 +39,7 @@ function Rows({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
           </div>
         ))}
       </dl>
+      {children}
     </section>
   )
 }
@@ -90,6 +99,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Set', `${payload.setName || 'Unknown set'} (${payload.set.toUpperCase()})`],
     ['Collector number', payload.collectorNumber],
   ]
+  const scryfallRows: [string, ReactNode][] = []
   if (printing) {
     const prices = finishesOf(printing)
       .map((f) => {
@@ -98,17 +108,16 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
       })
       .join(' · ')
     printingRows.push(
-      ['Released', printing.released],
       ['Printed language', languageText(printing.lang)],
-      ['Prices in card data', prices],
       ['Layout', words(printing.layout)],
     )
     if (printing.border) printingRows.push(['Border', words(printing.border)])
     if (printing.effects) {
       printingRows.push(['Frame effects', printing.effects.map(words).join(', ')])
     }
+    scryfallRows.push(['Released', printing.released], ['Prices in card data', prices])
     if (printing.kind === 'card' && printing.rank !== undefined) {
-      printingRows.push(['EDHREC popularity rank', printing.rank])
+      scryfallRows.push(['EDHREC popularity rank', printing.rank])
     }
   } else if (payload.details) {
     printingRows.push(['Token details', payload.details])
@@ -170,14 +179,16 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
                 entry are shown.
               </p>
             )}
-            <a
-              className="text-sm underline"
-              href={payload.scryfallUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open on Scryfall
-            </a>
+            <Rows title="Scryfall" rows={scryfallRows}>
+              <a
+                className="mt-1 inline-block text-sm underline"
+                href={payload.scryfallUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open on Scryfall
+              </a>
+            </Rows>
           </div>
         </div>
       </div>
