@@ -146,7 +146,8 @@ export function PrintingGrid(props: Props) {
 
   return (
     <section aria-label="Printings" className="mt-3">
-      <div ref={headerRef} className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
+      {/* `-top-1` covers the column's padding, so tiles can't show above the header. */}
+      <div ref={headerRef} className="sticky -top-1 z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
         <h2 className="font-semibold">{props.title}</h2>
         <span className="text-sm text-slate-500">
           {printings.length === props.total

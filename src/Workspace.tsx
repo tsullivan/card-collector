@@ -279,7 +279,9 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   })
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-3">
+    // Exactly one window tall, so the page never scrolls; the areas inside do.
+    // `overflow-clip` also stops focus or `scrollIntoView` from shifting the page.
+    <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-3 pb-2">
       <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <h1 className="text-xl font-bold">MTG Rapid Entry</h1>
         <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
@@ -302,8 +304,13 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         {message}
       </p>
 
-      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_22rem]">
-        <main>
+      {/*
+        Side by side, each column scrolls by itself. Stacked, they scroll together.
+        The scrolling areas are `relative` so that they contain screen-reader-only
+        text, and padded so that focus rings and the panel's flash aren't cut off.
+      */}
+      <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
+        <main className="relative p-1 md:min-h-0 md:overflow-y-auto">
           <SearchBar
             data={data}
             loading={!data && !cards.error}
@@ -358,7 +365,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
             />
           )}
         </main>
-        <aside className="md:sticky md:top-3 md:max-h-[calc(100vh-1.5rem)] md:overflow-y-auto">
+        <aside className="relative mt-2 p-1 md:mt-0 md:min-h-0 md:overflow-y-auto">
           <EntryPanel
             printing={printing}
             sets={data?.sets ?? null}
@@ -397,7 +404,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           />
         </aside>
       </div>
-      <footer className="mt-8 text-xs text-slate-500">
+      <footer className="pt-2 text-xs text-slate-500">
         Card data and images from{' '}
         <a className="underline" href="https://scryfall.com" target="_blank" rel="noreferrer">
           Scryfall

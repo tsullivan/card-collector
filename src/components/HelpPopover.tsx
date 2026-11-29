@@ -48,7 +48,7 @@ export function HelpPopover({ open, onToggle, onClose }: Props) {
           role="dialog"
           aria-label="Keyboard shortcuts"
           tabIndex={-1}
-          className="absolute right-0 z-20 mt-2 w-96 max-w-[90vw] rounded-lg border border-slate-300 bg-white p-3 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute right-0 z-20 mt-2 max-h-[75dvh] w-96 max-w-[90vw] overflow-y-auto rounded-lg border border-slate-300 bg-white p-3 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
           onKeyDown={(e) => {
             if (e.key === 'Escape') onClose()
           }}
