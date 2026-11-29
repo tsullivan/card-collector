@@ -1,0 +1,400 @@
+/** The entry screen: search → grid → details. */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { DataStatus } from './components/DataStatus.tsx'
+import { EntryPanel } from './components/EntryPanel.tsx'
+import type { EntrySettings } from './components/EntryPanel.tsx'
+import { HelpPopover } from './components/HelpPopover.tsx'
+import { PrintingGrid } from './components/PrintingGrid.tsx'
+import { RecentEntries } from './components/RecentEntries.tsx'
+import { SearchBar } from './components/SearchBar.tsx'
+import type { CardDataState } from './hooks/useCardData.ts'
+import { useHotkeys } from './hooks/useHotkeys.ts'
+import { useNameSearch } from './hooks/useNameSearch.ts'
+import { usePanelImage } from './hooks/usePanelImage.ts'
+import { useQueueState } from './hooks/useQueue.ts'
+import {
+  CONDITIONS,
+  defaultFinish,
+  defaultLanguage,
+  detailsText,
+  initialHighlight,
+  nextFinish,
+  priceFor,
+} from './lib/cards.ts'
+import type { Condition } from './lib/cards.ts'
+import type { NameEntry } from './lib/data/rank.ts'
+import { preferredSetFor } from './lib/data/sets.ts'
+import type { Finish, Printing } from './lib/data/types.ts'
+import { parseQuantity } from './lib/parseQuery.ts'
+import { ImagePreloader } from './lib/preload.ts'
+import { readPref, writePref } from './lib/prefs.ts'
+import { unsavedCount } from './lib/sheets/queue.ts'
+import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
+import type { EntryPayload } from './lib/sheets/transport.ts'
+import { filterPrintings, firstPrinting, sortedPrintings } from './lib/suggestions.ts'
+import type { Suggestion } from './lib/suggestions.ts'
+
+interface GridStage {
+  entry: NameEntry
+  /** From a set + number lookup. */
+  hitId?: string
+  /** The preferred set when the grid opened. */
+  preferred: string | null
+  filter: string
+  /** Set once you move the highlight yourself. */
+  chosenId: string | null
+}
+
+interface Choice<T> {
+  printingId: string
+  value: T
+}
+
+function savedCondition(): Condition {
+  const saved = readPref('condition') as Condition | null
+  return saved && CONDITIONS.includes(saved) ? saved : 'NM'
+}
+
+function QueueBanners({ state }: { state: QueueState }) {
+  const banners: string[] = []
+  if (state.paused === 'bad_token') {
+    banners.push(
+      'Saving is paused: the sheet rejected the token. Check VITE_SHEETS_TOKEN in .env.local, restart npm run dev, then reload.',
+    )
+  }
+  if (state.paused === 'not_configured') {
+    banners.push(
+      'Entries are queued but not sent: set VITE_SHEETS_WEBAPP_URL and VITE_SHEETS_TOKEN in .env.local, then restart npm run dev.',
+    )
+  }
+  if (state.storageError) {
+    banners.push(
+      'The save queue can’t use browser storage, so new entries are blocked. Free some space or allow site storage, then try again.',
+    )
+  }
+  if (state.nonJsonReplies) {
+    banners.push(
+      'The sheet keeps replying with something other than JSON. Check the web app deployment: “Execute as: Me”, access “Anyone”, and the /exec URL.',
+    )
+  }
+  return banners.map((text) => (
+    <p key={text} role="status" className="mb-2 rounded-md bg-red-100 px-3 py-2 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
+      {text}
+    </p>
+  ))
+}
+
+function SaveIndicator({ state }: { state: QueueState }) {
+  const unknown = state.items.filter((i) => i.status === 'unknown' && !i.dismissed).length
+  const saving = unsavedCount(state.items) - unknown
+  const parts = [
+    saving ? `${state.paused ? 'Waiting to save' : 'Saving'} ${saving}…` : '',
+    unknown ? `${unknown} to check` : '',
+  ].filter(Boolean)
+  return (
+    <span aria-live="polite" className={`text-sm ${unknown ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+      {parts.join(' · ') || 'All saved'}
+    </span>
+  )
+}
+
+export function Workspace({ cards, queue }: { cards: CardDataState; queue: SheetQueue }) {
+  const { data } = cards
+  const queueState = useQueueState(queue)
+
+  const [text, setText] = useState('')
+  const [qty, setQty] = useState<number | null>(null)
+  const [active, setActive] = useState(0)
+  const [grid, setGrid] = useState<GridStage | null>(null)
+  const [condition, setCondition] = useState(savedCondition)
+  const [language, setLanguage] = useState(() => readPref('language') ?? 'en')
+  const [preferred, setPreferred] = useState(() => readPref('preferredSet'))
+  const [finishChoice, setFinishChoice] = useState<Choice<Finish> | null>(null)
+  const [languageChoice, setLanguageChoice] = useState<Choice<string> | null>(null)
+  const [blocked, setBlocked] = useState<{ id: string; count: number } | null>(null)
+  const [added, setAdded] = useState(0)
+  const [message, setMessage] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
+
+  const searchRef = useRef<HTMLInputElement>(null)
+  const filterRef = useRef<HTMLInputElement>(null)
+  const quantityRef = useRef<HTMLInputElement>(null)
+  const columnsRef = useRef(1)
+  const [preloader] = useState(() => new ImagePreloader())
+
+  const suggestions = useNameSearch(data, text)
+
+  const sorted = grid ? sortedPrintings(grid.entry) : null
+  const gridFilter = grid?.filter ?? ''
+  const visible = useMemo(
+    () => (sorted && data ? filterPrintings(sorted, gridFilter, data.sets) : []),
+    [sorted, gridFilter, data],
+  )
+
+  // What Enter will add (grid), or what the grid would highlight first (search).
+  let printing: Printing | null = null
+  if (data && grid) {
+    printing =
+      visible.find((p) => p.id === grid.chosenId) ??
+      visible[initialHighlight(visible, data.sets, { hitId: grid.hitId, preferred: grid.preferred })] ??
+      null
+  } else if (data && suggestions.items[active]) {
+    printing = firstPrinting(data, suggestions.items[active], preferred)
+  }
+  const printingId = printing?.id ?? null
+
+  const image = usePanelImage(printing)
+
+  const settings: EntrySettings | null = printing && {
+    qty: qty ?? 1,
+    finish:
+      finishChoice?.printingId === printing.id ? finishChoice.value : defaultFinish(printing),
+    condition,
+    language:
+      languageChoice?.printingId === printing.id
+        ? languageChoice.value
+        : defaultLanguage(printing, language),
+  }
+
+  // The warning belongs to one printing; moving on clears it.
+  if (blocked && blocked.id !== printingId) setBlocked(null)
+
+  useEffect(() => {
+    if (!grid) {
+      preloader.want([])
+      return
+    }
+    const index = visible.findIndex((p) => p.id === printingId)
+    if (index < 0) return
+    const cols = columnsRef.current
+    const offsets = cols > 1 ? [1, -1, cols, -cols] : [1, -1]
+    preloader.want(offsets.flatMap((o) => visible[index + o]?.images.map((i) => i.large) ?? []))
+  }, [grid, visible, printingId, preloader])
+
+  const focusSearch = () => searchRef.current?.focus()
+
+  // Focus search once the grid has gone.
+  const wantSearchFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!grid && wantSearchFocus.current) {
+      wantSearchFocus.current = false
+      focusSearch()
+    }
+  })
+
+  const backToSearch = () => {
+    wantSearchFocus.current = true
+    setGrid(null)
+    setFinishChoice(null)
+    setLanguageChoice(null)
+  }
+
+  const accept = (suggestion: Suggestion) => {
+    setMessage('')
+    setGrid({
+      entry: suggestion.entry,
+      hitId: suggestion.type === 'lookup' ? suggestion.printing.id : undefined,
+      preferred,
+      filter: '',
+      chosenId: null,
+    })
+  }
+
+  const add = () => {
+    if (!data || !printing || !settings) return
+    if (image.status === 'loading') {
+      // Ignored presses are never queued.
+      const id = printing.id
+      setBlocked((b) => ({ id, count: (b?.id === id ? b.count : 0) + 1 }))
+      return
+    }
+    const payload: EntryPayload = {
+      scryfallId: printing.id,
+      name: printing.name,
+      kind: printing.kind === 'token' ? 'Token' : 'Card',
+      details: detailsText(printing),
+      set: printing.set,
+      setName: data.sets.get(printing.set)?.name ?? '',
+      collectorNumber: printing.num,
+      finish: settings.finish,
+      condition: settings.condition,
+      language: settings.language,
+      quantity: settings.qty,
+      priceUsd: priceFor(printing, settings.finish),
+      scryfallUrl: printing.url,
+      imageUrl: printing.images[0]?.normal ?? '',
+    }
+    if (!queue.add(payload)) {
+      setMessage('Not added: the save queue couldn’t be stored.')
+      return
+    }
+    const nextPreferred = preferredSetFor(printing, data.sets)
+    setPreferred(nextPreferred)
+    writePref('preferredSet', nextPreferred)
+    setAdded((n) => n + 1)
+    setMessage(`Added ${payload.quantity}× ${payload.name}`)
+    setText('')
+    setQty(null)
+    setActive(0)
+    setBlocked(null)
+    backToSearch()
+  }
+
+  const describe = (p: EntryPayload) =>
+    `${p.quantity}× ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber})`
+
+  const undoLast = () => {
+    const item = queue.undoLast()
+    setMessage(item ? `Undoing ${describe(item.payload)}` : 'Nothing to undo')
+  }
+
+  const undo = (id: string) => {
+    const item = queueState.items.find((i) => i.id === id)
+    if (item && queue.undo(id)) setMessage(`Undoing ${describe(item.payload)}`)
+    ;(grid ? filterRef : searchRef).current?.focus()
+  }
+
+  const chooseFinish = (value: Finish) => {
+    if (printing) setFinishChoice({ printingId: printing.id, value })
+  }
+
+  useHotkeys({
+    undo: undoLast,
+    focusSearch: () => {
+      if (grid) backToSearch()
+      else focusSearch()
+    },
+    toggleHelp: () => setHelpOpen((o) => !o),
+    cycleFinish: () => {
+      if (printing && settings) chooseFinish(nextFinish(printing, settings.finish))
+    },
+  })
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-3">
+      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="text-xl font-bold">MTG Rapid Entry</h1>
+        <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
+        <span className="ml-auto">
+          <SaveIndicator state={queueState} />
+        </span>
+        <HelpPopover
+          open={helpOpen}
+          onToggle={() => setHelpOpen((o) => !o)}
+          onClose={() => setHelpOpen(false)}
+        />
+      </header>
+      {cards.error && (
+        <p role="alert" className="mb-2 rounded-md bg-red-100 px-3 py-2 text-red-900 dark:bg-red-950 dark:text-red-100">
+          {cards.error}
+        </p>
+      )}
+      <QueueBanners state={queueState} />
+      <p aria-live="polite" className="mb-1 min-h-5 text-sm text-slate-600 dark:text-slate-400">
+        {message}
+      </p>
+
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_22rem]">
+        <main>
+          <SearchBar
+            data={data}
+            loading={!data && !cards.error}
+            inputRef={searchRef}
+            text={text}
+            qty={qty}
+            suggestions={suggestions}
+            active={active}
+            open={!grid}
+            onChange={(value) => {
+              const parsed = parseQuantity(value)
+              if (parsed.qty !== null) setQty(parsed.qty)
+              setText(parsed.text)
+              setActive(0)
+              setMessage('')
+              if (grid) setGrid(null)
+            }}
+            onActiveChange={setActive}
+            onAccept={accept}
+            onRemoveQty={() => setQty(null)}
+            onClear={() => {
+              setText('')
+              setQty(null)
+              setActive(0)
+            }}
+            onFocus={() => {
+              if (grid) backToSearch()
+            }}
+          />
+          {data && grid && (
+            <PrintingGrid
+              key={grid.entry.key}
+              title={grid.entry.name}
+              printings={visible}
+              total={grid.entry.printings.length}
+              sets={data.sets}
+              highlightedId={printingId}
+              filter={grid.filter}
+              filterRef={filterRef}
+              columnsRef={columnsRef}
+              preferred={grid.preferred}
+              onFilterChange={(filter) => setGrid((g) => g && { ...g, filter })}
+              onHighlight={(id) => setGrid((g) => g && { ...g, chosenId: id })}
+              onAdd={add}
+              onEditDetails={() => quantityRef.current?.focus()}
+              onBack={backToSearch}
+              onClearPreferred={() => {
+                setPreferred(null)
+                writePref('preferredSet', null)
+                setGrid((g) => g && { ...g, preferred: null })
+              }}
+            />
+          )}
+        </main>
+        <aside className="md:sticky md:top-3 md:max-h-[calc(100vh-1.5rem)] md:overflow-y-auto">
+          <EntryPanel
+            printing={printing}
+            sets={data?.sets ?? null}
+            settings={settings}
+            imageStatus={image.status}
+            onImageLoad={image.onLoad}
+            onImageError={image.onError}
+            blocked={blocked?.count ?? 0}
+            added={added}
+            quantityRef={quantityRef}
+            onQuantity={setQty}
+            onFinish={chooseFinish}
+            onCondition={(value) => {
+              setCondition(value)
+              writePref('condition', value)
+            }}
+            onLanguage={(value) => {
+              if (!printing) return
+              setLanguageChoice({ printingId: printing.id, value })
+              // A non-English printing doesn't change the saved preference.
+              if (printing.lang === 'en') {
+                setLanguage(value)
+                writePref('language', value)
+              }
+            }}
+            onAdd={add}
+            onBack={() => (grid ? filterRef : searchRef).current?.focus()}
+          />
+          <RecentEntries
+            items={queueState.items}
+            onUndo={undo}
+            onRetry={(id) => queue.retry(id)}
+            onDismiss={(id) => queue.dismiss(id)}
+          />
+        </aside>
+      </div>
+      <footer className="mt-8 text-xs text-slate-500">
+        Card data and images from{' '}
+        <a className="underline" href="https://scryfall.com" target="_blank" rel="noreferrer">
+          Scryfall
+        </a>
+        . This app isn’t produced or endorsed by Scryfall. Magic: The Gathering is © Wizards of the
+        Coast.
+      </footer>
+    </div>
+  )
+}

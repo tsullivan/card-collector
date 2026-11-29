@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+}
+
+@theme {
+  --animate-shake: shake 0.35s ease-in-out;
+  --animate-flash: flash 0.6s ease-out;
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
+
+  @keyframes flash {
+    from { box-shadow: 0 0 0 4px var(--color-emerald-500); }
+    to { box-shadow: 0 0 0 4px transparent; }
+  }
+}
+
+@source inline("animate-shake animate-flash");
