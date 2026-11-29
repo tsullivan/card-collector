@@ -1,0 +1,55 @@
+/** Printings of one name, and set + collector number lookup. */
+import { tokenSetCodeFor } from './sets.ts'
+import type { SetMap } from './sets.ts'
+import type { Printing } from './types.ts'
+
+const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+export function compareNumbers(a: string, b: string): number {
+  return natural.compare(a, b)
+}
+
+/** Newest first; then set code; then collector number in natural order. */
+export function comparePrintings(a: Printing, b: Printing): number {
+  if (a.released !== b.released) return a.released < b.released ? 1 : -1
+  if (a.set !== b.set) return a.set < b.set ? -1 : 1
+  return compareNumbers(a.num, b.num)
+}
+
+const lookupKey = (set: string, num: string) => `${set.toLowerCase()} ${num.toLowerCase()}`
+
+export type SetNumberIndex = ReadonlyMap<string, Printing[]>
+
+export function buildSetNumberIndex(printings: Printing[]): SetNumberIndex {
+  const index = new Map<string, Printing[]>()
+  for (const printing of printings) {
+    const key = lookupKey(printing.set, printing.num)
+    const list = index.get(key)
+    if (list) list.push(printing)
+    else index.set(key, [printing])
+  }
+  return index
+}
+
+/** Exact-case collector number first; otherwise every match ignoring case. */
+function findOne(index: SetNumberIndex, set: string, num: string): Printing[] {
+  const candidates = index.get(lookupKey(set, num)) ?? []
+  const exact = candidates.filter((p) => p.num === num)
+  return exact.length ? exact : candidates
+}
+
+/**
+ * Matches for a set + number lookup. For a parent set code, the card comes
+ * first and the parent's token with the same number second.
+ */
+export function findBySetNumber(
+  index: SetNumberIndex,
+  sets: SetMap,
+  set: string,
+  num: string,
+): Printing[] {
+  const code = set.toLowerCase()
+  const direct = findOne(index, code, num)
+  const tokenCode = tokenSetCodeFor(code, sets)
+  return tokenCode ? [...direct, ...findOne(index, tokenCode, num)] : direct
+}
