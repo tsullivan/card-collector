@@ -31,6 +31,16 @@ export function buildSetNumberIndex(printings: Printing[]): SetNumberIndex {
   return index
 }
 
+/** The printing with this ID, looked up by its set and number. */
+export function findById(
+  index: SetNumberIndex,
+  set: string,
+  num: string,
+  id: string,
+): Printing | undefined {
+  return index.get(lookupKey(set, num))?.find((p) => p.id === id)
+}
+
 /** Exact-case collector number first; otherwise every match ignoring case. */
 function findOne(index: SetNumberIndex, set: string, num: string): Printing[] {
   const candidates = index.get(lookupKey(set, num)) ?? []

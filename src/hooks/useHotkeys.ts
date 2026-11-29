@@ -17,6 +17,8 @@ export interface HotkeyHandlers {
   focusSearch: () => void
   toggleHelp: () => void
   cycleFinish: () => void
+  /** True while a modal dialog is open. */
+  suspended: boolean
 }
 
 /** Page-wide shortcuts. */
@@ -31,6 +33,13 @@ export function useHotkeys(handlers: HotkeyHandlers): void {
       // A held Enter must not keep pressing a focused button.
       if (event.key === 'Enter' && event.repeat) {
         event.preventDefault()
+        return
+      }
+      if (ref.current.suspended) {
+        // Nothing behind a dialog may change, including by the browser's own undo.
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+          event.preventDefault()
+        }
         return
       }
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {

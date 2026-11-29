@@ -1,6 +1,7 @@
 /** The entry screen: search → grid → details. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DataStatus } from './components/DataStatus.tsx'
+import { EntryDetails } from './components/EntryDetails.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
 import type { EntrySettings } from './components/EntryPanel.tsx'
 import { HelpPopover } from './components/HelpPopover.tsx'
@@ -22,13 +23,14 @@ import {
   priceFor,
 } from './lib/cards.ts'
 import type { Condition } from './lib/cards.ts'
+import { findById } from './lib/data/lookup.ts'
 import type { NameEntry } from './lib/data/rank.ts'
 import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
 import { parseQuantity } from './lib/parseQuery.ts'
 import { ImagePreloader } from './lib/preload.ts'
 import { readPref, writePref } from './lib/prefs.ts'
-import { unsavedCount } from './lib/sheets/queue.ts'
+import { recentEntries, unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
 import type { EntryPayload } from './lib/sheets/transport.ts'
 import { filterPrintings, firstPrinting, sortedPrintings } from './lib/suggestions.ts'
@@ -115,6 +117,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const [added, setAdded] = useState(0)
   const [message, setMessage] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
+  const [detailsId, setDetailsId] = useState<string | null>(null)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -258,7 +261,25 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     if (printing) setFinishChoice({ printingId: printing.id, value })
   }
 
+  // Looked up on each render, so the dialog follows the entry's save status.
+  const detailsEntry = detailsId
+    ? recentEntries(queueState.items).find((e) => e.item.id === detailsId)
+    : undefined
+  // Old entries are trimmed from history; don't keep pointing at one.
+  if (detailsId && !detailsEntry) setDetailsId(null)
+  const detailsPayload = detailsEntry?.item.payload
+  const detailsPrinting =
+    data && detailsPayload
+      ? findById(
+          data.bySetNumber,
+          detailsPayload.set,
+          detailsPayload.collectorNumber,
+          detailsPayload.scryfallId,
+        )
+      : undefined
+
   useHotkeys({
+    suspended: !!detailsEntry,
     undo: undoLast,
     focusSearch: () => {
       if (grid) backToSearch()
@@ -381,6 +402,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           />
           <RecentEntries
             items={queueState.items}
+            onOpen={setDetailsId}
             onUndo={undo}
             onRetry={(id) => queue.retry(id)}
             onDismiss={(id) => queue.dismiss(id)}
@@ -395,6 +417,14 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         . This app isn’t produced or endorsed by Scryfall. Magic: The Gathering is © Wizards of the
         Coast.
       </footer>
+      {detailsEntry && (
+        <EntryDetails
+          key={detailsEntry.item.id}
+          entry={detailsEntry}
+          printing={detailsPrinting ?? null}
+          onClose={() => setDetailsId(null)}
+        />
+      )}
     </div>
   )
 }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Fragment, StrictMode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prepareCardData } from './lib/data/load.ts'
 import type { CardData } from './lib/data/load.ts'
@@ -18,6 +20,16 @@ const data = prepareCardData(
     token('tgk1', '4', ['Goblin', 'Soldier']),
   ]),
 )
+
+// jsdom has no modal dialogs. Like a browser, the stand-in sends `close` later.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true
+}
+HTMLDialogElement.prototype.close = function () {
+  if (!this.open) return
+  this.open = false
+  queueMicrotask(() => this.dispatchEvent(new Event('close')))
+}
 
 const preloads: string[][] = []
 
@@ -40,7 +52,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function setup(cards: CardData | null = data) {
+function setup(cards: CardData | null = data, Wrapper: ComponentType<{ children: ReactNode }> = Fragment) {
   const memory = new Map<string, string>()
   // Never started, so entries just collect in the queue.
   const queue = new SheetQueue({
@@ -48,7 +60,9 @@ function setup(cards: CardData | null = data) {
     transport: async () => ({ type: 'ok', action: 'appended', quantity: 1 }),
   })
   const ui = (value: CardData | null) => (
-    <Workspace cards={{ data: value, error: null, checkedAt: null }} queue={queue} />
+    <Wrapper>
+      <Workspace cards={{ data: value, error: null, checkedAt: null }} queue={queue} />
+    </Wrapper>
   )
   const view = render(ui(cards))
   const user = userEvent.setup()
@@ -61,7 +75,9 @@ function setup(cards: CardData | null = data) {
     fireEvent.keyDown(document.activeElement!, { key: 'Enter', ...extra })
   const heading = () => screen.queryByRole('heading', { level: 2, name: /Bolt|Goblin/ })
   const selectedTile = () => document.querySelector('#printing-grid [aria-selected="true"]')?.id
-  return { queue, user, search, filter, adds, panelImages, loadImages, enter, heading, selectedTile, rerender: (v: CardData | null) => view.rerender(ui(v)) }
+  const details = () => screen.queryByRole('dialog', { name: /Bolt|Goblin/ })
+  const title = (name: string) => screen.getAllByRole('button', { name })[0]
+  return { details, title, queue, user, search, filter, adds, panelImages, loadImages, enter, heading, selectedTile, rerender: (v: CardData | null) => view.rerender(ui(v)) }
 }
 
 describe('keyboard', () => {
@@ -309,6 +325,116 @@ describe('keyboard', () => {
     ;(document.activeElement as HTMLElement).blur()
     await t.user.keyboard('/')
     expect(document.activeElement).toBe(t.search())
+  })
+})
+
+describe('entry details', () => {
+  async function add(t: ReturnType<typeof setup>, query: string) {
+    await t.user.type(t.search(), query)
+    t.enter()
+    t.loadImages()
+    t.enter()
+  }
+  const cmdZ = () => fireEvent.keyDown(document.activeElement!, { key: 'z', metaKey: true })
+
+  test('a title opens the details, and Close dismisses them', async () => {
+    const t = setup()
+    await add(t, '3x bolt')
+    expect(t.details()).toBeNull()
+    await t.user.click(t.title('Lightning Bolt'))
+    const text = t.details()!.textContent!
+    for (const part of [
+      'Lightning Bolt',
+      'Quantity3',
+      'FinishNonfoil',
+      'ConditionNear Mint (NM)',
+      'LanguageEnglish (en)',
+      'Price each, when added$1.00',
+      'Statussaving…',
+      'Set',
+      'FDC',
+      'Collector number163',
+      'Released2026-10-02',
+      'Prices in card dataNonfoil $1.00',
+      'EDHREC popularity rank159',
+    ]) {
+      expect(text).toContain(part)
+    }
+    await t.user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(t.details()).toBeNull()
+  })
+
+  test('shows token faces', async () => {
+    const t = setup()
+    await add(t, 'goblin')
+    await t.user.click(t.title('Goblin // Soldier'))
+    const text = t.details()!.textContent!
+    expect(text).toContain('Token Creature — Goblin')
+    expect(text).toContain('Token Creature — Soldier')
+    expect(text).toContain('1/1 · White')
+  })
+
+  test('falls back to the saved details when the printing is unavailable', async () => {
+    const t = setup()
+    await add(t, 'goblin')
+    t.rerender(null)
+    await t.user.click(t.title('Goblin // Soldier'))
+    const text = t.details()!.textContent!
+    expect(text).toContain('Token details1/1 White // 1/1 White')
+    expect(text).toContain('only the details saved with the entry')
+    expect(screen.getByRole('link', { name: 'Open on Scryfall' })).toBeTruthy()
+  })
+
+  test('clicking the backdrop dismisses; clicking inside does not', async () => {
+    const t = setup()
+    await add(t, 'bolt')
+    await t.user.click(t.title('Lightning Bolt'))
+    await t.user.click(screen.getByText('Your entry'))
+    expect(t.details()).not.toBeNull()
+    // A drag that starts inside and ends on the backdrop keeps it open.
+    fireEvent.mouseDown(screen.getByText('Your entry'))
+    fireEvent.click(t.details()!)
+    await act(async () => {})
+    expect(t.details()).not.toBeNull()
+    await t.user.click(t.details()!)
+    expect(t.details()).toBeNull()
+  })
+
+  test('shortcuts leave the page behind it alone', async () => {
+    const t = setup()
+    await add(t, 'bolt')
+    await t.user.click(t.title('Lightning Bolt'))
+    const close = screen.getByRole('button', { name: 'Close' })
+    close.focus()
+    // Prevented, so the browser's own undo can't edit a field behind the dialog.
+    expect(cmdZ()).toBe(false)
+    fireEvent.keyDown(close, { key: '?' })
+    fireEvent.keyDown(close, { key: '/' })
+    expect(t.adds()).toHaveLength(1)
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+    expect(document.activeElement).toBe(close)
+    await t.user.click(close)
+    t.search().focus()
+    cmdZ()
+    expect(t.adds()).toHaveLength(0)
+  })
+
+  test('clicking a title keeps the stage and the focus', async () => {
+    const t = setup()
+    await add(t, 'bolt')
+    await t.user.type(t.search(), 'bolt')
+    t.enter()
+    const filter = t.filter()!
+    expect(fireEvent.mouseDown(t.title('Lightning Bolt'))).toBe(false)
+    expect(document.activeElement).toBe(filter)
+  })
+
+  test("stays open in Strict Mode, where it's opened twice", async () => {
+    const t = setup(data, StrictMode)
+    await add(t, 'bolt')
+    await t.user.click(t.title('Lightning Bolt'))
+    await act(async () => {})
+    expect(t.details()).not.toBeNull()
   })
 })
 
