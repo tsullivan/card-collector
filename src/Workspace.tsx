@@ -1,5 +1,6 @@
 /** The entry screen: search → grid → details. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ConfirmRepeat } from './components/ConfirmRepeat.tsx'
 import { DataStatus } from './components/DataStatus.tsx'
 import { EntryDetails } from './components/EntryDetails.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
@@ -117,6 +118,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const [message, setMessage] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
   const [detailsId, setDetailsId] = useState<string | null>(null)
+  const [repeatId, setRepeatId] = useState<string | null>(null)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -202,6 +204,19 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     })
   }
 
+  /** Queues an entry, however it was made. False if it couldn't be stored. */
+  const enqueue = (payload: EntryPayload, source: Printing | null): boolean => {
+    if (!queue.add(payload)) return false
+    if (data && source) {
+      const nextPreferred = preferredSetFor(source, data.sets)
+      setPreferred(nextPreferred)
+      writePref('preferredSet', nextPreferred)
+    }
+    setAdded((n) => n + 1)
+    setMessage(`Added ${payload.quantity}× ${payload.name}`)
+    return true
+  }
+
   const add = () => {
     if (!data || !printing || !settings) return
     if (image.status === 'loading') {
@@ -210,16 +225,10 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
       setBlocked((b) => ({ id, count: (b?.id === id ? b.count : 0) + 1 }))
       return
     }
-    const payload = buildPayload(printing, data.sets, settings)
-    if (!queue.add(payload)) {
+    if (!enqueue(buildPayload(printing, data.sets, settings), printing)) {
       setMessage('Not added: the save queue couldn’t be stored.')
       return
     }
-    const nextPreferred = preferredSetFor(printing, data.sets)
-    setPreferred(nextPreferred)
-    writePref('preferredSet', nextPreferred)
-    setAdded((n) => n + 1)
-    setMessage(`Added ${payload.quantity}× ${payload.name}`)
     setText('')
     setQty(null)
     setActive(0)
@@ -245,25 +254,19 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     if (printing) setFinishChoice({ printingId: printing.id, value })
   }
 
-  // Looked up on each render, so the dialog follows the entry's save status.
-  const detailsEntry = detailsId
-    ? recentEntries(queueState.items).find((e) => e.item.id === detailsId)
-    : undefined
+  // Looked up on each render, so a dialog follows its entry's save status.
+  const entries = detailsId || repeatId ? recentEntries(queueState.items) : []
+  const detailsEntry = entries.find((e) => e.item.id === detailsId)
+  const repeatEntry = entries.find((e) => e.item.id === repeatId)
   // Old entries are trimmed from history; don't keep pointing at one.
   if (detailsId && !detailsEntry) setDetailsId(null)
-  const detailsPayload = detailsEntry?.item.payload
-  const detailsPrinting =
-    data && detailsPayload
-      ? findById(
-          data.bySetNumber,
-          detailsPayload.set,
-          detailsPayload.collectorNumber,
-          detailsPayload.scryfallId,
-        )
-      : undefined
+  if (repeatId && !repeatEntry) setRepeatId(null)
+
+  const printingOf = (p: EntryPayload): Printing | null =>
+    (data && findById(data.bySetNumber, p.set, p.collectorNumber, p.scryfallId)) || null
 
   useHotkeys({
-    suspended: !!detailsEntry,
+    suspended: !!detailsEntry || !!repeatEntry,
     undo: undoLast,
     focusSearch: () => {
       if (grid) backToSearch()
@@ -387,6 +390,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           <RecentEntries
             items={queueState.items}
             onOpen={setDetailsId}
+            onRepeat={setRepeatId}
             onUndo={undo}
             onRetry={(id) => queue.retry(id)}
             onDismiss={(id) => queue.dismiss(id)}
@@ -405,8 +409,18 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         <EntryDetails
           key={detailsEntry.item.id}
           entry={detailsEntry}
-          printing={detailsPrinting ?? null}
+          printing={printingOf(detailsEntry.item.payload)}
           onClose={() => setDetailsId(null)}
+        />
+      )}
+      {repeatEntry && (
+        <ConfirmRepeat
+          key={repeatEntry.item.id}
+          original={repeatEntry.item.payload}
+          data={data}
+          printing={printingOf(repeatEntry.item.payload)}
+          onAdd={enqueue}
+          onClose={() => setRepeatId(null)}
         />
       )}
     </div>

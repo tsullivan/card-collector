@@ -4,6 +4,7 @@ import { initialHighlight, defaultFinish, defaultLanguage, isRegular, languageCh
 import { backoffDelay } from '../backoff.ts'
 import { parseQuery } from '../parseQuery.ts'
 import { filterPrintings, suggest } from '../suggestions.ts'
+import { sameSetVersions, versionLabel } from '../versions.ts'
 import { DATA_ERROR_MESSAGE, loadCardData, prepareCardData } from './load.ts'
 import { buildSetNumberIndex, comparePrintings, findBySetNumber } from './lookup.ts'
 import { searchNames } from './rank.ts'
@@ -147,6 +148,39 @@ describe('lookup', () => {
     const result = suggest(numbered, 'agent 47x')
     expect(result.noLookupMatch).toBe(false)
     expect(result.items.map((i) => i.type)).toEqual(['name'])
+  })
+})
+
+describe('versions', () => {
+  const data = prepareCardData(
+    indexFile([
+      printing('m10', '350', 'Lightning Bolt', { border: 'borderless', fullArt: true }),
+      printing('m10', '146'),
+      printing('m10', '20', 'Lightning Bolt', { lang: 'ja' }),
+      printing('fdc', '163'),
+      token('tm10', '2', 'Soldier'),
+      token('tm10', '10', 'Soldier', {
+        faces: [{ name: 'Soldier', typeLine: 'Token', power: '2', toughness: '2', colors: ['R'], text: '' }],
+      }),
+      token('tm10', '3', ['Goblin', 'Soldier']),
+    ]),
+  )
+  const byId = (id: string) => data.names.flatMap((n) => n.printings).find((p) => p.id === id)!
+  const labels = (id: string) =>
+    sameSetVersions(data, byId(id)).map((p) => versionLabel(p, data.sets))
+
+  test('lists the same set only, in number order', () => {
+    expect(labels('m10-146')).toEqual([
+      '#20 Regular · Japanese (ja)',
+      '#146 Regular',
+      '#350 Borderless, Full art',
+    ])
+    expect(labels('fdc-163')).toEqual(['#163 Regular'])
+  })
+
+  test('tokens need the same full name, and show power, toughness and color', () => {
+    expect(labels('tm10-2')).toEqual(['#2 Regular · 1/1 White', '#10 Regular · 2/2 Red'])
+    expect(labels('tm10-3')).toEqual(['#3 Regular · 1/1 White // 1/1 White'])
   })
 })
 

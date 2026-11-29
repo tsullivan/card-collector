@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Fragment, StrictMode } from 'react'
 import type { ComponentType, ReactNode } from 'react'
@@ -54,9 +54,16 @@ afterEach(() => {
 
 function setup(cards: CardData | null = data, Wrapper: ComponentType<{ children: ReactNode }> = Fragment) {
   const memory = new Map<string, string>()
+  const broken = { storage: false }
   // Never started, so entries just collect in the queue.
   const queue = new SheetQueue({
-    storage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) },
+    storage: {
+      getItem: (k) => memory.get(k) ?? null,
+      setItem: (k, v) => {
+        if (broken.storage) throw new Error('QuotaExceededError')
+        memory.set(k, v)
+      },
+    },
     transport: async () => ({ type: 'ok', action: 'appended', quantity: 1 }),
   })
   const ui = (value: CardData | null) => (
@@ -77,7 +84,7 @@ function setup(cards: CardData | null = data, Wrapper: ComponentType<{ children:
   const selectedTile = () => document.querySelector('#printing-grid [aria-selected="true"]')?.id
   const details = () => screen.queryByRole('dialog', { name: /Bolt|Goblin/ })
   const title = (name: string) => screen.getAllByRole('button', { name })[0]
-  return { details, title, queue, user, search, filter, adds, panelImages, loadImages, enter, heading, selectedTile, rerender: (v: CardData | null) => view.rerender(ui(v)) }
+  return { broken, details, title, queue, user, search, filter, adds, panelImages, loadImages, enter, heading, selectedTile, rerender: (v: CardData | null) => view.rerender(ui(v)) }
 }
 
 describe('keyboard', () => {
@@ -474,6 +481,277 @@ describe('Scryfall section', () => {
     t.rerender(null)
     await t.user.click(t.title('Lightning Bolt'))
     expect(section('Scryfall')).toBe('ScryfallOpen on Scryfall')
+  })
+})
+
+describe('+1', () => {
+  const versions = prepareCardData(
+    indexFile([
+      printing('m10', '146'),
+      printing('m10', '350', 'Lightning Bolt', {
+        border: 'borderless',
+        finishes: ['foil'],
+        prices: { usd_foil: '9.00' },
+      }),
+      printing('m10', '400', 'Lightning Bolt', { lang: 'ja' }),
+      printing('fdc', '163', 'Lightning Bolt', { released: '2026-10-02' }),
+      printing('m10', '1', 'Boltwave'),
+    ]),
+  )
+
+  /** Adds `query`'s printing, then presses +1 on that entry. */
+  async function openRepeat(
+    t: ReturnType<typeof setup>,
+    query = 'm10 146',
+    change: () => Promise<void> = async () => {},
+  ) {
+    await t.user.type(t.search(), query)
+    t.enter()
+    t.loadImages()
+    await change()
+    ;(t.filter() ?? t.search()).focus()
+    t.enter()
+    await t.user.click(plusOne()[0])
+  }
+  const plusOne = () => screen.queryAllByRole('button', { name: /^Add another/ })
+  const dialog = () => screen.queryByRole('dialog', { name: 'Add 1 more copy?' })
+  const button = (name: string) => screen.getByRole('button', { name })
+  const addButton = () => button('Add 1 copy')
+  const field = (name: string) => within(dialog()!).getByLabelText(name) as HTMLSelectElement
+  const options = (name: string) => [...field(name).options].map((o) => o.textContent)
+  const image = () => dialog()!.querySelector('img')!
+  const says = (text: string) => dialog()!.textContent!.includes(text)
+  const SAME = 'Adds to the same sheet row.'
+  const DIFFERENT = 'Differs from this entry, so it uses a different sheet row.'
+
+  test("shows the entry's values, focuses Add and adds nothing yet", async () => {
+    const t = setup(versions)
+    await openRepeat(t, '3 m10 146')
+    expect(document.activeElement).toBe(addButton())
+    expect(field('Version').value).toBe('m10-146')
+    expect(field('Finish').value).toBe('nonfoil')
+    expect(field('Condition').value).toBe('NM')
+    expect(field('Language').value).toBe('en')
+    expect(says('Price: $1.00')).toBe(true)
+    expect(says(SAME)).toBe(true)
+    expect(within(dialog()!).queryByRole('textbox')).toBeNull()
+    expect(t.adds()).toHaveLength(1)
+  })
+
+  test('confirming a 3× entry adds exactly one identical copy', async () => {
+    const t = setup(versions)
+    await openRepeat(t, '3 m10 146')
+    await t.user.click(addButton())
+    expect(dialog()).toBeNull()
+    const [first, second] = t.adds()
+    expect(second.id).not.toBe(first.id)
+    expect(first.payload.quantity).toBe(3)
+    expect(second.payload).toEqual({ ...first.payload, quantity: 1 })
+    expect(screen.getByText('Added 1× Lightning Bolt')).toBeTruthy()
+    expect(plusOne()).toHaveLength(2)
+  })
+
+  test('Cancel and the backdrop add nothing', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    await t.user.click(button('Cancel'))
+    expect(dialog()).toBeNull()
+    await t.user.click(plusOne()[0])
+    await t.user.click(dialog()!)
+    expect(dialog()).toBeNull()
+    expect(t.adds()).toHaveLength(1)
+  })
+
+  test('the second click of a double-click neither dismisses nor confirms', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    // In a browser, an unprevented press on the backdrop takes focus from Add.
+    expect(fireEvent.mouseDown(dialog()!, { detail: 2 })).toBe(false)
+    for (const target of [dialog()!, button('Cancel'), addButton()]) {
+      fireEvent.mouseDown(target, { detail: 2 })
+      fireEvent.click(target, { detail: 2 })
+    }
+    await act(async () => {})
+    expect(dialog()).not.toBeNull()
+    expect(t.adds()).toHaveLength(1)
+  })
+
+  test('adds only once, however fast Add is clicked', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    const add = addButton()
+    act(() => {
+      fireEvent.click(add, { detail: 1 })
+      fireEvent.click(add, { detail: 1 })
+    })
+    await act(async () => {})
+    expect(t.adds()).toHaveLength(2)
+  })
+
+  test('turns off page shortcuts', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    expect(fireEvent.keyDown(addButton(), { key: 'z', metaKey: true })).toBe(false)
+    fireEvent.keyDown(addButton(), { key: '?' })
+    expect(t.adds()).toHaveLength(1)
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+  })
+
+  test('a storage failure keeps it open', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    t.broken.storage = true
+    await t.user.click(addButton())
+    expect(dialog()).not.toBeNull()
+    expect(says('Not added: the save queue couldn’t be stored.')).toBe(true)
+    expect(t.adds()).toHaveLength(1)
+    t.broken.storage = false
+    await t.user.click(addButton())
+    expect(t.adds()).toHaveLength(2)
+  })
+
+  test('leaves the search, grid and focus as they were', async () => {
+    const t = setup(versions)
+    await t.user.type(t.search(), 'm10 146')
+    t.enter()
+    t.loadImages()
+    t.enter()
+    await t.user.type(t.search(), '2 bolt')
+    t.enter()
+    await t.user.type(t.filter()!, 'm10')
+    const filter = t.filter()!
+    await t.user.click(plusOne()[0])
+    await t.user.click(addButton())
+    expect(t.filter()).toBe(filter)
+    expect(filter.value).toBe('m10')
+    expect(t.search().value).toBe('bolt')
+    expect(screen.getByText('×2')).toBeTruthy()
+    expect(fireEvent.mouseDown(plusOne()[0])).toBe(false)
+  })
+
+  test('updates the preferred set, but not the saved condition or language', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    localStorage.removeItem('mtg-typeahead.preferredSet')
+    await t.user.selectOptions(field('Condition'), 'HP')
+    await t.user.selectOptions(field('Language'), 'de')
+    await t.user.click(addButton())
+    expect(t.adds()[1].payload).toMatchObject({ condition: 'HP', language: 'de' })
+    expect(localStorage.getItem('mtg-typeahead.preferredSet')).toBe('m10')
+    expect(localStorage.getItem('mtg-typeahead.condition')).toBeNull()
+    expect(localStorage.getItem('mtg-typeahead.language')).toBeNull()
+  })
+
+  test('says whether the copy goes to the same sheet row', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    for (const [name, other, back] of [
+      ['Version', 'm10-400', 'm10-146'],
+      ['Finish', 'foil', 'nonfoil'],
+      ['Condition', 'LP', 'NM'],
+      ['Language', 'fr', 'en'],
+    ]) {
+      await t.user.selectOptions(field(name), other)
+      expect(says(DIFFERENT)).toBe(true)
+      await t.user.selectOptions(field(name), back)
+      // Choosing a language keeps it, even across versions; here it matches again.
+      expect(says(SAME)).toBe(true)
+    }
+  })
+
+  test('changing version updates the image, price and finishes', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    // Same set only: nothing from fdc.
+    expect(options('Version')).toEqual([
+      '#146 Regular',
+      '#350 Foil only, Borderless',
+      '#400 Regular · Japanese (ja)',
+    ])
+    await t.user.selectOptions(field('Version'), 'm10-350')
+    expect(image().src).toBe('https://img/m10-350-l.jpg')
+    expect(says('Price: $9.00')).toBe(true)
+    expect(options('Finish')).toEqual(['Foil'])
+    expect(says('Nonfoil isn’t available for this version, so Foil is selected.')).toBe(true)
+    // Going back restores your finish.
+    await t.user.selectOptions(field('Version'), 'm10-146')
+    expect(field('Finish').value).toBe('nonfoil')
+    expect(says('isn’t available')).toBe(false)
+  })
+
+  test("a version's own language applies unless you picked one", async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    await t.user.selectOptions(field('Version'), 'm10-400')
+    expect(field('Language').value).toBe('ja')
+    await t.user.selectOptions(field('Version'), 'm10-146')
+    expect(field('Language').value).toBe('en')
+    await t.user.selectOptions(field('Language'), 'de')
+    await t.user.selectOptions(field('Version'), 'm10-400')
+    expect(field('Language').value).toBe('de')
+  })
+
+  test("a language that came from the original's printing doesn't carry over", async () => {
+    const t = setup(versions)
+    await openRepeat(t, 'm10 400')
+    expect(field('Language').value).toBe('ja')
+    await t.user.selectOptions(field('Version'), 'm10-146')
+    expect(field('Language').value).toBe('en')
+  })
+
+  test("a changed version can't be added until its image appears", async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    await t.user.selectOptions(field('Version'), 'm10-350')
+    await t.user.click(addButton())
+    expect(says('Not added yet — image loading')).toBe(true)
+    expect(t.adds()).toHaveLength(1)
+    fireEvent.load(image())
+    expect(says('Not added yet')).toBe(false)
+    expect(t.adds()).toHaveLength(1)
+    await t.user.click(addButton())
+    expect(t.adds()[1].payload).toMatchObject({
+      scryfallId: 'm10-350', collectorNumber: '350', finish: 'foil', priceUsd: '9.00', quantity: 1,
+    })
+  })
+
+  test('a failed image shows the details and allows adding', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    await t.user.selectOptions(field('Version'), 'm10-350')
+    fireEvent.error(image())
+    expect(within(dialog()!).getByTestId('image-placeholder').textContent).toContain('M10 #350')
+    await t.user.click(addButton())
+    expect(t.adds()).toHaveLength(2)
+  })
+
+  test('a single version is plain text', async () => {
+    const t = setup(versions)
+    await openRepeat(t, 'boltwave')
+    expect(within(dialog()!).queryByLabelText('Version')).toBeNull()
+    expect(says('#1 Regular')).toBe(true)
+  })
+
+  test('without card data, the version and finish are fixed', async () => {
+    const t = setup(versions)
+    await openRepeat(t, '3 m10 146')
+    await t.user.click(button('Cancel'))
+    t.rerender(null)
+    await t.user.click(plusOne()[0])
+    expect(within(dialog()!).queryByLabelText('Version')).toBeNull()
+    expect(field('Finish').disabled).toBe(true)
+    await t.user.selectOptions(field('Condition'), 'MP')
+    await t.user.click(addButton())
+    const [first, second] = t.adds()
+    expect(second.payload).toEqual({ ...first.payload, quantity: 1, condition: 'MP' })
+  })
+
+  test('undone entries have no +1', async () => {
+    const t = setup(versions)
+    await openRepeat(t)
+    await t.user.click(button('Cancel'))
+    await t.user.click(button('Undo'))
+    expect(plusOne()).toHaveLength(0)
   })
 })
 

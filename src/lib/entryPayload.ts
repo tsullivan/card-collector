@@ -34,3 +34,22 @@ export function buildPayload(
     imageUrl: printing.images[0]?.normal ?? '',
   }
 }
+
+/**
+ * One more card, based on an earlier entry. Without card data for the printing,
+ * the earlier entry's price and card fields are kept, and so is its finish.
+ */
+export function copyPayload(
+  original: EntryPayload,
+  printing: Printing | null,
+  sets: SetMap | null,
+  choice: Omit<EntrySettings, 'qty'>,
+): EntryPayload {
+  if (printing && sets) return buildPayload(printing, sets, { ...choice, qty: 1 })
+  return {
+    ...original,
+    quantity: 1,
+    condition: choice.condition,
+    language: choice.language,
+  }
+}

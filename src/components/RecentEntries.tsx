@@ -1,18 +1,25 @@
 import { statusText } from '../lib/entryText.ts'
 import { recentEntries } from '../lib/sheets/queue.ts'
 import type { QueueItem } from '../lib/sheets/queue.ts'
+import type { EntryPayload } from '../lib/sheets/transport.ts'
 
 interface Props {
   items: QueueItem[]
   onOpen: (id: string) => void
+  onRepeat: (id: string) => void
   onUndo: (id: string) => void
   onRetry: (id: string) => void
   onDismiss: (id: string) => void
 }
 
-const button = 'rounded border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-600'
+const button =
+  'cursor-pointer rounded border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-600'
 
-export function RecentEntries({ items, onOpen, onUndo, onRetry, onDismiss }: Props) {
+function addAnother(p: EntryPayload): string {
+  return `Add another ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber}, ${p.finish}, ${p.condition}, ${p.language})`
+}
+
+export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDismiss }: Props) {
   const entries = recentEntries(items)
   return (
     <section aria-label="Recent entries" className="mt-4">
@@ -66,6 +73,19 @@ export function RecentEntries({ items, onOpen, onUndo, onRetry, onDismiss }: Pro
                     onClick={() => onDismiss(entry.dismissId!)}
                   >
                     Dismiss
+                  </button>
+                )}
+                {entry.canRepeat && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={addAnother(payload)}
+                    title={addAnother(payload)}
+                    className={button}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => onRepeat(id)}
+                  >
+                    +1
                   </button>
                 )}
                 {entry.canUndo && (
