@@ -1,26 +1,16 @@
-import { useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import { useRef } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
-import {
-  CONDITIONS,
-  FINISH_LABELS,
-  finishesOf,
-  imagesFor,
-  languageChoices,
-  priceFor,
-  tokenDetails,
-  variantBadges,
-} from '../lib/cards.ts'
+import { useReplay } from '../hooks/useReplay.ts'
+import { finishesOf, languageChoices, priceFor, tokenDetails, variantBadges } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
-
-export interface EntrySettings {
-  qty: number
-  finish: Finish
-  condition: Condition
-  language: string
-}
+import type { EntrySettings } from '../lib/entryPayload.ts'
+import { CONTROL_CLASS } from './controlClass.ts'
+import { Field } from './Field.tsx'
+import { PrintingImage } from './PrintingImage.tsx'
+import { VariantFields } from './VariantFields.tsx'
 
 interface Props {
   printing: Printing | null
@@ -42,32 +32,6 @@ interface Props {
   onBack: () => void
 }
 
-const control =
-  'w-full rounded-md border border-slate-300 bg-white px-2 py-1 outline-indigo-500 dark:border-slate-700 dark:bg-slate-900'
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="block text-sm">
-      <span className="flex justify-between">
-        <span>{label}</span>
-        {hint && <kbd className="text-xs text-slate-500">{hint}</kbd>}
-      </span>
-      {children}
-    </label>
-  )
-}
-
-/** Restarts a CSS animation whenever `count` goes up. */
-function useReplay(ref: RefObject<HTMLElement | null>, count: number, className: string) {
-  useEffect(() => {
-    const element = ref.current
-    if (!count || !element) return
-    element.classList.remove(className)
-    void element.offsetWidth
-    element.classList.add(className)
-  }, [ref, count, className])
-}
-
 export function EntryPanel(props: Props) {
   const { printing, sets, settings, imageStatus, blocked } = props
   const panelRef = useRef<HTMLElement>(null)
@@ -86,7 +50,6 @@ export function EntryPanel(props: Props) {
   }
 
   const set = printing ? sets?.get(printing.set) : undefined
-  const images = printing ? imagesFor(printing) : []
   const details = printing ? tokenDetails(printing) : []
 
   return (
@@ -112,34 +75,13 @@ export function EntryPanel(props: Props) {
         </p>
       ) : (
         <>
-          <div className="relative flex justify-center gap-2">
-            {images.map((image, i) => (
-              // Hidden until every face has loaded, or kept hidden behind the details.
-              <img
-                key={image.large}
-                src={image.large}
-                alt={`${printing.name}${images.length > 1 ? `, face ${i + 1}` : ''}`}
-                className={`aspect-[5/7] min-w-0 rounded-xl ${images.length > 1 ? 'w-1/2' : 'w-4/5'} ${
-                  imageStatus === 'placeholder' ? 'hidden' : 'bg-slate-200 dark:bg-slate-800'
-                }`}
-                onLoad={() => props.onImageLoad(image.large)}
-                onError={props.onImageError}
-              />
-            ))}
-            {imageStatus === 'placeholder' && (
-              <div
-                data-testid="image-placeholder"
-                className="flex aspect-[5/7] w-4/5 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 p-3 text-center"
-              >
-                <p className="text-sm text-slate-500">Image unavailable</p>
-                <p className="mt-2 text-lg font-bold">{printing.name}</p>
-                <p>
-                  {printing.set.toUpperCase()} #{printing.num}
-                </p>
-                <p className="text-sm">{set?.name}</p>
-              </div>
-            )}
-          </div>
+          <PrintingImage
+            printing={printing}
+            setName={set?.name}
+            status={imageStatus}
+            onLoad={props.onImageLoad}
+            onError={props.onImageError}
+          />
 
           <h2 className="mt-3 text-lg font-bold">{printing.name}</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -182,7 +124,7 @@ export function EntryPanel(props: Props) {
               <input
                 ref={props.quantityRef}
                 inputMode="numeric"
-                className={control}
+                className={CONTROL_CLASS}
                 value={settings.qty}
                 onFocus={(e) => e.target.select()}
                 onChange={(e) =>
@@ -190,41 +132,17 @@ export function EntryPanel(props: Props) {
                 }
               />
             </Field>
-            <Field label="Finish" hint="⌥F">
-              <select
-                className={control}
-                value={settings.finish}
-                onChange={(e) => props.onFinish(e.target.value as Finish)}
-              >
-                {finishesOf(printing).map((f) => (
-                  <option key={f} value={f}>
-                    {FINISH_LABELS[f]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Condition">
-              <select
-                className={control}
-                value={settings.condition}
-                onChange={(e) => props.onCondition(e.target.value as Condition)}
-              >
-                {CONDITIONS.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Language">
-              <select
-                className={control}
-                value={settings.language}
-                onChange={(e) => props.onLanguage(e.target.value)}
-              >
-                {languageChoices(printing).map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
-            </Field>
+            <VariantFields
+              finishes={finishesOf(printing)}
+              finish={settings.finish}
+              finishHint="⌥F"
+              condition={settings.condition}
+              languages={languageChoices(printing)}
+              language={settings.language}
+              onFinish={props.onFinish}
+              onCondition={props.onCondition}
+              onLanguage={props.onLanguage}
+            />
           </div>
           <button
             type="button"

@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DataStatus } from './components/DataStatus.tsx'
 import { EntryDetails } from './components/EntryDetails.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
-import type { EntrySettings } from './components/EntryPanel.tsx'
 import { HelpPopover } from './components/HelpPopover.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
 import { RecentEntries } from './components/RecentEntries.tsx'
@@ -17,16 +16,16 @@ import {
   CONDITIONS,
   defaultFinish,
   defaultLanguage,
-  detailsText,
   initialHighlight,
   nextFinish,
-  priceFor,
 } from './lib/cards.ts'
 import type { Condition } from './lib/cards.ts'
 import { findById } from './lib/data/lookup.ts'
 import type { NameEntry } from './lib/data/rank.ts'
 import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
+import { buildPayload } from './lib/entryPayload.ts'
+import type { EntrySettings } from './lib/entryPayload.ts'
 import { parseQuantity } from './lib/parseQuery.ts'
 import { ImagePreloader } from './lib/preload.ts'
 import { readPref, writePref } from './lib/prefs.ts'
@@ -211,22 +210,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
       setBlocked((b) => ({ id, count: (b?.id === id ? b.count : 0) + 1 }))
       return
     }
-    const payload: EntryPayload = {
-      scryfallId: printing.id,
-      name: printing.name,
-      kind: printing.kind === 'token' ? 'Token' : 'Card',
-      details: detailsText(printing),
-      set: printing.set,
-      setName: data.sets.get(printing.set)?.name ?? '',
-      collectorNumber: printing.num,
-      finish: settings.finish,
-      condition: settings.condition,
-      language: settings.language,
-      quantity: settings.qty,
-      priceUsd: priceFor(printing, settings.finish),
-      scryfallUrl: printing.url,
-      imageUrl: printing.images[0]?.normal ?? '',
-    }
+    const payload = buildPayload(printing, data.sets, settings)
     if (!queue.add(payload)) {
       setMessage('Not added: the save queue couldn’t be stored.')
       return
