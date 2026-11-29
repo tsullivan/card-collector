@@ -2,6 +2,7 @@
 import type { RawCard, RawSet } from '../lib/data/transform.ts'
 import type { IndexFile, Printing, SetInfo } from '../lib/data/types.ts'
 import { SCHEMA_VERSION } from '../lib/data/types.ts'
+import type { EntryPayload } from '../lib/sheets/transport.ts'
 
 export function rawCard(overrides: Partial<RawCard> = {}): RawCard {
   return {
@@ -97,5 +98,25 @@ export function indexFile(printings: Printing[]): IndexFile {
     sourceUpdatedAt: '2026-11-28T00:00:00Z',
     sets,
     printings,
+  }
+}
+
+export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
+  return {
+    scryfallId: 'abc',
+    name: 'Lightning Bolt',
+    kind: 'Card',
+    details: '',
+    set: 'm10',
+    setName: 'Magic 2010',
+    collectorNumber: '146',
+    finish: 'nonfoil',
+    condition: 'NM',
+    language: 'en',
+    quantity: 1,
+    priceUsd: '2.08',
+    scryfallUrl: 'https://scryfall.com/card/m10/146',
+    imageUrl: 'https://img/normal.jpg',
+    ...overrides,
   }
 }
