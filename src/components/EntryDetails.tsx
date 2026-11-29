@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   FINISH_LABELS,
@@ -10,6 +10,7 @@ import {
 import type { Printing } from '../lib/data/types.ts'
 import { conditionText, languageText, statusText, words } from '../lib/entryText.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
+import { Modal } from './Modal.tsx'
 
 interface Props {
   entry: Entry
@@ -63,17 +64,7 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
 export function EntryDetails({ entry, printing, onClose }: Props) {
   const { payload, createdAt, error, status } = entry.item
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const pressedBackdrop = useRef(false)
   const titleId = useId()
-
-  // A native modal keeps focus inside, closes on Esc and then restores focus.
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current!
-    if (!dialog.open) dialog.showModal()
-    return () => {
-      if (dialog.open) dialog.close()
-    }
-  }, [])
 
   const close = () => dialogRef.current?.close()
 
@@ -124,21 +115,11 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      className="m-auto w-[min(48rem,calc(100vw-2rem))] max-w-none overflow-hidden rounded-xl border border-slate-300 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-      // The event arrives late, so ignore it if the dialog has been reopened since.
-      onClose={() => {
-        if (!dialogRef.current?.open) onClose()
-      }}
-      // Only a press that starts and ends on the backdrop closes, not a text selection.
-      onMouseDown={(e) => {
-        pressedBackdrop.current = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        if (pressedBackdrop.current && e.target === e.currentTarget) close()
-      }}
+    <Modal
+      labelledBy={titleId}
+      dialogRef={dialogRef}
+      className="w-[min(48rem,calc(100vw-2rem))]"
+      onClose={onClose}
     >
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <header className="flex items-start gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
@@ -200,6 +181,6 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
           </div>
         </div>
       </div>
-    </dialog>
+    </Modal>
   )
 }
