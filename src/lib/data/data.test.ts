@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { indexFile, printing, setMap, token } from '../../test/fixtures.ts'
 import { initialHighlight, defaultFinish, defaultLanguage, isRegular, languageChoices, priceFor, variantBadges } from '../cards.ts'
+import { backoffDelay } from '../backoff.ts'
 import { parseQuery } from '../parseQuery.ts'
 import { filterPrintings, suggest } from '../suggestions.ts'
 import { DATA_ERROR_MESSAGE, loadCardData, prepareCardData } from './load.ts'
@@ -235,5 +236,11 @@ describe('cards and sets', () => {
     expect(filtered('1/1')).toEqual(['tm10', 'tgk1'])
     expect(filtered('white')).toEqual(['tm10', 'tgk1'])
     expect(filtered('')).toHaveLength(3)
+  })
+
+  test('backoff doubles up to the cap, with jitter', () => {
+    expect(backoffDelay(0, () => 1)).toBe(1000)
+    expect(backoffDelay(3, () => 0)).toBe(4000)
+    expect(backoffDelay(20, () => 1)).toBe(30_000)
   })
 })

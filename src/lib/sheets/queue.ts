@@ -1,0 +1,462 @@
+/**
+ * A persisted outbox with one sequential worker. Every change is saved to
+ * storage, and the attempt count is saved before each request, so a reload
+ * never forgets that something may have reached the sheet.
+ */
+import { backoffDelay } from '../backoff.ts'
+import type { EntryPayload, Op, Reply, SheetAction, Transport } from './transport.ts'
+
+export const STORAGE_KEY = 'mtg-typeahead.queue.v1'
+export const MAX_ATTEMPTS = 8
+export const REQUEST_TIMEOUT_MS = 30_000
+export const HISTORY_LIMIT = 200
+/** After this many non-JSON replies in a row, suggest checking the deployment. */
+const NON_JSON_HINT_AFTER = 3
+
+export type Status = 'pending' | 'sending' | 'saved' | 'failed' | 'unknown' | 'undone'
+
+export interface QueueItem {
+  /** Reused on every retry, so the server can't apply it twice. */
+  id: string
+  op: Op
+  payload: EntryPayload
+  status: Status
+  /** Requests started over the item's whole life. 0 means it was never sent. */
+  attempts: number
+  /** `attempts` when the current round of retries began. */
+  retryBase: number
+  /** Some request got no definite answer, so the sheet may have changed. */
+  maybeSent: boolean
+  undoRequested: boolean
+  result: { action: SheetAction; quantity: number } | null
+  createdAt: number
+  error?: string
+  needsCheck?: boolean
+  dismissed?: boolean
+  /** On an add: the id of the adjustment that undoes it. */
+  adjustId?: string
+  /** On an adjust: the id of the add it undoes. */
+  undoOf?: string
+}
+
+export interface QueueState {
+  items: QueueItem[]
+  /** Why sending is stopped, if it is. */
+  paused: 'bad_token' | 'not_configured' | null
+  storageError: boolean
+  nonJsonReplies: boolean
+}
+
+export type UndoState =
+  | 'undoing'
+  /** Retries ran out; the id in `retryId` can be retried. */
+  | 'undo_unconfirmed'
+  /** Rejected or needs a manual check: fix the sheet by hand. */
+  | 'undo_failed'
+  | 'undone'
+
+export interface Entry {
+  item: QueueItem
+  undo: UndoState | null
+  canUndo: boolean
+  /** Item to retry, if retrying makes sense. */
+  retryId: string | null
+  /** Item whose "check the row" warning can be dismissed. */
+  dismissId: string | null
+}
+
+export interface QueueDeps {
+  storage: Pick<Storage, 'getItem' | 'setItem'>
+  /** Null when the web app URL isn't configured. */
+  transport: Transport | null
+  now?: () => number
+  random?: () => number
+  uuid?: () => string
+}
+
+function needsAttention(item: QueueItem): boolean {
+  return (
+    item.status === 'pending' ||
+    item.status === 'sending' ||
+    (item.status === 'unknown' && !item.dismissed)
+  )
+}
+
+export class SheetQueue {
+  private items: QueueItem[] = []
+  private paused: QueueState['paused']
+  private storageError = false
+  private unreadable = false
+  private nonJsonStreak = 0
+  private snapshot!: QueueState
+  private listeners = new Set<() => void>()
+  private running = false
+  private started = false
+  private wakeSleeper: (() => void) | null = null
+  private deps: Required<QueueDeps>
+
+  constructor(deps: QueueDeps) {
+    this.deps = {
+      now: Date.now,
+      random: Math.random,
+      uuid: () => crypto.randomUUID(),
+      ...deps,
+    }
+    this.paused = deps.transport ? null : 'not_configured'
+    this.load()
+    this.publish()
+  }
+
+  private load(): void {
+    try {
+      const raw = this.deps.storage.getItem(STORAGE_KEY)
+      const stored = raw ? (JSON.parse(raw) as { items?: QueueItem[] }) : null
+      this.items = (stored?.items ?? []).map((item) =>
+        // The page closed mid-request, so that request was never answered.
+        item.status === 'sending' ? { ...item, status: 'pending', maybeSent: true } : item,
+      )
+    } catch {
+      // Don't overwrite a queue that can't be read.
+      this.storageError = true
+      this.unreadable = true
+    }
+  }
+
+  private persist(): boolean {
+    if (this.unreadable) return false
+    try {
+      this.deps.storage.setItem(STORAGE_KEY, JSON.stringify({ items: this.items }))
+      this.storageError = false
+      return true
+    } catch {
+      this.storageError = true
+      return false
+    }
+  }
+
+  private publish(): void {
+    this.snapshot = {
+      items: this.items.map((item) => ({ ...item })),
+      paused: this.paused,
+      storageError: this.storageError,
+      nonJsonReplies: this.nonJsonStreak >= NON_JSON_HINT_AFTER,
+    }
+    for (const listener of this.listeners) listener()
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  getSnapshot = (): QueueState => this.snapshot
+
+  private find(id: string): QueueItem | undefined {
+    return this.items.find((item) => item.id === id)
+  }
+
+  /** Applies a change only if it can be saved. */
+  private commit(change: () => void): boolean {
+    const before = this.items.map((item) => ({ ...item }))
+    change()
+    const saved = this.persist()
+    if (!saved) this.items = before
+    this.publish()
+    return saved
+  }
+
+  private newItem(op: Op, payload: EntryPayload, extra: Partial<QueueItem> = {}): QueueItem {
+    return {
+      id: this.deps.uuid(),
+      op,
+      payload,
+      status: 'pending',
+      attempts: 0,
+      retryBase: 0,
+      maybeSent: false,
+      undoRequested: false,
+      result: null,
+      createdAt: this.deps.now(),
+      ...extra,
+    }
+  }
+
+  /** Returns false if the entry couldn't be stored, in which case it isn't queued. */
+  add(payload: EntryPayload): boolean {
+    const saved = this.commit(() => {
+      this.items.push(this.newItem('add', payload))
+      this.trim()
+    })
+    if (saved) void this.run()
+    return saved
+  }
+
+  /** Undoes an add. Returns false if it can't be undone. */
+  undo(id: string): boolean {
+    const item = this.find(id)
+    if (!item || !canUndo(item)) return false
+    const saved = this.commit(() => {
+      const target = this.find(id)!
+      if (target.status === 'failed' || (target.status === 'pending' && target.attempts === 0)) {
+        // Nothing reached the sheet, so there's nothing to subtract.
+        target.status = 'undone'
+      } else if (target.status === 'saved') {
+        target.undoRequested = true
+        this.queueAdjust(target)
+      } else {
+        // It may be in the sheet: confirm it first, then subtract.
+        target.undoRequested = true
+        if (target.status === 'unknown') requeue(target)
+      }
+    })
+    if (saved) void this.run()
+    return saved
+  }
+
+  /** Undoes the most recent add that can still be undone. */
+  undoLast(): QueueItem | null {
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const item = this.items[i]
+      if (item.op === 'add' && canUndo(item)) {
+        const copy = { ...item }
+        return this.undo(item.id) ? copy : null
+      }
+    }
+    return null
+  }
+
+  retry(id: string): void {
+    const item = this.find(id)
+    if (!item || item.status !== 'unknown' || item.needsCheck || item.dismissed) return
+    if (this.commit(() => requeue(this.find(id)!))) void this.run()
+  }
+
+  /** Clears an "unknown" warning after the row has been checked by hand. */
+  dismiss(id: string): void {
+    const item = this.find(id)
+    if (!item || item.status !== 'unknown') return
+    this.commit(() => {
+      this.find(id)!.dismissed = true
+    })
+  }
+
+  hasUnsaved(): boolean {
+    return this.items.some(needsAttention)
+  }
+
+  start(): void {
+    this.started = true
+    void this.run()
+  }
+
+  stop(): void {
+    this.started = false
+    this.wakeSleeper?.()
+  }
+
+  /**
+   * Cuts any backoff wait short, for when the connection comes back. New entries
+   * don't do this: they'd use up the waiting item's attempts.
+   */
+  wake = (): void => {
+    this.wakeSleeper?.()
+    void this.run()
+  }
+
+  private queueAdjust(add: QueueItem): void {
+    const adjust = this.newItem(
+      'adjust',
+      { ...add.payload, quantity: -add.payload.quantity },
+      { undoOf: add.id },
+    )
+    add.adjustId = adjust.id
+    this.items.push(adjust)
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer)
+        this.wakeSleeper = null
+        resolve()
+      }
+      const timer = setTimeout(done, ms)
+      this.wakeSleeper = done
+    })
+  }
+
+  private async send(item: QueueItem): Promise<Reply> {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<Reply>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        resolve({ type: 'temporary', message: 'Timed out' })
+      }, REQUEST_TIMEOUT_MS)
+    })
+    try {
+      return await Promise.race([
+        this.deps.transport!(
+          { id: item.id, op: item.op, entry: item.payload },
+          controller.signal,
+        ),
+        timeout,
+      ])
+    } catch (error) {
+      return { type: 'temporary', message: (error as Error).message }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async run(): Promise<void> {
+    if (this.running) return
+    this.running = true
+    try {
+      while (this.started && !this.paused) {
+        const item = this.items.find((i) => i.status === 'pending')
+        if (!item) break
+        const id = item.id
+        // Save the attempt before making it. Without that record, don't send.
+        const recorded = this.commit(() => {
+          const target = this.find(id)!
+          target.status = 'sending'
+          target.attempts++
+        })
+        if (!recorded) break
+
+        const reply = await this.send(this.find(id)!)
+        const delay = this.settle(id, reply)
+        if (delay !== null) await this.sleep(delay)
+      }
+    } finally {
+      this.running = false
+    }
+  }
+
+  /** Records a reply. Returns how long to wait before retrying, if retrying. */
+  private settle(id: string, reply: Reply): number | null {
+    const item = this.find(id)
+    if (!item) return null
+    let delay: number | null = null
+    this.nonJsonStreak =
+      reply.type === 'temporary' && reply.nonJson ? this.nonJsonStreak + 1 : 0
+    delete item.error
+
+    if (reply.type === 'ok') {
+      item.status = 'saved'
+      item.result = { action: reply.action, quantity: reply.quantity }
+      if (item.op === 'add' && item.undoRequested) this.queueAdjust(item)
+      if (item.undoOf) {
+        const add = this.find(item.undoOf)
+        if (add) add.status = 'undone'
+      }
+    } else if (reply.type === 'rejected') {
+      // For an add awaiting undo, "nothing was written" is as good as undone.
+      item.status = item.undoRequested ? 'undone' : 'failed'
+      item.error = reply.message
+    } else if (reply.type === 'needs_check') {
+      item.status = 'unknown'
+      item.needsCheck = true
+      item.error = 'Check this row in the sheet'
+    } else if (reply.type === 'bad_token') {
+      this.paused = 'bad_token'
+      if (item.maybeSent) {
+        item.status = 'unknown'
+        item.error = 'An earlier attempt may have been saved'
+      } else {
+        // Refused outright, so it counts as never sent.
+        item.status = 'pending'
+        item.attempts = 0
+        item.retryBase = 0
+      }
+    } else {
+      if (!reply.notWritten) item.maybeSent = true
+      item.error = reply.message
+      const tries = item.attempts - item.retryBase
+      if (tries >= MAX_ATTEMPTS) {
+        item.status = 'unknown'
+      } else {
+        item.status = 'pending'
+        delay = backoffDelay(tries - 1, this.deps.random)
+      }
+    }
+
+    this.trim()
+    // If this fails, the saved 'sending' record makes a reload resend the same id.
+    this.persist()
+    this.publish()
+    return delay
+  }
+
+  /** Keeps the latest finished entries; unfinished ones are never dropped. */
+  private trim(): void {
+    const byId = new Map(this.items.map((i) => [i.id, i]))
+    const isFinished = (i: QueueItem) => !needsAttention(i)
+    const finished = this.items.filter((add) => {
+      if (add.op !== 'add' || !isFinished(add)) return false
+      const adjust = add.adjustId ? byId.get(add.adjustId) : undefined
+      return !adjust || isFinished(adjust)
+    })
+    const drop = new Set<string>()
+    for (const add of finished.slice(0, Math.max(0, finished.length - HISTORY_LIMIT))) {
+      drop.add(add.id)
+      if (add.adjustId) drop.add(add.adjustId)
+    }
+    if (drop.size) this.items = this.items.filter((i) => !drop.has(i.id))
+  }
+}
+
+function requeue(item: QueueItem): void {
+  item.status = 'pending'
+  item.retryBase = item.attempts
+  delete item.error
+}
+
+/** An entry can be undone once, unless only a manual check can say what happened. */
+export function canUndo(item: QueueItem): boolean {
+  return (
+    item.op === 'add' &&
+    item.status !== 'undone' &&
+    !item.undoRequested &&
+    !item.adjustId &&
+    !item.needsCheck &&
+    !item.dismissed
+  )
+}
+
+function undoState(add: QueueItem, adjust: QueueItem | undefined): UndoState | null {
+  if (add.status === 'undone') return 'undone'
+  if (adjust) {
+    if (adjust.status === 'saved') return 'undone'
+    if (adjust.status === 'failed' || adjust.needsCheck || adjust.dismissed) return 'undo_failed'
+    return adjust.status === 'unknown' ? 'undo_unconfirmed' : 'undoing'
+  }
+  if (!add.undoRequested) return null
+  if (add.needsCheck || add.dismissed) return 'undo_failed'
+  return add.status === 'unknown' ? 'undo_unconfirmed' : 'undoing'
+}
+
+/** One row per add, newest first, for Recent Entries. */
+export function recentEntries(items: QueueItem[]): Entry[] {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const entries: Entry[] = []
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]
+    if (item.op !== 'add') continue
+    const adjust = item.adjustId ? byId.get(item.adjustId) : undefined
+    const unknown = [item, adjust].find((x) => x?.status === 'unknown' && !x.dismissed)
+    entries.push({
+      item,
+      undo: undoState(item, adjust),
+      canUndo: canUndo(item),
+      retryId: unknown && !unknown.needsCheck ? unknown.id : null,
+      dismissId: unknown ? unknown.id : null,
+    })
+  }
+  return entries
+}
+
+export function unsavedCount(items: QueueItem[]): number {
+  return items.filter(needsAttention).length
+}
