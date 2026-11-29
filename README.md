@@ -1,0 +1,122 @@
+# MTG Rapid Entry
+
+A local, one-person app for typing a physical Magic: The Gathering collection into a private
+Google Sheet. Type a few letters, press Enter, confirm the printing by its image, and press
+Enter again. Saving happens in the background.
+
+## Setup
+
+Needs Node 26 (`nvm use` reads `.nvmrc`).
+
+```sh
+npm install
+npm run dev
+```
+
+The first `npm run dev` downloads Scryfall's daily card file (about 81 MB) and builds the card
+index. Open the printed `localhost` URL in Chrome. Until the sheet is set up, entries are queued
+in the browser and not sent.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Refreshes card data if needed, then starts the app |
+| `npm run data` | Refreshes card data only |
+| `npm test` | Runs the tests. They never contact Scryfall or Google |
+| `npm run build` | Type-checks and bundles (see the warning below) |
+| `npm run lint` | Lints |
+
+## Card data
+
+`npm run data` runs by hand and before every `npm run dev`.
+
+- Within 24 hours of the last successful check, it uses no network.
+- After that, it asks Scryfall for the bulk file list and set list, and downloads the card file
+  only if it has changed.
+- It also rebuilds from the cached files on a new day, so newly released cards appear.
+- If anything fails, the old index is kept and the app still starts. After a "429 rate limited"
+  reply, it makes no API requests for 5 minutes.
+
+A running tab doesn't switch data, so reload after a refresh. The header warns you if the last
+successful check is more than 48 hours old.
+
+The browser makes no requests to `api.scryfall.com`. Searching uses the local index; images come
+from Scryfall's file servers.
+
+If a build is rejected because the card or token count dropped by more than 10% and you know the
+drop is real, delete `data-cache/state.json` and run `npm run data` again.
+
+## Google Sheet and Apps Script
+
+1. **Create the sheet.** Make a new Google Sheet and leave it private. In it, open
+   **Extensions → Apps Script**.
+2. **Paste in the script.** Replace the contents of `Code.gs` with
+   [`apps-script/Code.gs`](apps-script/Code.gs) and save.
+3. **Set the token.** In **Project Settings → Script Properties**, add a property named `TOKEN`
+   with a long random value. `openssl rand -hex 24` makes a good one.
+4. **Test it.** In the editor, choose `testDoPost` and click **Run**, then allow access when
+   asked. Check that:
+   - the `Collection` tab has one `+2 Mace` row with **quantity 1**, although the script sent the
+     same entry twice;
+   - the name shows as `+2 Mace`, as text rather than a formula or error;
+   - the execution log shows two identical replies.
+
+   Delete the test row afterwards. The `Collection` and `Log` tabs are created for you.
+5. **Deploy.** Choose **Deploy → New deployment → Web app**, with **Execute as: Me** and
+   **Who has access: Anyone**. The sheet stays private. The web app only writes for requests
+   that carry your token.
+6. **Check the URL.** Opening the `/exec` URL in a browser should show `{"ok":true}`.
+7. **Configure the app.** Copy `.env.example` to `.env.local`, then fill in the `/exec` URL and
+   the same token. Restart `npm run dev` and reload.
+
+**After changing the script,** use **Deploy → Manage deployments → Edit**, choose
+**New version**, and deploy. This keeps the same URL. Saving alone doesn't update the web app.
+
+> **Warning:** Vite builds `VITE_` variables into the browser JavaScript, so anyone with the app's
+> code can read your token. That's fine on your own computer, but **never host or share `dist/`**.
+> It also contains a copy of the card index.
+
+### How saving works
+
+- Entries wait in a queue in the browser's storage and are sent one at a time. Retries reuse the
+  same ID, which the script records in the `Log` tab, so nothing is counted twice. Don't delete
+  rows from `Log`.
+- Adding the same printing with the same finish, condition and language raises that row's
+  quantity. The hidden `Key` column is how rows are matched, so leave it alone.
+- Don't edit a row by hand while its save is failing. If the script can't tell whether an
+  interrupted change was applied, the entry says to check the row. It won't guess.
+- Queued entries belong to one browser and one address. If the dev server moves to another port,
+  you won't see them until you go back to the original one.
+- Only one tab can enter cards. A second tab waits and takes over when the first closes.
+
+## Keyboard
+
+Press `?` outside a text field, or use the header button, to see this in the app.
+
+| Keys | Action |
+|---|---|
+| `3x bolt`, `3 bolt` | Set the quantity (1–99). Backspace at the start removes it |
+| `m10 146`, `tm10 1`, `plst CLB-187` | Find a printing by set and collector number |
+| Enter in search | Open the printings |
+| Arrows in the grid | Move the highlight |
+| Enter in the grid | Add |
+| Shift+Enter | Edit the details first; Enter there adds |
+| Option/Alt+F | Change finish |
+| Esc | Clear the filter, then go back to search |
+| Cmd/Ctrl+Z in an empty field | Undo the last entry |
+| `/` | Focus search |
+
+Enter is ignored until the highlighted printing's image is showing. If the image fails or takes
+more than 5 seconds, its details appear instead and Enter works. Ignored presses aren't saved up.
+
+## Testing sheet failures (dev only)
+
+Add `?faults=` to the URL to make the next sheet requests fail. Separate several with commas.
+
+| Value | Effect |
+|---|---|
+| `sheets:503x2` | The next two requests get HTTP 503, without reaching the sheet |
+| `sheets:networkx1` | A failure with no readable response |
+| `sheets:hangx1` | No reply, to test the 30-second timeout |
+| `sheets:lostreplyx1` | **Writes to the sheet**, then throws the reply away |
+
+A sheet URL must be configured, because the other requests go through to it.
