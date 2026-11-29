@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Fragment, StrictMode } from 'react'
+import { Fragment, StrictMode, useRef } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { Modal } from './components/Modal.tsx'
 import { prepareCardData } from './lib/data/load.ts'
 import type { CardData } from './lib/data/load.ts'
 import { ImagePreloader } from './lib/preload.ts'
@@ -21,13 +22,22 @@ const data = prepareCardData(
   ]),
 )
 
-// jsdom has no modal dialogs. Like a browser, the stand-in sends `close` later.
+// jsdom has no modal dialogs. The stand-in copies what matters in Chrome: `close`
+// is sent later, and focus returns to the element that had it. A text box gets
+// focus back with its cursor lost, as happens after a press inside the dialog.
+const returnFocusTo = new WeakMap<HTMLDialogElement, Element | null>()
 HTMLDialogElement.prototype.showModal = function () {
+  returnFocusTo.set(this, document.activeElement)
   this.open = true
 }
 HTMLDialogElement.prototype.close = function () {
   if (!this.open) return
   this.open = false
+  const previous = returnFocusTo.get(this)
+  if (previous instanceof HTMLElement && previous.isConnected) {
+    previous.focus()
+    if (previous instanceof HTMLInputElement) previous.setSelectionRange(0, 0)
+  }
   queueMicrotask(() => this.dispatchEvent(new Event('close')))
 }
 
@@ -752,6 +762,79 @@ describe('+1', () => {
     await t.user.click(button('Cancel'))
     await t.user.click(button('Undo'))
     expect(plusOne()).toHaveLength(0)
+  })
+})
+
+describe('the text cursor after a dialog closes', () => {
+  /** Adds an entry, then leaves the cursor in the middle of "bolt". */
+  async function setupCursor(Wrapper?: ComponentType<{ children: ReactNode }>) {
+    const t = setup(data, Wrapper)
+    await t.user.type(t.search(), 'bolt')
+    t.enter()
+    t.loadImages()
+    t.enter()
+    await t.user.type(t.search(), 'bolt')
+    t.search().setSelectionRange(2, 2)
+    return t
+  }
+  const press = (t: Awaited<ReturnType<typeof setupCursor>>, name: string | RegExp) =>
+    t.user.click(screen.getByRole('button', { name }))
+  const details = (t: Awaited<ReturnType<typeof setupCursor>>) =>
+    t.user.click(t.title('Lightning Bolt'))
+
+  test.each<[string, (t: Awaited<ReturnType<typeof setupCursor>>) => Promise<void>]>([
+    ['details, Close', async (t) => (await details(t), press(t, 'Close'))],
+    ['details, backdrop', async (t) => (await details(t), t.user.click(t.details()!))],
+    ['+1, Cancel', async (t) => (await press(t, /^Add another/), press(t, 'Cancel'))],
+    ['+1, Add 1 copy', async (t) => (await press(t, /^Add another/), press(t, 'Add 1 copy'))],
+    [
+      // Esc closes a native dialog without going through any button.
+      '+1, Esc',
+      async (t) => {
+        await press(t, /^Add another/)
+        const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Add 1 more copy?' })
+        await act(async () => dialog.close())
+      },
+    ],
+  ])('is put back after %s', async (_label, openAndClose) => {
+    const t = await setupCursor()
+    await openAndClose(t)
+    await act(async () => {})
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(t.search())
+    expect([t.search().selectionStart, t.search().selectionEnd]).toEqual([2, 2])
+  })
+
+  test('is put back in Strict Mode, with text selected', async () => {
+    const t = await setupCursor(StrictMode)
+    t.search().setSelectionRange(1, 3)
+    await details(t)
+    await press(t, 'Close')
+    expect([t.search().selectionStart, t.search().selectionEnd]).toEqual([1, 3])
+  })
+
+  test('is put back if the dialog is removed without being closed first', () => {
+    // As when the entry on show is trimmed from history.
+    function Page({ open }: { open: boolean }) {
+      const dialogRef = useRef<HTMLDialogElement>(null)
+      return (
+        <>
+          <input aria-label="Box" defaultValue="bolt" />
+          {open && (
+            <Modal labelledBy="title" dialogRef={dialogRef} className="" onClose={() => {}}>
+              <h2 id="title">Dialog</h2>
+            </Modal>
+          )}
+        </>
+      )
+    }
+    const view = render(<Page open={false} />)
+    const box = screen.getByLabelText<HTMLInputElement>('Box')
+    box.focus()
+    box.setSelectionRange(2, 2)
+    view.rerender(<Page open />)
+    view.rerender(<Page open={false} />)
+    expect([box.selectionStart, box.selectionEnd]).toEqual([2, 2])
   })
 })
 
