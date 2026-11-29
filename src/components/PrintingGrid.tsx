@@ -22,7 +22,8 @@ const Tile = memo(function Tile({ printing, set, selected, onSelect }: TileProps
       role="option"
       aria-selected={selected}
       aria-label={[printing.name, set?.name, code, ...badges].filter(Boolean).join(', ')}
-      className="cursor-pointer scroll-m-2 rounded-lg border-2 border-transparent p-1 [contain-intrinsic-size:auto_240px] [content-visibility:auto] aria-selected:border-indigo-500 aria-selected:bg-indigo-500/15"
+      // The top margin keeps a highlighted tile clear of the sticky header.
+      className="cursor-pointer scroll-mx-2 scroll-mt-[calc(var(--header-height,3rem)+0.5rem)] scroll-mb-2 rounded-lg border-2 border-transparent p-1 [contain-intrinsic-size:auto_240px] [content-visibility:auto] aria-selected:border-indigo-500 aria-selected:bg-indigo-500/15"
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onSelect(printing.id)}
     >
@@ -89,6 +90,7 @@ interface Props {
 export function PrintingGrid(props: Props) {
   const { printings, highlightedId, filter, filterRef, columnsRef } = props
   const gridRef = useRef<HTMLUListElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
   const index = printings.findIndex((p) => p.id === highlightedId)
 
   useLayoutEffect(() => {
@@ -103,6 +105,8 @@ export function PrintingGrid(props: Props) {
   useEffect(() => {
     columnsRef.current = columns()
     if (highlightedId) {
+      // The header wraps onto two lines in a narrow column, so measure it.
+      gridRef.current?.style.setProperty('--header-height', `${headerRef.current?.offsetHeight}px`)
       document.getElementById(`tile-${highlightedId}`)?.scrollIntoView?.({ block: 'nearest' })
     }
   }, [highlightedId, columnsRef])
@@ -142,7 +146,7 @@ export function PrintingGrid(props: Props) {
 
   return (
     <section aria-label="Printings" className="mt-3">
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
+      <div ref={headerRef} className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
         <h2 className="font-semibold">{props.title}</h2>
         <span className="text-sm text-slate-500">
           {printings.length === props.total
