@@ -22,6 +22,8 @@ export interface EntryPayload {
   priceUsd: string
   scryfallUrl: string
   imageUrl: string
+  /** The deck, which is the sheet tab the row goes in. */
+  deck: string
 }
 
 export interface SendRequest {

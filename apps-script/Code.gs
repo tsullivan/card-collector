@@ -1,5 +1,6 @@
 /**
- * Web app that writes collection entries to this spreadsheet.
+ * Web app that writes collection entries to this spreadsheet. Each deck is a
+ * tab with the same columns; `Collection` is the default deck.
  *
  * Apps Script web apps can't set HTTP status codes, so every reply has status
  * 200 and errors are {ok: false, code, retryable}.
@@ -20,6 +21,10 @@ var NUMERIC_COLUMNS = [COL.quantity, COL.price, COL.firstAdded, COL.updated];
 var STARTED = 'started';
 var DONE = 'done';
 var NEEDS_CHECK = 'needs manual check';
+
+var DEFAULT_DECK = 'Collection';
+var LOG_SHEET = 'Log';
+var MAX_DECK_NAME = 100;
 
 var FINISHES = ['nonfoil', 'foil', 'etched'];
 var CONDITIONS = ['NM', 'LP', 'MP', 'HP', 'DMG'];
@@ -42,6 +47,15 @@ function doPost(e) {
   }
   var problem = validate_(request);
   if (problem) return reply_(error_('invalid', false, problem));
+  // Only reads, so it doesn't wait for the lock.
+  if (request.op === 'decks') {
+    try {
+      return reply_(listDecks_());
+    } catch (err) {
+      console.error(err && err.stack ? err.stack : err);
+      return reply_(error_('internal', true, String(err)));
+    }
+  }
 
   var lock = LockService.getScriptLock();
   try {
@@ -74,6 +88,7 @@ function error_(code, retryable, message) {
 function validate_(request) {
   var text = function (v) { return typeof v === 'string'; };
   var filled = function (v) { return text(v) && v.length > 0; };
+  if (request.op === 'decks') return null;
   if (!filled(request.id) || request.id.length > 100) return 'Bad id';
   if (request.op !== 'add' && request.op !== 'adjust') return 'Bad operation';
   var entry = request.entry;
@@ -86,6 +101,7 @@ function validate_(request) {
   for (var j = 0; j < optional.length; j++) {
     if (!text(entry[optional[j]])) return 'Bad ' + optional[j];
   }
+  if (entry.deck !== undefined && !validDeck_(entry.deck)) return 'Bad deck';
   if (entry.kind !== 'Card' && entry.kind !== 'Token') return 'Bad kind';
   if (FINISHES.indexOf(entry.finish) < 0) return 'Bad finish';
   if (CONDITIONS.indexOf(entry.condition) < 0) return 'Bad condition';
@@ -99,35 +115,56 @@ function validate_(request) {
   return null;
 }
 
+/** A usable deck name: the same rules as src/lib/decks.ts. */
+function validDeck_(name) {
+  return (
+    typeof name === 'string' &&
+    name.length > 0 &&
+    name.length <= MAX_DECK_NAME &&
+    name === name.trim() &&
+    !/[\u0000-\u001f\u007f]/.test(name) &&
+    name.toLowerCase() !== LOG_SHEET.toLowerCase()
+  );
+}
+
+function deckOf_(entry) {
+  return entry.deck === undefined ? DEFAULT_DECK : entry.deck;
+}
+
 /** Must only run while holding the script lock. */
 function handle_(request) {
-  var sheets = sheets_();
-  recover_(sheets);
+  var book = SpreadsheetApp.getActiveSpreadsheet();
+  var log = sheet_(book, LOG_SHEET, LOG_COLUMNS, 0);
+  recover_(book, log);
 
-  var previous = findRow_(sheets.log, LOG.id, request.id);
+  var previous = findRow_(log, LOG.id, request.id);
   if (previous) {
     // Recovery has run, so this row is done or needs a manual check.
-    return JSON.parse(String(sheets.log.getRange(previous, LOG.result).getValue()));
+    return JSON.parse(String(log.getRange(previous, LOG.result).getValue()));
   }
 
   var entry = request.entry;
+  var rows = deckSheet_(book, deckOf_(entry));
+  if (!rows) {
+    return error_('not_a_deck', false, 'The tab "' + deckOf_(entry) + '" isn\'t a deck');
+  }
   var key = [entry.scryfallId, entry.finish, entry.condition, entry.language].join('|');
-  var row = findRow_(sheets.collection, COL.key, key);
+  var row = findRow_(rows, COL.key, key);
 
   if (request.op === 'adjust' && !row) {
     var missing = error_('missing_row', false, 'There is no row to adjust');
-    appendLog_(sheets.log, request, key, 0, 0, DONE, JSON.stringify(missing));
+    appendLog_(log, request, key, 0, 0, DONE, JSON.stringify(missing));
     SpreadsheetApp.flush();
     return missing;
   }
 
-  var before = row ? quantityAt_(sheets.collection, row) : 0;
+  var before = row ? quantityAt_(rows, row) : 0;
   var after = Math.max(0, before + entry.quantity);
-  var logRow = appendLog_(sheets.log, request, key, before, after, STARTED, '');
+  var logRow = appendLog_(log, request, key, before, after, STARTED, '');
   SpreadsheetApp.flush();
 
-  apply_(sheets.collection, request.op, entry, key, row, after);
-  return finish_(sheets.log, logRow, success_(request.op, before, after));
+  apply_(rows, request.op, entry, key, row, after);
+  return finish_(log, logRow, success_(request.op, before, after));
 }
 
 function success_(op, before, after) {
@@ -146,25 +183,31 @@ function finish_(log, logRow, result) {
 }
 
 /** Finishes any operation that was interrupted after its intent was logged. */
-function recover_(sheets) {
+function recover_(book, log) {
   var logRow;
-  while ((logRow = findRow_(sheets.log, LOG.status, STARTED))) {
-    var values = sheets.log.getRange(logRow, 1, 1, LOG_COLUMNS.length).getValues()[0];
+  while ((logRow = findRow_(log, LOG.status, STARTED))) {
+    var values = log.getRange(logRow, 1, 1, LOG_COLUMNS.length).getValues()[0];
     var op = String(values[LOG.op - 1]);
     var entry = JSON.parse(String(values[LOG.entry - 1]));
     var key = String(values[LOG.key - 1]);
     var before = Number(values[LOG.before - 1]);
     var after = Number(values[LOG.after - 1]);
-    var row = findRow_(sheets.collection, COL.key, key);
-    var current = row ? quantityAt_(sheets.collection, row) : 0;
+    // Entries logged before decks existed have no deck, and went to Collection.
+    var rows = deckSheet_(book, deckOf_(entry));
+    if (!rows) {
+      finish_(log, logRow, error_('needs_check', false, 'Check this row by hand'));
+      continue;
+    }
+    var row = findRow_(rows, COL.key, key);
+    var current = row ? quantityAt_(rows, row) : 0;
 
     if (current === after) {
-      finish_(sheets.log, logRow, success_(op, before, after));
+      finish_(log, logRow, success_(op, before, after));
     } else if (current === before) {
-      apply_(sheets.collection, op, entry, key, row, after);
-      finish_(sheets.log, logRow, success_(op, before, after));
+      apply_(rows, op, entry, key, row, after);
+      finish_(log, logRow, success_(op, before, after));
     } else {
-      finish_(sheets.log, logRow, error_('needs_check', false, 'Check this row by hand'));
+      finish_(log, logRow, error_('needs_check', false, 'Check this row by hand'));
     }
   }
 }
@@ -233,17 +276,58 @@ function findRow_(sheet, column, value) {
   return found ? found.getRow() : 0;
 }
 
-function sheets_() {
-  var book = SpreadsheetApp.getActiveSpreadsheet();
-  return {
-    collection: sheet_(book, 'Collection', COLLECTION_COLUMNS, COL.key),
-    log: sheet_(book, 'Log', LOG_COLUMNS, 0),
-  };
+/** The tab named `name`, ignoring letter case, or null. */
+function findSheet_(book, name) {
+  var exact = book.getSheetByName(name);
+  if (exact) return exact;
+  var wanted = name.toLowerCase();
+  var all = book.getSheets();
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].getName().toLowerCase() === wanted) return all[i];
+  }
+  return null;
+}
+
+/** Whether a tab has the deck header, so it's safe to write rows into. */
+function isDeckSheet_(sheet) {
+  if (sheet.getLastRow() === 0) return false;
+  return (
+    String(sheet.getRange(1, 1).getValue()) === COLLECTION_COLUMNS[0] &&
+    String(sheet.getRange(1, COL.key).getValue()) === COLLECTION_COLUMNS[COL.key - 1]
+  );
+}
+
+/**
+ * The tab for a deck, created on its first entry. Null when a tab with that
+ * name holds something else, so it's never written into.
+ */
+function deckSheet_(book, name) {
+  var sheet = findSheet_(book, name);
+  // Collection predates the check, so it's trusted as it is.
+  if (sheet && sheet.getLastRow() > 0 && name !== DEFAULT_DECK && !isDeckSheet_(sheet)) {
+    return null;
+  }
+  return header_(sheet || book.insertSheet(name), COLLECTION_COLUMNS, COL.key);
+}
+
+/** Collection and every other deck tab. */
+function listDecks_() {
+  var decks = [DEFAULT_DECK];
+  var all = SpreadsheetApp.getActiveSpreadsheet().getSheets();
+  for (var i = 0; i < all.length; i++) {
+    var name = all[i].getName();
+    if (name === DEFAULT_DECK || !validDeck_(name)) continue;
+    if (isDeckSheet_(all[i])) decks.push(name);
+  }
+  return { ok: true, decks: decks };
 }
 
 function sheet_(book, name, columns, hiddenColumn) {
-  var sheet = book.getSheetByName(name);
-  if (!sheet) sheet = book.insertSheet(name);
+  return header_(book.getSheetByName(name) || book.insertSheet(name), columns, hiddenColumn);
+}
+
+/** Gives an empty tab its header row. */
+function header_(sheet, columns, hiddenColumn) {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, columns.length).setValues([columns]);
     sheet.setFrozenRows(1);

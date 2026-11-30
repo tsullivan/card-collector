@@ -19,6 +19,9 @@ export class FakeSheet {
     this.name = name
   }
 
+  getName() {
+    return this.name
+  }
   getLastRow() {
     return this.rows.length
   }
@@ -111,6 +114,10 @@ export function loadCodeGs(token: string | null = 'secret') {
       events.push(`${lock.held ? 'locked' : 'unlocked'} read ${name}`)
       return sheets.get(name) ?? null
     },
+    getSheets: () => {
+      events.push(`${lock.held ? 'locked' : 'unlocked'} read all`)
+      return [...sheets.values()]
+    },
     insertSheet: (name: string) => {
       const sheet = new FakeSheet(name)
       sheets.set(name, sheet)
@@ -150,8 +157,8 @@ export function loadCodeGs(token: string | null = 'secret') {
     events,
     lock,
     doPost,
-    /** Collection data rows, without the header. */
-    rows: () => sheets.get('Collection')?.rows.slice(1) ?? [],
+    /** A deck's data rows, without the header. */
+    rows: (deck = 'Collection') => sheets.get(deck)?.rows.slice(1) ?? [],
     logRows: () => sheets.get('Log')?.rows.slice(1) ?? [],
   }
 }

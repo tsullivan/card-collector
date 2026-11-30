@@ -117,6 +117,7 @@ export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
     priceUsd: '2.08',
     scryfallUrl: 'https://scryfall.com/card/m10/146',
     imageUrl: 'https://img/normal.jpg',
+    deck: 'Collection',
     ...overrides,
   }
 }

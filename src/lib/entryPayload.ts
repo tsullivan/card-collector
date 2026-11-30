@@ -16,6 +16,7 @@ export function buildPayload(
   printing: Printing,
   sets: SetMap,
   settings: EntrySettings,
+  deck: string,
 ): EntryPayload {
   return {
     scryfallId: printing.id,
@@ -32,12 +33,14 @@ export function buildPayload(
     priceUsd: priceFor(printing, settings.finish),
     scryfallUrl: printing.url,
     imageUrl: printing.images[0]?.normal ?? '',
+    deck,
   }
 }
 
 /**
- * One more card, based on an earlier entry. Without card data for the printing,
- * the earlier entry's price and card fields are kept, and so is its finish.
+ * One more card, based on an earlier entry, in the same deck. Without card data
+ * for the printing, the earlier entry's price and card fields are kept, and so
+ * is its finish.
  */
 export function copyPayload(
   original: EntryPayload,
@@ -45,7 +48,7 @@ export function copyPayload(
   sets: SetMap | null,
   choice: Omit<EntrySettings, 'qty'>,
 ): EntryPayload {
-  if (printing && sets) return buildPayload(printing, sets, { ...choice, qty: 1 })
+  if (printing && sets) return buildPayload(printing, sets, { ...choice, qty: 1 }, original.deck)
   return {
     ...original,
     quantity: 1,

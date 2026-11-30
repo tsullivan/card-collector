@@ -22,6 +22,7 @@ import {
 } from './lib/cards.ts'
 import type { Condition } from './lib/cards.ts'
 import { findById } from './lib/data/lookup.ts'
+import { DEFAULT_DECK } from './lib/decks.ts'
 import type { NameEntry } from './lib/data/rank.ts'
 import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
@@ -225,7 +226,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
       setBlocked((b) => ({ id, count: (b?.id === id ? b.count : 0) + 1 }))
       return
     }
-    if (!enqueue(buildPayload(printing, data.sets, settings), printing)) {
+    if (!enqueue(buildPayload(printing, data.sets, settings, DEFAULT_DECK), printing)) {
       setMessage('Not added: the save queue couldn’t be stored.')
       return
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { loadCodeGs } from '../src/test/fakeAppsScript.ts'
+import { FakeSheet, loadCodeGs } from '../src/test/fakeAppsScript.ts'
 import { payload } from '../src/test/fixtures.ts'
 import type { EntryPayload } from '../src/lib/sheets/transport.ts'
 
@@ -161,6 +161,121 @@ describe('Code.gs', () => {
     const sheet = gs.sheets.get('Collection')!
     expect(sheet.rows[2][0]).toBe('+2 Mace')
     expect(sheet.formulas.has('3:1')).toBe(false)
+  })
+
+  describe('decks', () => {
+    const KEY_COLUMN = 17
+
+    test('a deck gets its own tab, created on its first entry', () => {
+      const gs = loadCodeGs()
+      expect(gs.doPost(request({ deck: 'Burn', quantity: 2 }))).toEqual({
+        ok: true,
+        action: 'appended',
+        quantity: 2,
+      })
+      const burn = gs.sheets.get('Burn')!
+      expect(burn.rows[0][0]).toBe('Name')
+      expect(burn.rows[0][KEY_COLUMN - 1]).toBe('Key')
+      expect(burn.hidden).toEqual([KEY_COLUMN])
+      expect(gs.rows('Burn')).toHaveLength(1)
+    })
+
+    test('the same card in two decks makes two rows', () => {
+      const gs = loadCodeGs()
+      gs.doPost(request({ quantity: 1 }))
+      expect(gs.doPost(request({ deck: 'Burn', quantity: 3 })).action).toBe('appended')
+      expect(gs.rows()[0][QTY]).toBe(1)
+      expect(gs.rows('Burn')[0][QTY]).toBe(3)
+      expect(gs.doPost(request({ deck: 'Burn', quantity: -3 }, 'adjust')).action).toBe('deleted')
+      expect(gs.rows('Burn')).toHaveLength(0)
+      expect(gs.rows()).toHaveLength(1)
+    })
+
+    test('a missing deck means Collection', () => {
+      const gs = loadCodeGs()
+      const { deck: _deck, ...entry } = payload()
+      expect(gs.doPost({ token: 'secret', id: 'no-deck', op: 'add', entry }).ok).toBe(true)
+      expect(gs.rows()).toHaveLength(1)
+    })
+
+    test('a name in other letter case uses the existing tab', () => {
+      const gs = loadCodeGs()
+      gs.doPost(request({ deck: 'Burn' }))
+      expect(gs.doPost(request({ deck: 'BURN' })).action).toBe('merged')
+      expect(gs.sheets.has('BURN')).toBe(false)
+    })
+
+    test.each(['', 'Log', 'log', ' Burn', 'Burn ', 'a\tb', 'x'.repeat(101), 5])(
+      'rejects the deck name %j',
+      (deck) => {
+        const gs = loadCodeGs()
+        const reply = gs.doPost(request({ deck: deck as string }))
+        expect(reply).toMatchObject({ ok: false, code: 'invalid', message: 'Bad deck' })
+      },
+    )
+
+    test("doesn't write into a tab that isn't a deck", () => {
+      const gs = loadCodeGs()
+      gs.doPost(request())
+      const notes = new FakeSheet('Notes')
+      notes.rows = [['My notes']]
+      gs.sheets.set('Notes', notes)
+      expect(gs.doPost(request({ deck: 'Notes' }))).toMatchObject({
+        ok: false,
+        code: 'not_a_deck',
+        retryable: false,
+      })
+      expect(notes.rows).toEqual([['My notes']])
+    })
+
+    test('an empty existing tab becomes a deck', () => {
+      const gs = loadCodeGs()
+      gs.sheets.set('Burn', new FakeSheet('Burn'))
+      expect(gs.doPost(request({ deck: 'Burn' })).ok).toBe(true)
+      expect(gs.rows('Burn')).toHaveLength(1)
+    })
+
+    test('recovers an interrupted change in a deck tab', () => {
+      const gs = loadCodeGs()
+      gs.doPost(request({ deck: 'Burn', quantity: 1 }))
+      const second = request({ deck: 'Burn', quantity: 2 })
+      gs.sheets.get('Burn')!.beforeWrite = () => {
+        throw new Error('crash')
+      }
+      expect(gs.doPost(second)).toMatchObject({ code: 'internal' })
+      gs.sheets.get('Burn')!.beforeWrite = () => {}
+      // Another request finishes it first.
+      expect(gs.doPost(request({ quantity: 1 })).ok).toBe(true)
+      expect(gs.rows('Burn')[0][QTY]).toBe(3)
+      expect(gs.doPost(second)).toEqual({ ok: true, action: 'merged', quantity: 3 })
+      expect(gs.rows()[0][QTY]).toBe(1)
+    })
+
+    test('lists Collection and the deck tabs, without the lock', () => {
+      const gs = loadCodeGs()
+      gs.doPost(request({ deck: 'Burn' }))
+      gs.doPost(request({ deck: 'Elves' }))
+      const notes = new FakeSheet('Notes')
+      notes.rows = [['My notes']]
+      gs.sheets.set('Notes', notes)
+      gs.events.length = 0
+      expect(gs.doPost({ token: 'secret', op: 'decks' })).toEqual({
+        ok: true,
+        decks: ['Collection', 'Burn', 'Elves'],
+      })
+      expect(gs.events).not.toContain('lock')
+    })
+
+    test('lists Collection before it has a tab', () => {
+      expect(loadCodeGs().doPost({ token: 'secret', op: 'decks' })).toEqual({
+        ok: true,
+        decks: ['Collection'],
+      })
+    })
+
+    test('the deck list needs the token', () => {
+      expect(loadCodeGs().doPost({ token: 'nope', op: 'decks' }).code).toBe('bad_token')
+    })
   })
 
   test('testDoPost adds one row and doGet reports health', () => {
