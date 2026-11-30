@@ -19,8 +19,6 @@ interface Props {
   imageStatus: ImageStatus
   onImageLoad: (url: string) => void
   onImageError: () => void
-  /** Increases on each ignored Enter, while the warning should show. */
-  blocked: number
   /** Increases on each add. */
   added: number
   quantityRef: RefObject<HTMLInputElement | null>
@@ -33,11 +31,9 @@ interface Props {
 }
 
 export function EntryPanel(props: Props) {
-  const { printing, sets, settings, imageStatus, blocked } = props
+  const { printing, sets, settings, imageStatus } = props
   const panelRef = useRef<HTMLElement>(null)
-  useReplay(panelRef, blocked, 'animate-shake')
   useReplay(panelRef, props.added, 'animate-flash')
-  const warning = blocked && imageStatus === 'loading' ? 'Not added yet — image loading' : ''
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter') {
@@ -59,16 +55,6 @@ export function EntryPanel(props: Props) {
       className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
       onKeyDown={onKeyDown}
     >
-      <p
-        role="alert"
-        className={
-          warning
-            ? 'mb-2 rounded-md bg-amber-200 px-2 py-1 text-sm font-semibold text-amber-950'
-            : 'sr-only'
-        }
-      >
-        {warning}
-      </p>
       {!printing || !settings ? (
         <p className="py-16 text-center text-sm text-muted">
           Search for a card or token to see what Enter will add.

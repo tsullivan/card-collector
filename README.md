@@ -1,8 +1,8 @@
 # MTG Rapid Entry
 
 A local, one-person app for typing a physical Magic: The Gathering collection into a private
-Google Sheet. Type a few letters, press Enter, confirm the printing by its image, and press
-Enter again. Saving happens in the background.
+Google Sheet. Type a few letters, press Enter, check the printing, and press Enter again. Saving
+happens in the background.
 
 ## Setup
 
@@ -122,8 +122,9 @@ Press `?` outside a text field, or use the header button, to see this in the app
 | Cmd/Ctrl+Z in an empty field | Undo the last entry |
 | `/` | Focus search |
 
-Enter is ignored until the highlighted printing's image is showing. If the image fails or takes
-more than 5 seconds, its details appear instead and Enter works. Ignored presses aren't saved up.
+Enter adds the highlighted printing right away; it doesn't wait for the image. The panel names the
+set and collector number while the image loads, and if the image fails or takes more than 5
+seconds, the printing's details appear in its place.
 
 ## Testing sheet failures (dev only)
 

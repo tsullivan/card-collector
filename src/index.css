@@ -25,14 +25,7 @@ body {
   --text-xl: 1.5rem; /* 24px */
   --text-xl--line-height: 1.3;
 
-  --animate-shake: shake 0.35s ease-in-out;
   --animate-flash: flash 0.6s ease-out;
-
-  @keyframes shake {
-    0%, 100% { transform: translateX(0); }
-    20%, 60% { transform: translateX(-6px); }
-    40%, 80% { transform: translateX(6px); }
-  }
 
   @keyframes flash {
     from { box-shadow: 0 0 0 4px var(--color-emerald-500); }
@@ -67,4 +60,4 @@ body {
   }
 }
 
-@source inline("animate-shake animate-flash");
+@source inline("animate-flash");

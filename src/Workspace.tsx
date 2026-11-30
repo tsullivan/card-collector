@@ -123,7 +123,6 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const [preferred, setPreferred] = useState(() => readPref('preferredSet'))
   const [finishChoice, setFinishChoice] = useState<Choice<Finish> | null>(null)
   const [languageChoice, setLanguageChoice] = useState<Choice<string> | null>(null)
-  const [blocked, setBlocked] = useState<{ id: string; count: number } | null>(null)
   const [added, setAdded] = useState(0)
   const [message, setMessage] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
@@ -171,9 +170,6 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         ? languageChoice.value
         : defaultLanguage(printing, language),
   }
-
-  // The warning belongs to one printing; moving on clears it.
-  if (blocked && blocked.id !== printingId) setBlocked(null)
 
   useEffect(() => {
     if (!grid) {
@@ -233,12 +229,6 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
 
   const add = () => {
     if (!data || !printing || !settings) return
-    if (image.status === 'loading') {
-      // Ignored presses are never queued.
-      const id = printing.id
-      setBlocked((b) => ({ id, count: (b?.id === id ? b.count : 0) + 1 }))
-      return
-    }
     if (!enqueue(buildPayload(printing, data.sets, settings, decks.deck), printing)) {
       setMessage('Not added: the save queue couldn’t be stored.')
       return
@@ -246,7 +236,6 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     setText('')
     setQty(null)
     setActive(0)
-    setBlocked(null)
     backToSearch()
   }
 
@@ -423,7 +412,6 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
             imageStatus={image.status}
             onImageLoad={image.onLoad}
             onImageError={image.onError}
-            blocked={blocked?.count ?? 0}
             added={added}
             quantityRef={quantityRef}
             onQuantity={setQty}

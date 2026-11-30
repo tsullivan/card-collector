@@ -137,32 +137,17 @@ describe('keyboard', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Goblin' })).toBeTruthy()
   })
 
-  test('Enter before the image is ready adds nothing, warns, and is not queued', async () => {
+  test("Enter adds right away, without waiting for the image", async () => {
     const t = setup()
     await t.user.type(t.search(), 'bolt')
     t.enter()
-    t.enter()
-    expect(t.adds()).toHaveLength(0)
-    expect(screen.getByRole('alert').textContent).toBe('Not added yet — image loading')
-    t.loadImages()
-    expect(screen.getByRole('alert').textContent).toBe('')
-    expect(t.adds()).toHaveLength(0)
     t.enter()
     expect(t.adds()).toHaveLength(1)
+    expect(t.adds()[0].payload).toMatchObject({ name: 'Lightning Bolt' })
+    expect(screen.queryByText(/image loading/)).toBeNull()
   })
 
-  test('the warning clears on moving to another printing', async () => {
-    const t = setup()
-    await t.user.type(t.search(), 'bolt')
-    t.enter()
-    t.enter()
-    await t.user.keyboard('{ArrowRight}')
-    expect(screen.getByRole('alert').textContent).toBe('')
-    await t.user.keyboard('{ArrowLeft}')
-    expect(screen.getByRole('alert').textContent).toBe('')
-  })
-
-  test('both faces must load', async () => {
+  test('both faces show, and adding needs neither to load', async () => {
     const two = prepareCardData(
       indexFile([
         token('tgk1', '4', ['Goblin', 'Soldier'], {
@@ -174,10 +159,6 @@ describe('keyboard', () => {
     await t.user.type(t.search(), 'goblin')
     t.enter()
     expect(t.panelImages()).toHaveLength(2)
-    fireEvent.load(t.panelImages()[0])
-    t.enter()
-    expect(t.adds()).toHaveLength(0)
-    fireEvent.load(t.panelImages()[1])
     t.enter()
     expect(t.adds()).toHaveLength(1)
     expect(t.adds()[0].payload).toMatchObject({ kind: 'Token', details: '1/1 White // 1/1 White' })
@@ -715,17 +696,14 @@ describe('+1', () => {
     expect(field('Language').value).toBe('en')
   })
 
-  test("a changed version can't be added until its image appears", async () => {
+  test('a changed version can be added before its image appears', async () => {
     const t = setup(versions)
     await openRepeat(t)
     await t.user.selectOptions(field('Version'), 'm10-350')
+    expect(image()).toBeTruthy()
     await t.user.click(addButton())
-    expect(says('Not added yet — image loading')).toBe(true)
-    expect(t.adds()).toHaveLength(1)
-    fireEvent.load(image())
-    expect(says('Not added yet')).toBe(false)
-    expect(t.adds()).toHaveLength(1)
-    await t.user.click(addButton())
+    expect(dialog()).toBeNull()
+    expect(t.adds()).toHaveLength(2)
     expect(t.adds()[1].payload).toMatchObject({
       scryfallId: 'm10-350', collectorNumber: '350', finish: 'foil', priceUsd: '9.00', quantity: 1,
     })

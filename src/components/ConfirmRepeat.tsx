@@ -1,6 +1,5 @@
 import { useId, useRef, useState } from 'react'
 import { usePanelImage } from '../hooks/usePanelImage.ts'
-import { useReplay } from '../hooks/useReplay.ts'
 import {
   defaultFinish,
   defaultLanguage,
@@ -40,13 +39,11 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
   const [wantedFinish, setWantedFinish] = useState<Finish>(original.finish)
   const [condition, setCondition] = useState(original.condition as Condition)
   const [chosenLanguage, setChosenLanguage] = useState<string | null>(null)
-  const [blocked, setBlocked] = useState(0)
   const [failed, setFailed] = useState(false)
   const [brokenImage, setBrokenImage] = useState(false)
 
   const dialogRef = useRef<HTMLDialogElement>(null)
   const addRef = useRef<HTMLButtonElement>(null)
-  const bodyRef = useRef<HTMLDivElement>(null)
   const added = useRef(false)
   const titleId = useId()
 
@@ -77,19 +74,11 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
   const sameRow = sheetKey(payload) === sheetKey(original)
 
   const image = usePanelImage(version)
-  useReplay(bodyRef, blocked, 'animate-shake')
-  // The original was seen when it was added; a different version hasn't been yet.
-  const waitingForImage = !isOriginal && image.status === 'loading'
-  const warning = blocked && waitingForImage ? 'Not added yet — image loading' : ''
 
   const close = () => dialogRef.current?.close()
 
   const confirm = () => {
     if (added.current) return
-    if (waitingForImage) {
-      setBlocked((n) => n + 1)
-      return
-    }
     if (!onAdd(payload, version)) {
       setFailed(true)
       return
@@ -106,7 +95,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
       className="w-[min(34rem,calc(100vw-2rem))]"
       onClose={onClose}
     >
-      <div ref={bodyRef} className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4">
+      <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4">
         <h2 id={titleId} className="text-lg font-bold">
           Add 1 more copy?
         </h2>
@@ -146,7 +135,6 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                   value={versionId}
                   onChange={(e) => {
                     setVersionId(e.target.value)
-                    setBlocked(0)
                   }}
                 >
                   {versions.map((v) => (
@@ -202,12 +190,12 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
         <p
           role="alert"
           className={
-            warning || failed
+            failed
               ? 'mt-3 rounded-md bg-amber-200 px-2 py-1 text-sm font-semibold text-amber-950'
               : 'sr-only'
           }
         >
-          {failed ? 'Not added: the save queue couldn’t be stored.' : warning}
+          {failed ? 'Not added: the save queue couldn’t be stored.' : ''}
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button
