@@ -10,7 +10,7 @@ export default function App() {
     return (
       <div role="alert" className="mx-auto mt-24 max-w-md px-4 text-center">
         <h1 className="text-xl font-bold">Already open in another tab</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">
+        <p className="mt-2 text-muted">
           This tab takes over automatically when the other one closes.
         </p>
       </div>

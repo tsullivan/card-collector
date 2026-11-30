@@ -34,7 +34,7 @@ function Rows({
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-slate-500">{label}</dt>
+            <dt className="text-muted">{label}</dt>
             <dd className="break-words">{value}</dd>
           </div>
         ))}
@@ -49,7 +49,7 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
   const shown = urls.filter((url) => !failed.includes(url))
   if (!shown.length) {
     return (
-      <p className="flex aspect-[5/7] items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-sm text-slate-500">
+      <p className="flex aspect-[5/7] items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-sm text-muted">
         Image unavailable
       </p>
     )
@@ -151,7 +151,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
           <button
             type="button"
             aria-label="Close"
-            className="size-8 shrink-0 cursor-pointer rounded-full border border-slate-300 dark:border-slate-700"
+            className="size-8 shrink-0 cursor-pointer rounded-full border border-slate-400 dark:border-slate-500"
             onClick={close}
           >
             ✕
@@ -175,7 +175,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
             <Rows title="Your entry" rows={entryRows} />
             <Rows title="Printing" rows={printingRows} />
             {!printing && (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted">
                 This printing isn’t in the loaded card data, so only the details saved with the
                 entry are shown.
               </p>

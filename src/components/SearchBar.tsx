@@ -65,7 +65,7 @@ export function SearchBar(props: Props) {
 
   return (
     <div>
-      <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/40 dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex items-center gap-2 rounded-lg border border-slate-400 bg-white px-3 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/60 dark:border-slate-500 dark:bg-slate-900">
         {qty !== null && (
           <span className="rounded bg-indigo-600 px-2 py-0.5 text-sm font-semibold text-white">
             ×{qty}
@@ -89,10 +89,10 @@ export function SearchBar(props: Props) {
           onKeyDown={onKeyDown}
           onFocus={props.onFocus}
         />
-        {props.loading && <span className="text-sm text-slate-500">Loading cards…</span>}
+        {props.loading && <span className="text-sm text-muted">Loading cards…</span>}
       </div>
       {open && suggestions.noLookupMatch && (
-        <p className="mt-2 text-sm text-slate-500">No eligible printing for that set and number.</p>
+        <p className="mt-2 text-sm text-muted">No eligible printing for that set and number.</p>
       )}
       <ul
         id="suggestions"
@@ -121,7 +121,7 @@ export function SearchBar(props: Props) {
                 )}
                 <span>
                   {item.printing.name}
-                  <span className="ml-2 text-sm opacity-70">
+                  <span className="ml-2 text-sm opacity-85">
                     {item.printing.set.toUpperCase()} #{item.printing.num}
                   </span>
                 </span>

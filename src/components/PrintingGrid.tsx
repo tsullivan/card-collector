@@ -39,7 +39,7 @@ const Tile = memo(function Tile({ printing, set, selected, onSelect }: TileProps
         <span className="truncate">{code}</span>
       </div>
       {details.length > 0 && (
-        <div className="text-xs text-slate-600 dark:text-slate-400">
+        <div className="text-xs text-muted">
           {details.length > 1 && <div className="font-semibold">Double-faced</div>}
           {details.map((face, i) => (
             <div key={i}>
@@ -57,7 +57,7 @@ const Tile = memo(function Tile({ printing, set, selected, onSelect }: TileProps
           {badges.map((badge) => (
             <span
               key={badge}
-              className="rounded bg-slate-200 px-1 text-[10px] font-medium dark:bg-slate-700"
+              className="rounded bg-slate-200 px-1 text-xs font-medium dark:bg-slate-700"
             >
               {badge}
             </span>
@@ -149,7 +149,7 @@ export function PrintingGrid(props: Props) {
       {/* `-top-1` covers the column's padding, so tiles can't show above the header. */}
       <div ref={headerRef} className="sticky -top-1 z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
         <h2 className="font-semibold">{props.title}</h2>
-        <span className="text-sm text-slate-500">
+        <span className="text-sm text-muted">
           {printings.length === props.total
             ? `${props.total} printing${props.total === 1 ? '' : 's'}`
             : `${printings.length} of ${props.total}`}
@@ -171,14 +171,14 @@ export function PrintingGrid(props: Props) {
           aria-activedescendant={index >= 0 ? `tile-${highlightedId}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          className="ml-auto w-56 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+          className="ml-auto w-56 rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
           placeholder="Filter: set, number, 1/1, red"
           value={filter}
           onChange={(e) => props.onFilterChange(e.target.value)}
           onKeyDown={onKeyDown}
         />
       </div>
-      {!printings.length && <p className="text-sm text-slate-500">No printings match the filter.</p>}
+      {!printings.length && <p className="text-sm text-muted">No printings match the filter.</p>}
       <ul
         id="printing-grid"
         ref={gridRef}

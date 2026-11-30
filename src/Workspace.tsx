@@ -103,7 +103,7 @@ function SaveIndicator({ state }: { state: QueueState }) {
     unknown ? `${unknown} to check` : '',
   ].filter(Boolean)
   return (
-    <span aria-live="polite" className={`text-sm ${unknown ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+    <span aria-live="polite" className={`text-sm ${unknown ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted'}`}>
       {parts.join(' · ') || 'All saved'}
     </span>
   )
@@ -350,7 +350,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         </p>
       )}
       <QueueBanners state={queueState} />
-      <p aria-live="polite" className="mb-1 min-h-5 text-sm text-slate-600 dark:text-slate-400">
+      <p aria-live="polite" className="mb-1 min-h-5 text-sm text-muted">
         {message}
       </p>
 
@@ -454,7 +454,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           />
         </aside>
       </div>
-      <footer className="pt-2 text-xs text-slate-500">
+      <footer className="pt-2 text-xs text-muted">
         Card data and images from{' '}
         <a className="underline" href="https://scryfall.com" target="_blank" rel="noreferrer">
           Scryfall

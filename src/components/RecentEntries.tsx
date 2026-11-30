@@ -14,7 +14,7 @@ interface Props {
 }
 
 const button =
-  'cursor-pointer rounded border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-600'
+  'cursor-pointer rounded border border-slate-400 px-2 py-0.5 text-xs dark:border-slate-500'
 
 function addAnother(p: EntryPayload): string {
   return `Add another ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber}, ${p.finish}, ${p.condition}, ${p.language})`
@@ -25,7 +25,7 @@ export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDism
   return (
     <section aria-label="Recent entries" className="mt-4">
       <h2 className="font-semibold">Recent entries</h2>
-      {!entries.length && <p className="text-sm text-slate-500">Nothing added yet.</p>}
+      {!entries.length && <p className="text-sm text-muted">Nothing added yet.</p>}
       <ul className="mt-1 divide-y divide-slate-200 dark:divide-slate-800">
         {entries.map((entry) => {
           const { payload, id } = entry.item
@@ -34,7 +34,7 @@ export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDism
             entry.item.status === 'failed'
           return (
             <li key={id} className="py-1.5">
-              <p className={`text-sm ${entry.undo === 'undone' ? 'line-through opacity-50' : ''}`}>
+              <p className={`text-sm ${entry.undo === 'undone' ? 'line-through opacity-60' : ''}`}>
                 <span className="font-semibold">{payload.quantity}×</span>{' '}
                 <button
                   type="button"
@@ -49,7 +49,7 @@ export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDism
                 >
                   {payload.name}
                 </button>
-                <span className="ml-1 text-slate-500">
+                <span className="ml-1 text-muted">
                   {payload.set.toUpperCase()} #{payload.collectorNumber} · {payload.finish} ·{' '}
                   {payload.condition} · {payload.language}
                 </span>
@@ -66,7 +66,7 @@ export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDism
               <div className="flex items-center gap-2">
                 <span
                   className={`mr-auto text-xs ${
-                    problem ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500'
+                    problem ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted'
                   }`}
                 >
                   {statusText(entry)}

@@ -16,7 +16,7 @@ export function DataStatus({ sourceUpdatedAt, checkedAt }: Props) {
   const stale = !!checkedAt && now - Date.parse(checkedAt) > STALE_AFTER_MS
   const date = sourceUpdatedAt ? new Date(sourceUpdatedAt).toLocaleDateString() : null
   return (
-    <div className="text-sm text-slate-500">
+    <div className="text-sm text-muted">
       {date ? `Card data from ${date}` : 'Card data not loaded'}
       {stale && (
         <span className="ml-2 rounded bg-amber-200 px-1.5 font-medium text-amber-950">

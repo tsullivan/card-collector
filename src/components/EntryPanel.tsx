@@ -70,7 +70,7 @@ export function EntryPanel(props: Props) {
         {warning}
       </p>
       {!printing || !settings ? (
-        <p className="py-16 text-center text-sm text-slate-500">
+        <p className="py-16 text-center text-sm text-muted">
           Search for a card or token to see what Enter will add.
         </p>
       ) : (
@@ -84,7 +84,7 @@ export function EntryPanel(props: Props) {
           />
 
           <h2 className="mt-3 text-lg font-bold">{printing.name}</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-muted">
             {set?.name ?? printing.set} · {printing.set.toUpperCase()} #{printing.num}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
@@ -106,7 +106,7 @@ export function EntryPanel(props: Props) {
                 {[face.pt, face.colors].filter(Boolean).join(' · ')}
               </p>
               {face.text && (
-                <p className="whitespace-pre-line text-slate-600 dark:text-slate-400">{face.text}</p>
+                <p className="whitespace-pre-line text-muted">{face.text}</p>
               )}
             </div>
           ))}
@@ -149,9 +149,9 @@ export function EntryPanel(props: Props) {
             className="mt-3 w-full rounded-md bg-indigo-600 py-2 font-semibold text-white"
             onClick={props.onAdd}
           >
-            Add <kbd className="ml-1 text-xs opacity-80">Enter</kbd>
+            Add <kbd className="ml-1 text-xs opacity-90">Enter</kbd>
           </button>
-          <p className="mt-1 text-center text-xs text-slate-500">
+          <p className="mt-1 text-center text-xs text-muted">
             Shift+Enter in the grid edits these first.{' '}
             <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
               Scryfall page

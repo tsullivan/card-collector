@@ -37,7 +37,7 @@ export function HelpPopover({ open, onToggle, onClose }: Props) {
         type="button"
         aria-label="Keyboard shortcuts"
         aria-expanded={open}
-        className="size-8 rounded-full border border-slate-300 font-semibold dark:border-slate-700"
+        className="size-8 rounded-full border border-slate-400 font-semibold dark:border-slate-500"
         onClick={onToggle}
       >
         ?

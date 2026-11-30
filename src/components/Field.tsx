@@ -13,7 +13,7 @@ export function Field({
     <label className="block text-sm">
       <span className="flex justify-between">
         <span>{label}</span>
-        {hint && <kbd className="text-xs text-slate-500">{hint}</kbd>}
+        {hint && <kbd className="text-xs text-muted">{hint}</kbd>}
       </span>
       {children}
     </label>

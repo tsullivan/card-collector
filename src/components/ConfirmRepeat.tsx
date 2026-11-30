@@ -128,13 +128,13 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 onError={() => setBrokenImage(true)}
               />
             ) : (
-              <p className="py-8 text-center text-sm text-slate-500">Image unavailable</p>
+              <p className="py-8 text-center text-sm text-muted">Image unavailable</p>
             )}
           </div>
           <div className="flex flex-col gap-2">
             <div>
               <p className="font-semibold">{payload.name}</p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted">
                 {payload.setName || 'Unknown set'} · {payload.set.toUpperCase()} #
                 {payload.collectorNumber}
               </p>
@@ -192,7 +192,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 {payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'}
               </span>
             </p>
-            <p role="status" className="text-sm text-slate-500">
+            <p role="status" className="text-sm text-muted">
               {sameRow
                 ? 'Adds to the same sheet row.'
                 : 'Differs from this entry, so it uses a different sheet row.'}
@@ -212,7 +212,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
-            className="cursor-pointer rounded-md border border-slate-300 px-4 py-2 dark:border-slate-700"
+            className="cursor-pointer rounded-md border border-slate-400 px-4 py-2 dark:border-slate-500"
             // Here and below, a second click is left over from the double-click
             // that opened this.
             onClick={(e) => {

@@ -34,7 +34,7 @@ export function PrintingImage({ printing, setName, status, onLoad, onError }: Pr
           data-testid="image-placeholder"
           className="flex aspect-[5/7] w-4/5 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 p-3 text-center"
         >
-          <p className="text-sm text-slate-500">Image unavailable</p>
+          <p className="text-sm text-muted">Image unavailable</p>
           <p className="mt-2 text-lg font-bold">{printing.name}</p>
           <p>
             {printing.set.toUpperCase()} #{printing.num}

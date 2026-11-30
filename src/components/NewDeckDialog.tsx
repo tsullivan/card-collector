@@ -44,7 +44,7 @@ export function NewDeckDialog({ decks, onCreate, onClose }: Props) {
         <h2 id={titleId} className="text-lg font-bold">
           New deck
         </h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm text-muted">
           Cards go to a sheet tab with this name. The tab is made when the first card is saved.
         </p>
         <label htmlFor={inputId} className="mt-3 block text-sm">
@@ -74,7 +74,7 @@ export function NewDeckDialog({ decks, onCreate, onClose }: Props) {
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
-            className="cursor-pointer rounded-md border border-slate-300 px-4 py-2 dark:border-slate-700"
+            className="cursor-pointer rounded-md border border-slate-400 px-4 py-2 dark:border-slate-500"
             onClick={() => dialogRef.current?.close()}
           >
             Cancel
