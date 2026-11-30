@@ -44,6 +44,16 @@ export type Reply =
 
 export type Transport = (request: SendRequest, signal: AbortSignal) => Promise<Reply>
 
+export type DecksReply =
+  | { type: 'ok'; decks: string[] }
+  /** The deployed script doesn't know about decks: it needs updating. */
+  | { type: 'unsupported'; message: string }
+  | { type: 'temporary'; message: string }
+  | { type: 'bad_token' }
+
+/** Asks the sheet which deck tabs it has. Also shows whether the script supports decks. */
+export type DeckLister = (signal: AbortSignal) => Promise<DecksReply>
+
 const ACTIONS: SheetAction[] = ['appended', 'merged', 'adjusted', 'deleted']
 
 /** Apps Script can't set status codes, so its errors are classified by `code`. */
@@ -78,22 +88,61 @@ export function classifyReply(status: number, body: string): Reply {
   return { type: 'temporary', message: 'Unexpected reply' }
 }
 
+export function classifyDecksReply(status: number, body: string): DecksReply {
+  if (status < 200 || status >= 300) return { type: 'temporary', message: `HTTP ${status}` }
+  let data: { ok?: unknown; decks?: unknown }
+  try {
+    data = JSON.parse(body)
+  } catch {
+    return { type: 'temporary', message: 'The reply was not JSON' }
+  }
+  if (
+    data?.ok === true &&
+    Array.isArray(data.decks) &&
+    data.decks.every((d) => typeof d === 'string')
+  ) {
+    return { type: 'ok', decks: data.decks as string[] }
+  }
+  // Classified like any other reply, so only a definite refusal counts as an old script.
+  const reply = classifyReply(status, body)
+  if (reply.type === 'bad_token') return reply
+  if (reply.type === 'rejected') return { type: 'unsupported', message: reply.message }
+  return { type: 'temporary', message: reply.type === 'temporary' ? reply.message : 'Unexpected reply' }
+}
+
+/** POSTs a body to the web app and returns the reply's status and text. */
+async function post(
+  url: string,
+  body: unknown,
+  doFetch: typeof fetch,
+  signal: AbortSignal,
+): Promise<{ status: number; text: string } | { error: string }> {
+  try {
+    const response = await doFetch(url, {
+      method: 'POST',
+      // A "simple" content type avoids a CORS pre-check, which Apps Script can't answer.
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+      signal,
+    })
+    return { status: response.status, text: await response.text() }
+  } catch (error) {
+    return { error: signal.aborted ? 'Timed out' : `Network error: ${(error as Error).message}` }
+  }
+}
+
 export function createTransport(url: string, token: string, doFetch: typeof fetch): Transport {
   return async ({ id, op, entry }, signal) => {
-    try {
-      const response = await doFetch(url, {
-        method: 'POST',
-        // A "simple" content type avoids a CORS pre-check, which Apps Script can't answer.
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token, id, op, entry }),
-        signal,
-      })
-      return classifyReply(response.status, await response.text())
-    } catch (error) {
-      return {
-        type: 'temporary',
-        message: signal.aborted ? 'Timed out' : `Network error: ${(error as Error).message}`,
-      }
-    }
+    const result = await post(url, { token, id, op, entry }, doFetch, signal)
+    if ('error' in result) return { type: 'temporary', message: result.error }
+    return classifyReply(result.status, result.text)
+  }
+}
+
+export function createDeckLister(url: string, token: string, doFetch: typeof fetch): DeckLister {
+  return async (signal) => {
+    const result = await post(url, { token, op: 'decks' }, doFetch, signal)
+    if ('error' in result) return { type: 'temporary', message: result.error }
+    return classifyDecksReply(result.status, result.text)
   }
 }

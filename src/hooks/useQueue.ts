@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { faultyFetch, parseFaults } from '../lib/devFaults.ts'
 import { SheetQueue } from '../lib/sheets/queue.ts'
 import type { QueueState } from '../lib/sheets/queue.ts'
-import { createTransport } from '../lib/sheets/transport.ts'
+import { createDeckLister, createTransport } from '../lib/sheets/transport.ts'
 import { holdSingleTab } from '../lib/singleTab.ts'
 
 export type TabState =
@@ -25,6 +25,7 @@ function createQueue(): SheetQueue {
       setItem: (key, value) => window.localStorage.setItem(key, value),
     },
     transport: url ? createTransport(url, token, sheetFetch) : null,
+    listDecks: url ? createDeckLister(url, token, sheetFetch) : null,
   })
   window.addEventListener('online', queue.wake)
   window.addEventListener('beforeunload', (event) => {

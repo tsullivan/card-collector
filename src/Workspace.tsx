@@ -75,6 +75,11 @@ function QueueBanners({ state }: { state: QueueState }) {
       'The save queue can’t use browser storage, so new entries are blocked. Free some space or allow site storage, then try again.',
     )
   }
+  if (state.outdatedScript) {
+    banners.push(
+      'Cards for decks other than Collection are waiting: the sheet’s script doesn’t support decks yet. Paste in the new apps-script/Code.gs, deploy a new version, then choose “Sync decks from sheet”.',
+    )
+  }
   if (state.nonJsonReplies) {
     banners.push(
       'The sheet keeps replying with something other than JSON. Check the web app deployment: “Execute as: Me”, access “Anyone”, and the /exec URL.',
@@ -91,7 +96,7 @@ function SaveIndicator({ state }: { state: QueueState }) {
   const unknown = state.items.filter((i) => i.status === 'unknown' && !i.dismissed).length
   const saving = unsavedCount(state.items) - unknown
   const parts = [
-    saving ? `${state.paused ? 'Waiting to save' : 'Saving'} ${saving}…` : '',
+    saving ? `${state.paused || state.outdatedScript ? 'Waiting to save' : 'Saving'} ${saving}…` : '',
     unknown ? `${unknown} to check` : '',
   ].filter(Boolean)
   return (

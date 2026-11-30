@@ -4,7 +4,16 @@
  * never forgets that something may have reached the sheet.
  */
 import { backoffDelay } from '../backoff.ts'
-import type { EntryPayload, Op, Reply, SheetAction, Transport } from './transport.ts'
+import { DEFAULT_DECK } from '../decks.ts'
+import type {
+  DeckLister,
+  DecksReply,
+  EntryPayload,
+  Op,
+  Reply,
+  SheetAction,
+  Transport,
+} from './transport.ts'
 
 export const STORAGE_KEY = 'mtg-typeahead.queue.v1'
 export const MAX_ATTEMPTS = 8
@@ -47,6 +56,13 @@ export interface QueueState {
   paused: 'bad_token' | 'not_configured' | null
   storageError: boolean
   nonJsonReplies: boolean
+  /** The deck tabs the sheet last reported, or null before it has answered. */
+  sheetDecks: string[] | null
+  /**
+   * The deployed script doesn't know about decks. Entries for decks other than
+   * Collection wait, because it would put them in Collection.
+   */
+  outdatedScript: boolean
 }
 
 export type UndoState =
@@ -78,6 +94,11 @@ export interface QueueDeps {
   storage: Pick<Storage, 'getItem' | 'setItem'>
   /** Null when the web app URL isn't configured. */
   transport: Transport | null
+  /**
+   * Asked before anything is sent, to learn the deck tabs and check that the
+   * script supports decks. Without it, every deck is sent.
+   */
+  listDecks?: DeckLister | null
   now?: () => number
   random?: () => number
   uuid?: () => string
@@ -103,15 +124,22 @@ export class SheetQueue {
   private started = false
   private wakeSleeper: (() => void) | null = null
   private deps: Required<QueueDeps>
+  /** Whether the script has said if it supports decks. */
+  private decksChecked: boolean
+  private decksSupported: boolean
+  private deckCheckTries = 0
+  private sheetDecks: string[] | null = null
 
   constructor(deps: QueueDeps) {
     this.deps = {
       now: Date.now,
       random: Math.random,
       uuid: () => crypto.randomUUID(),
+      listDecks: null,
       ...deps,
     }
     this.paused = deps.transport ? null : 'not_configured'
+    this.decksChecked = this.decksSupported = !this.deps.listDecks
     this.load()
     this.publish()
   }
@@ -120,10 +148,14 @@ export class SheetQueue {
     try {
       const raw = this.deps.storage.getItem(STORAGE_KEY)
       const stored = raw ? (JSON.parse(raw) as { items?: QueueItem[] }) : null
-      this.items = (stored?.items ?? []).map((item) =>
+      this.items = (stored?.items ?? []).map((stored) => {
+        // Saved before decks existed, when everything went to Collection.
+        const item = stored.payload.deck
+          ? stored
+          : { ...stored, payload: { ...stored.payload, deck: DEFAULT_DECK } }
         // The page closed mid-request, so that request was never answered.
-        item.status === 'sending' ? { ...item, status: 'pending', maybeSent: true } : item,
-      )
+        return item.status === 'sending' ? { ...item, status: 'pending', maybeSent: true } : item
+      })
     } catch {
       // Don't overwrite a queue that can't be read.
       this.storageError = true
@@ -149,6 +181,8 @@ export class SheetQueue {
       paused: this.paused,
       storageError: this.storageError,
       nonJsonReplies: this.nonJsonStreak >= NON_JSON_HINT_AFTER,
+      sheetDecks: this.sheetDecks,
+      outdatedScript: this.decksChecked && !this.decksSupported,
     }
     for (const listener of this.listeners) listener()
   }
@@ -294,23 +328,20 @@ export class SheetQueue {
     })
   }
 
-  private async send(item: QueueItem): Promise<Reply> {
+  /** Makes one request, giving up after the timeout. */
+  private async request<T extends Reply | DecksReply>(
+    call: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T | { type: 'temporary'; message: string }> {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<Reply>((resolve) => {
+    const timeout = new Promise<{ type: 'temporary'; message: string }>((resolve) => {
       timer = setTimeout(() => {
         controller.abort()
         resolve({ type: 'temporary', message: 'Timed out' })
       }, REQUEST_TIMEOUT_MS)
     })
     try {
-      return await Promise.race([
-        this.deps.transport!(
-          { id: item.id, op: item.op, entry: item.payload },
-          controller.signal,
-        ),
-        timeout,
-      ])
+      return await Promise.race([call(controller.signal), timeout])
     } catch (error) {
       return { type: 'temporary', message: (error as Error).message }
     } finally {
@@ -318,12 +349,65 @@ export class SheetQueue {
     }
   }
 
+  private send(item: QueueItem): Promise<Reply> {
+    return this.request((signal) =>
+      this.deps.transport!({ id: item.id, op: item.op, entry: item.payload }, signal),
+    )
+  }
+
+  /** Records what the sheet said about decks. */
+  private applyDecks(reply: DecksReply): void {
+    if (reply.type === 'ok') {
+      this.sheetDecks = reply.decks
+      this.decksChecked = this.decksSupported = true
+    } else if (reply.type === 'unsupported') {
+      this.decksChecked = true
+      this.decksSupported = false
+    } else if (reply.type === 'bad_token') {
+      this.paused = 'bad_token'
+    }
+    this.publish()
+  }
+
+  /** The first check. Returns how long to wait before trying again, if it failed. */
+  private async checkDecks(): Promise<number | null> {
+    const reply = await this.request(this.deps.listDecks!)
+    // A manual sync may have answered in the meantime.
+    if (this.decksChecked) return null
+    this.applyDecks(reply)
+    if (reply.type !== 'temporary') return null
+    return backoffDelay(this.deckCheckTries++, this.deps.random)
+  }
+
+  /**
+   * Asks the sheet for its deck tabs again. Null when no sheet is configured.
+   * After the script is updated, this also lets waiting deck entries send.
+   */
+  async syncDecks(): Promise<DecksReply | null> {
+    if (!this.deps.listDecks || !this.deps.transport) return null
+    const reply = await this.request(this.deps.listDecks)
+    this.applyDecks(reply)
+    if (reply.type === 'ok') this.wake()
+    return reply
+  }
+
+  /** An old script would put every entry in Collection, so only Collection may go. */
+  private maySend(item: QueueItem): boolean {
+    return this.decksSupported || item.payload.deck === DEFAULT_DECK
+  }
+
   private async run(): Promise<void> {
     if (this.running) return
     this.running = true
     try {
       while (this.started && !this.paused) {
-        const item = this.items.find((i) => i.status === 'pending')
+        if (!this.decksChecked) {
+          const delay = await this.checkDecks()
+          if (delay !== null) await this.sleep(delay)
+          continue
+        }
+        // Keeps the order within each deck, so an undo still follows its add.
+        const item = this.items.find((i) => i.status === 'pending' && this.maySend(i))
         if (!item) break
         const id = item.id
         // Save the attempt before making it. Without that record, don't send.
@@ -447,9 +531,15 @@ function undoState(add: QueueItem, adjust: QueueItem | undefined): UndoState | n
   return add.status === 'unknown' ? 'undo_unconfirmed' : 'undoing'
 }
 
-/** Identifies a sheet row. Matches the Key column in Code.gs. */
+/** Identifies a sheet row: its deck's tab, plus the Key column in Code.gs. */
 export function sheetKey(payload: EntryPayload): string {
-  return [payload.scryfallId, payload.finish, payload.condition, payload.language].join('|')
+  return [
+    payload.deck,
+    payload.scryfallId,
+    payload.finish,
+    payload.condition,
+    payload.language,
+  ].join('|')
 }
 
 /**

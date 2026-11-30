@@ -119,4 +119,5 @@ Add `?faults=` to the URL to make the next sheet requests fail. Separate several
 | `sheets:hangx1` | No reply, to test the 30-second timeout |
 | `sheets:lostreplyx1` | **Writes to the sheet**, then throws the reply away |
 
-A sheet URL must be configured, because the other requests go through to it.
+A sheet URL must be configured, because the other requests go through to it. The first request
+after a page load is the deck list check, so it gets the first fault.
