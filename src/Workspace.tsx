@@ -350,7 +350,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         </p>
       )}
       <QueueBanners state={queueState} />
-      <p aria-live="polite" className="mb-1 min-h-5 text-sm text-muted">
+      <p aria-live="polite" className="mb-1 min-h-6 text-sm text-muted">
         {message}
       </p>
 
@@ -359,7 +359,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         The scrolling areas are `relative` so that they contain screen-reader-only
         text, and padded so that focus rings and the panel's flash aren't cut off.
       */}
-      <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
+      <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_24rem] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
         <main className="relative p-1 md:min-h-0 md:overflow-y-auto">
           <SearchBar
             data={data}

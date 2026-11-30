@@ -184,7 +184,7 @@ export function PrintingGrid(props: Props) {
         ref={gridRef}
         role="listbox"
         aria-label={`${props.title} printings`}
-        className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-1"
+        className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1"
       >
         {printings.map((p) => (
           <Tile

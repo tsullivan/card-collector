@@ -22,7 +22,7 @@ export function PrintingImage({ printing, setName, status, onLoad, onError }: Pr
           key={image.large}
           src={image.large}
           alt={`${printing.name}${images.length > 1 ? `, face ${i + 1}` : ''}`}
-          className={`aspect-[5/7] min-w-0 rounded-xl ${images.length > 1 ? 'w-1/2' : 'w-4/5'} ${
+          className={`aspect-[5/7] min-w-0 rounded-xl ${images.length > 1 ? 'w-1/2' : 'w-4/5 max-w-64'} ${
             status === 'placeholder' ? 'hidden' : 'bg-slate-200 dark:bg-slate-800'
           }`}
           onLoad={() => onLoad(image.large)}

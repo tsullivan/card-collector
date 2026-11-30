@@ -151,7 +151,7 @@ export function EntryPanel(props: Props) {
           >
             Add <kbd className="ml-1 text-xs opacity-90">Enter</kbd>
           </button>
-          <p className="mt-1 text-center text-xs text-muted">
+          <p className="mt-1 text-center text-sm text-muted">
             Shift+Enter in the grid edits these first.{' '}
             <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
               Scryfall page
