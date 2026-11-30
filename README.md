@@ -1,4 +1,4 @@
-# MTG Rapid Entry
+# Card Collector MTG
 
 A local, one-person app for typing a physical Magic: The Gathering collection into a private
 Google Sheet. Type a few letters, press Enter, check the printing, and press Enter again. Saving

@@ -311,7 +311,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     // `overflow-clip` also stops focus or `scrollIntoView` from shifting the page.
     <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-3 pb-2">
       <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className="text-xl font-bold">MTG Rapid Entry</h1>
+        <h1 className="text-xl font-bold">Card Collector MTG</h1>
         <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
         <span className="ml-auto">
           <SaveIndicator state={queueState} />
