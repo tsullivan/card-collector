@@ -18,6 +18,11 @@ export function validateDeckName(name: string, existing: string[]): string | nul
   return null
 }
 
+/** Tab names that differ only in case are the same tab. */
+export function sameDeck(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase()
+}
+
 /** Collection first, then A→Z, keeping the first spelling of names that differ only in case. */
 export function mergeDecks(...lists: readonly (readonly string[])[]): string[] {
   const byLower = new Map<string, string>([[DEFAULT_DECK.toLowerCase(), DEFAULT_DECK]])

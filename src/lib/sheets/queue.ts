@@ -4,7 +4,7 @@
  * never forgets that something may have reached the sheet.
  */
 import { backoffDelay } from '../backoff.ts'
-import { DEFAULT_DECK } from '../decks.ts'
+import { DEFAULT_DECK, sameDeck } from '../decks.ts'
 import type {
   DeckLister,
   DecksReply,
@@ -56,7 +56,10 @@ export interface QueueState {
   paused: 'bad_token' | 'not_configured' | null
   storageError: boolean
   nonJsonReplies: boolean
-  /** The deck tabs the sheet last reported, or null before it has answered. */
+  /**
+   * The deck tabs the sheet last reported, plus any saved to since. Null before
+   * it has answered.
+   */
   sheetDecks: string[] | null
   /**
    * The deployed script doesn't know about decks. Entries for decks other than
@@ -104,7 +107,8 @@ export interface QueueDeps {
   uuid?: () => string
 }
 
-function needsAttention(item: QueueItem): boolean {
+/** Not finished: still saving, or its result still needs checking. */
+export function needsAttention(item: QueueItem): boolean {
   return (
     item.status === 'pending' ||
     item.status === 'sending' ||
@@ -129,6 +133,8 @@ export class SheetQueue {
   private decksSupported: boolean
   private deckCheckTries = 0
   private sheetDecks: string[] | null = null
+  /** The deck of each save since the page loaded, in order. */
+  private savedDecks: string[] = []
 
   constructor(deps: QueueDeps) {
     this.deps = {
@@ -355,10 +361,13 @@ export class SheetQueue {
     )
   }
 
-  /** Records what the sheet said about decks. */
-  private applyDecks(reply: DecksReply): void {
+  /**
+   * Records what the sheet said about decks. `savesBefore` is how many saves
+   * there were when it was asked: its list may be missing tabs made after that.
+   */
+  private applyDecks(reply: DecksReply, savesBefore: number): void {
     if (reply.type === 'ok') {
-      this.sheetDecks = reply.decks
+      this.sheetDecks = this.savedDecks.slice(savesBefore).reduce(withDeck, reply.decks)
       this.decksChecked = this.decksSupported = true
     } else if (reply.type === 'unsupported') {
       this.decksChecked = true
@@ -371,10 +380,11 @@ export class SheetQueue {
 
   /** The first check. Returns how long to wait before trying again, if it failed. */
   private async checkDecks(): Promise<number | null> {
+    const savesBefore = this.savedDecks.length
     const reply = await this.request(this.deps.listDecks!)
     // A manual sync may have answered in the meantime.
     if (this.decksChecked) return null
-    this.applyDecks(reply)
+    this.applyDecks(reply, savesBefore)
     if (reply.type !== 'temporary') return null
     return backoffDelay(this.deckCheckTries++, this.deps.random)
   }
@@ -385,8 +395,9 @@ export class SheetQueue {
    */
   async syncDecks(): Promise<DecksReply | null> {
     if (!this.deps.listDecks || !this.deps.transport) return null
+    const savesBefore = this.savedDecks.length
     const reply = await this.request(this.deps.listDecks)
-    this.applyDecks(reply)
+    this.applyDecks(reply, savesBefore)
     if (reply.type === 'ok') this.wake()
     return reply
   }
@@ -439,6 +450,9 @@ export class SheetQueue {
     if (reply.type === 'ok') {
       item.status = 'saved'
       item.result = { action: reply.action, quantity: reply.quantity }
+      // A save makes its deck's tab if there isn't one.
+      this.savedDecks.push(item.payload.deck)
+      if (this.sheetDecks) this.sheetDecks = withDeck(this.sheetDecks, item.payload.deck)
       item.savedOrder = 1 + Math.max(0, ...this.items.map((i) => i.savedOrder ?? 0))
       if (item.op === 'add' && item.undoRequested) this.queueAdjust(item)
       if (item.undoOf) {
@@ -499,6 +513,10 @@ export class SheetQueue {
     }
     if (drop.size) this.items = this.items.filter((i) => !drop.has(i.id))
   }
+}
+
+function withDeck(decks: string[], deck: string): string[] {
+  return decks.some((d) => sameDeck(d, deck)) ? decks : [...decks, deck]
 }
 
 function requeue(item: QueueItem): void {

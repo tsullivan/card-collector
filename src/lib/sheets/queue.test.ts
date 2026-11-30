@@ -563,7 +563,8 @@ describe('decks', () => {
     q.start()
     await run()
     expect(q.getSnapshot()).toMatchObject({
-      sheetDecks: ['Collection', 'Elves'],
+      // Saving the first card made the Burn tab.
+      sheetDecks: ['Collection', 'Elves', 'Burn'],
       outdatedScript: false,
     })
     expect(items(q).map((i) => i.status)).toEqual(['saved', 'saved'])
@@ -649,6 +650,30 @@ describe('decks', () => {
     expect(items(q)[0].status).toBe('saved')
     await run(30_000)
     expect((await pending)?.type).toBe('temporary')
+  })
+
+  test('a tab made while a sync is under way stays listed; a later sync can drop it', async () => {
+    const s = sheet()
+    let answer: (reply: DecksReply) => void = () => {}
+    let hold = false
+    const q = makeDeckQueue(s.transport, (signal) =>
+      hold ? new Promise((resolve) => (answer = resolve)) : s.listDecks(signal),
+    )
+    q.start()
+    await run()
+    hold = true
+    const first = q.syncDecks()
+    q.add(burn())
+    await run()
+    // Listed before the save.
+    answer({ type: 'ok', decks: ['Collection'] })
+    await first
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection', 'Burn'])
+
+    const second = q.syncDecks()
+    answer({ type: 'ok', decks: ['Collection'] })
+    await second
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection'])
   })
 
   test('without a sheet, a sync reports nothing to sync', async () => {

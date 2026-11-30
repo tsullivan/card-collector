@@ -934,6 +934,107 @@ describe('decks', () => {
     expect(document.activeElement).toBe(t.search())
   })
 
+  const listed = () =>
+    [...deckMenu().querySelectorAll('optgroup[label="Decks"] option')].map((o) => o.textContent)
+  const sync = async (t: ReturnType<typeof setup>) => {
+    await t.user.selectOptions(deckMenu(), 'Sync decks from sheet')
+    await act(async () => {})
+  }
+  const remember = (...decks: string[]) =>
+    localStorage.setItem('mtg-typeahead.decks', JSON.stringify(decks))
+
+  test('Sync removes a deleted deck, even with saved entries, and it stays gone', async () => {
+    remember('Burn', 'Elves')
+    let tabs = ['Collection', 'Burn', 'Elves']
+    const lister: DeckLister = async () => ({ type: 'ok', decks: tabs })
+    const t = setup(data, Fragment, lister)
+    await t.user.selectOptions(deckMenu(), 'Burn')
+    await addBolt(t)
+    await act(async () => t.queue.start())
+    expect(t.adds()[0].status).toBe('saved')
+    await t.user.selectOptions(deckMenu(), 'Elves')
+
+    tabs = ['Collection', 'Elves']
+    await sync(t)
+    expect(message('Removed 1 deck: Burn')).toBeTruthy()
+    expect(listed()).toEqual(['Collection', 'Elves'])
+    expect(t.adds()).toHaveLength(1)
+    await sync(t)
+    expect(message('Decks are up to date.')).toBeTruthy()
+
+    cleanup()
+    setup()
+    expect(listed()).toEqual(['Collection', 'Elves'])
+  })
+
+  test('the check on page load removes deleted decks too', async () => {
+    remember('Burn', 'Elves')
+    const t = setup(data, Fragment, async () => ({ type: 'ok', decks: ['Collection', 'Elves'] }))
+    expect(listed()).toEqual(['Collection', 'Burn', 'Elves'])
+    await act(async () => t.queue.start())
+    expect(listed()).toEqual(['Collection', 'Elves'])
+  })
+
+  test('Sync keeps a new deck with no cards, even after a reload', async () => {
+    const lister: DeckLister = async () => ({ type: 'ok', decks: ['Collection'] })
+    let t = setup(data, Fragment, lister)
+    await newDeck(t, 'Burn')
+    await act(async () => {})
+    await t.user.selectOptions(deckMenu(), 'Collection')
+    await sync(t)
+    expect(message('Decks are up to date.')).toBeTruthy()
+    expect(listed()).toEqual(['Collection', 'Burn'])
+
+    cleanup()
+    t = setup(data, Fragment, lister)
+    await sync(t)
+    expect(listed()).toEqual(['Collection', 'Burn'])
+  })
+
+  test('a new deck stays after its first save, until its tab is deleted', async () => {
+    const t = setup(data, Fragment, async () => ({ type: 'ok', decks: ['Collection'] }))
+    await newDeck(t, 'Burn')
+    await act(async () => {})
+    await addBolt(t)
+    await act(async () => t.queue.start())
+    expect(t.adds()[0].status).toBe('saved')
+    await t.user.selectOptions(deckMenu(), 'Collection')
+    expect(listed()).toEqual(['Collection', 'Burn'])
+    await sync(t)
+    expect(message('Removed 1 deck: Burn')).toBeTruthy()
+    expect(listed()).toEqual(['Collection'])
+  })
+
+  test('Sync keeps a deck that unsaved entries use', async () => {
+    remember('Burn')
+    const t = setup(data, Fragment, async () => ({ type: 'ok', decks: ['Collection'] }))
+    await t.user.selectOptions(deckMenu(), 'Burn')
+    await addBolt(t)
+    await t.user.selectOptions(deckMenu(), 'Collection')
+    await sync(t)
+    expect(listed()).toEqual(['Collection', 'Burn'])
+  })
+
+  test('a deleted deck stays selected, with a warning, until you choose another', async () => {
+    remember('Burn')
+    const t = setup(data, Fragment, async () => ({ type: 'ok', decks: ['Collection'] }))
+    await t.user.selectOptions(deckMenu(), 'Burn')
+    await sync(t)
+    expect(
+      message('“Burn” is selected but isn’t in the sheet. Adding a card will create it again.'),
+    ).toBeTruthy()
+    expect(deckMenu().value).toBe('Burn')
+    await t.user.selectOptions(deckMenu(), 'Collection')
+    expect(listed()).toEqual(['Collection'])
+  })
+
+  test("a sync that can't reach the sheet removes nothing", async () => {
+    remember('Burn')
+    const t = setup(data, Fragment, async () => ({ type: 'temporary', message: 'HTTP 503' }))
+    await sync(t)
+    expect(listed()).toEqual(['Collection', 'Burn'])
+  })
+
   test("Sync says when the sheet can't be reached", async () => {
     const t = setup(data, Fragment, async () => ({ type: 'temporary', message: 'HTTP 503' }))
     await t.user.selectOptions(deckMenu(), 'Sync decks from sheet')

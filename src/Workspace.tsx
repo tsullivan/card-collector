@@ -252,15 +252,20 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const syncDecks = async () => {
     setSyncing(true)
     setMessage('Syncing decks…')
-    const { reply, found } = await decks.sync()
+    const { reply, found, removed, missing } = await decks.sync()
     setSyncing(false)
     if (!reply) setMessage('No sheet is set up, so there are no decks to sync.')
     else if (reply.type === 'ok') {
-      setMessage(
-        found.length
-          ? `Found ${found.length} new ${found.length === 1 ? 'deck' : 'decks'}: ${found.join(', ')}`
-          : 'Decks are up to date.',
-      )
+      const count = (list: string[], word = '') =>
+        `${list.length} ${word}${list.length === 1 ? 'deck' : 'decks'}: ${list.join(', ')}`
+      const parts = [
+        found.length ? `Found ${count(found, 'new ')}` : '',
+        removed.length ? `Removed ${count(removed)}` : '',
+        missing
+          ? `“${missing}” is selected but isn’t in the sheet. Adding a card will create it again.`
+          : '',
+      ].filter(Boolean)
+      setMessage(parts.join(' · ') || 'Decks are up to date.')
     } else if (reply.type === 'unsupported') {
       setMessage('The sheet’s script doesn’t support decks yet.')
     } else if (reply.type === 'bad_token') setMessage('The sheet rejected the token.')

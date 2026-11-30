@@ -94,8 +94,13 @@ The **Deck** menu next to `?` chooses where new cards go. Each deck is a tab wit
 as `Collection`, which is the default deck. The app remembers the deck you chose.
 
 - **New Deck…** asks for a name. The tab is created when the deck's first card is saved.
-- **Sync decks from sheet** adds deck tabs that the menu doesn't list yet. This also happens on
-  every page load. Only tabs with the app's header row count, so your other tabs are left alone.
+- **Sync decks from sheet** matches the menu to the sheet: new deck tabs are added, and deleted ones
+  are removed. This also happens on every page load. Only tabs with the app's header row count, so
+  your other tabs are left alone. If the sheet can't be reached, the menu doesn't change.
+- Some decks stay in the menu without a tab: new decks with no saved cards yet, decks with entries
+  that are still saving or need checking, and the deck that's selected. If you deleted the selected
+  deck's tab, choose another deck. Otherwise, adding a card creates the tab again. So does Undo or
+  **+1** on one of its old entries.
 - Recent Entries covers every deck and tags cards outside Collection. Undo and **+1** use the
   entry's own deck, not the deck that's selected.
 - Don't rename a deck tab while its entries are still saving. Those entries would create a new tab
