@@ -9,6 +9,7 @@ import { prepareCardData } from './lib/data/load.ts'
 import type { CardData } from './lib/data/load.ts'
 import { ImagePreloader } from './lib/preload.ts'
 import { SheetQueue } from './lib/sheets/queue.ts'
+import type { DeckLister } from './lib/sheets/transport.ts'
 import { indexFile, printing, token } from './test/fixtures.ts'
 import { Workspace } from './Workspace.tsx'
 
@@ -62,7 +63,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function setup(cards: CardData | null = data, Wrapper: ComponentType<{ children: ReactNode }> = Fragment) {
+function setup(
+  cards: CardData | null = data,
+  Wrapper: ComponentType<{ children: ReactNode }> = Fragment,
+  listDecks: DeckLister | null = null,
+) {
   const memory = new Map<string, string>()
   const broken = { storage: false }
   // Never started, so entries just collect in the queue.
@@ -75,6 +80,7 @@ function setup(cards: CardData | null = data, Wrapper: ComponentType<{ children:
       },
     },
     transport: async () => ({ type: 'ok', action: 'appended', quantity: 1 }),
+    listDecks,
   })
   const ui = (value: CardData | null) => (
     <Wrapper>
@@ -118,7 +124,7 @@ describe('keyboard', () => {
     expect(t.filter()).toBeNull()
     t.rerender(data)
     expect(t.search().value).toBe('bolt')
-    expect(screen.getAllByRole('option')[0].textContent).toContain('Lightning Bolt')
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0].textContent).toContain('Lightning Bolt')
     expect(t.filter()).toBeNull()
   })
 
@@ -835,6 +841,126 @@ describe('the text cursor after a dialog closes', () => {
     view.rerender(<Page open />)
     view.rerender(<Page open={false} />)
     expect([box.selectionStart, box.selectionEnd]).toEqual([2, 2])
+  })
+})
+
+describe('decks', () => {
+  const deckMenu = () => screen.getByRole('combobox', { name: 'Deck' }) as HTMLSelectElement
+  const dialog = () => screen.queryByRole('dialog', { name: 'New deck' })
+  const nameBox = () => within(dialog()!).getByRole('textbox', { name: 'Name' })
+  const message = (text: string) => screen.queryByText(text)
+
+  async function addBolt(t: ReturnType<typeof setup>) {
+    await t.user.type(t.search(), 'm10 146')
+    t.enter()
+    t.loadImages()
+    t.enter()
+  }
+
+  async function newDeck(t: ReturnType<typeof setup>, name: string) {
+    await t.user.selectOptions(deckMenu(), 'New Deck…')
+    await t.user.type(nameBox(), `${name}{Enter}`)
+  }
+
+  test('Collection is the default, and its entries have no tag', async () => {
+    const t = setup()
+    expect(deckMenu().value).toBe('Collection')
+    await addBolt(t)
+    expect(t.adds()[0].payload.deck).toBe('Collection')
+    expect(message('Added 1× Lightning Bolt')).toBeTruthy()
+    expect(screen.queryByText('Deck:')).toBeNull()
+  })
+
+  test('New Deck makes a deck, selects it and returns to search', async () => {
+    const t = setup()
+    await t.user.selectOptions(deckMenu(), 'New Deck…')
+    expect(document.activeElement).toBe(nameBox())
+    // Page shortcuts are off while naming it.
+    screen.getByRole('button', { name: 'Cancel' }).focus()
+    await t.user.keyboard('?')
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+    await t.user.type(nameBox(), '  Burn  {Enter}')
+    await act(async () => {})
+    expect(dialog()).toBeNull()
+    expect(deckMenu().value).toBe('Burn')
+    expect(document.activeElement).toBe(t.search())
+    expect(message('Adding cards to Burn')).toBeTruthy()
+
+    await addBolt(t)
+    expect(t.adds()[0].payload.deck).toBe('Burn')
+    expect(message('Added 1× Lightning Bolt to Burn')).toBeTruthy()
+    const row = screen.getByRole('region', { name: 'Recent entries' })
+    expect(within(row).getByText('Burn')).toBeTruthy()
+  })
+
+  test.each([
+    ['', 'Enter a name.'],
+    ['collection', 'There’s already a deck called “Collection”.'],
+    ['LOG', '“Log” is used by the sheet itself.'],
+    ['x'.repeat(101), 'Use at most 100 characters.'],
+  ])('rejects the name %j', async (name, error) => {
+    const t = setup()
+    await t.user.selectOptions(deckMenu(), 'New Deck…')
+    if (name) await t.user.type(nameBox(), name)
+    await t.user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(within(dialog()!).getByRole('alert').textContent).toBe(error)
+    expect(nameBox().getAttribute('aria-invalid')).toBe('true')
+    await t.user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await act(async () => {})
+    expect(dialog()).toBeNull()
+    expect(deckMenu().value).toBe('Collection')
+  })
+
+  test('choosing a deck returns to search, and the choice is remembered', async () => {
+    let t = setup()
+    await newDeck(t, 'Burn')
+    await newDeck(t, 'Elves')
+    await act(async () => {})
+    await t.user.selectOptions(deckMenu(), 'Burn')
+    expect(document.activeElement).toBe(t.search())
+    cleanup()
+    t = setup()
+    expect(deckMenu().value).toBe('Burn')
+    expect([...deckMenu().options].map((o) => o.value).slice(0, 3)).toEqual([
+      'Collection',
+      'Burn',
+      'Elves',
+    ])
+  })
+
+  test("+1 adds to the entry's own deck", async () => {
+    const t = setup()
+    await newDeck(t, 'Burn')
+    await act(async () => {})
+    await addBolt(t)
+    await t.user.selectOptions(deckMenu(), 'Collection')
+    await t.user.click(screen.getAllByRole('button', { name: /^Add another/ })[0])
+    const repeat = screen.getByRole('dialog', { name: 'Add 1 more copy?' })
+    expect(repeat.textContent).toContain('Deck: Burn')
+    await t.user.click(within(repeat).getByRole('button', { name: 'Add 1 copy' }))
+    expect(t.adds().map((i) => i.payload.deck)).toEqual(['Burn', 'Burn'])
+  })
+
+  test('Sync adds tabs from the sheet and keeps the selected deck', async () => {
+    const answers = [['Collection', 'Burn'], ['Collection', 'Burn', 'Elves', 'Goblins']]
+    const t = setup(data, Fragment, async () => ({ type: 'ok', decks: answers.shift()! }))
+    // The queue isn't started, so only the manual sync asks.
+    await t.user.selectOptions(deckMenu(), 'Sync decks from sheet')
+    await act(async () => {})
+    expect(message('Found 1 new deck: Burn')).toBeTruthy()
+    await t.user.selectOptions(deckMenu(), 'Burn')
+    await t.user.selectOptions(deckMenu(), 'Sync decks from sheet')
+    await act(async () => {})
+    expect(message('Found 2 new decks: Elves, Goblins')).toBeTruthy()
+    expect(deckMenu().value).toBe('Burn')
+    expect(document.activeElement).toBe(t.search())
+  })
+
+  test("Sync says when the sheet can't be reached", async () => {
+    const t = setup(data, Fragment, async () => ({ type: 'temporary', message: 'HTTP 503' }))
+    await t.user.selectOptions(deckMenu(), 'Sync decks from sheet')
+    await act(async () => {})
+    expect(message('Couldn’t reach the sheet: HTTP 503')).toBeTruthy()
   })
 })
 

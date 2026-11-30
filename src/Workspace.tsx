@@ -2,13 +2,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmRepeat } from './components/ConfirmRepeat.tsx'
 import { DataStatus } from './components/DataStatus.tsx'
+import { DeckPicker } from './components/DeckPicker.tsx'
 import { EntryDetails } from './components/EntryDetails.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
 import { HelpPopover } from './components/HelpPopover.tsx'
+import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
 import { RecentEntries } from './components/RecentEntries.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
+import { useDecks } from './hooks/useDecks.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
 import { usePanelImage } from './hooks/usePanelImage.ts'
@@ -22,7 +25,7 @@ import {
 } from './lib/cards.ts'
 import type { Condition } from './lib/cards.ts'
 import { findById } from './lib/data/lookup.ts'
-import { DEFAULT_DECK, deckSuffix } from './lib/decks.ts'
+import { deckSuffix } from './lib/decks.ts'
 import type { NameEntry } from './lib/data/rank.ts'
 import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
@@ -109,6 +112,7 @@ function SaveIndicator({ state }: { state: QueueState }) {
 export function Workspace({ cards, queue }: { cards: CardDataState; queue: SheetQueue }) {
   const { data } = cards
   const queueState = useQueueState(queue)
+  const decks = useDecks(queue, queueState)
 
   const [text, setText] = useState('')
   const [qty, setQty] = useState<number | null>(null)
@@ -125,6 +129,8 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const [helpOpen, setHelpOpen] = useState(false)
   const [detailsId, setDetailsId] = useState<string | null>(null)
   const [repeatId, setRepeatId] = useState<string | null>(null)
+  const [newDeckOpen, setNewDeckOpen] = useState(false)
+  const [syncing, setSyncing] = useState(false)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -182,6 +188,8 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   }, [grid, visible, printingId, preloader])
 
   const focusSearch = () => searchRef.current?.focus()
+  /** Where typing goes: the grid's filter while it's open, otherwise search. */
+  const focusTyping = () => (grid ? filterRef : searchRef).current?.focus()
 
   // Focus search once the grid has gone.
   const wantSearchFocus = useRef(false)
@@ -231,7 +239,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
       setBlocked((b) => ({ id, count: (b?.id === id ? b.count : 0) + 1 }))
       return
     }
-    if (!enqueue(buildPayload(printing, data.sets, settings, DEFAULT_DECK), printing)) {
+    if (!enqueue(buildPayload(printing, data.sets, settings, decks.deck), printing)) {
       setMessage('Not added: the save queue couldn’t be stored.')
       return
     }
@@ -245,6 +253,31 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const describe = (p: EntryPayload) =>
     `${p.quantity}× ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber})${deckSuffix(p.deck, 'from')}`
 
+  const selectDeck = (deck: string) => {
+    decks.select(deck)
+    setMessage(`Adding cards to ${deck}`)
+    // Otherwise the next keystrokes would pick a deck by name.
+    focusTyping()
+  }
+
+  const syncDecks = async () => {
+    setSyncing(true)
+    setMessage('Syncing decks…')
+    const { reply, found } = await decks.sync()
+    setSyncing(false)
+    if (!reply) setMessage('No sheet is set up, so there are no decks to sync.')
+    else if (reply.type === 'ok') {
+      setMessage(
+        found.length
+          ? `Found ${found.length} new ${found.length === 1 ? 'deck' : 'decks'}: ${found.join(', ')}`
+          : 'Decks are up to date.',
+      )
+    } else if (reply.type === 'unsupported') {
+      setMessage('The sheet’s script doesn’t support decks yet.')
+    } else if (reply.type === 'bad_token') setMessage('The sheet rejected the token.')
+    else setMessage(`Couldn’t reach the sheet: ${reply.message}`)
+  }
+
   const undoLast = () => {
     const item = queue.undoLast()
     setMessage(item ? `Undoing ${describe(item.payload)}` : 'Nothing to undo')
@@ -253,7 +286,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const undo = (id: string) => {
     const item = queueState.items.find((i) => i.id === id)
     if (item && queue.undo(id)) setMessage(`Undoing ${describe(item.payload)}`)
-    ;(grid ? filterRef : searchRef).current?.focus()
+    focusTyping()
   }
 
   const chooseFinish = (value: Finish) => {
@@ -272,7 +305,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     (data && findById(data.bySetNumber, p.set, p.collectorNumber, p.scryfallId)) || null
 
   useHotkeys({
-    suspended: !!detailsEntry || !!repeatEntry,
+    suspended: !!detailsEntry || !!repeatEntry || newDeckOpen,
     undo: undoLast,
     focusSearch: () => {
       if (grid) backToSearch()
@@ -294,6 +327,17 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         <span className="ml-auto">
           <SaveIndicator state={queueState} />
         </span>
+        <DeckPicker
+          decks={decks.decks}
+          deck={decks.deck}
+          syncing={syncing}
+          onSelect={selectDeck}
+          onNew={() => setNewDeckOpen(true)}
+          onSync={() => {
+            void syncDecks()
+            focusTyping()
+          }}
+        />
         <HelpPopover
           open={helpOpen}
           onToggle={() => setHelpOpen((o) => !o)}
@@ -398,7 +442,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
               }
             }}
             onAdd={add}
-            onBack={() => (grid ? filterRef : searchRef).current?.focus()}
+            onBack={focusTyping}
           />
           <RecentEntries
             items={queueState.items}
@@ -424,6 +468,20 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           entry={detailsEntry}
           printing={printingOf(detailsEntry.item.payload)}
           onClose={() => setDetailsId(null)}
+        />
+      )}
+      {newDeckOpen && (
+        <NewDeckDialog
+          decks={decks.decks}
+          onCreate={(name) => {
+            decks.create(name)
+            setMessage(`Adding cards to ${name.trim()}`)
+          }}
+          onClose={() => {
+            setNewDeckOpen(false)
+            // Focus went back to the deck menu; typing belongs in search.
+            focusTyping()
+          }}
         />
       )}
       {repeatEntry && (

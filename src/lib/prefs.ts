@@ -1,7 +1,7 @@
 /** Settings that stay between entries and reloads. Storage may be unavailable. */
 const PREFIX = 'mtg-typeahead.'
 
-export type PrefName = 'condition' | 'language' | 'preferredSet'
+export type PrefName = 'condition' | 'language' | 'preferredSet' | 'deck' | 'decks'
 
 export function readPref(name: PrefName): string | null {
   try {

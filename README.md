@@ -88,6 +88,23 @@ drop is real, delete `data-cache/state.json` and run `npm run data` again.
   you won't see them until you go back to the original one.
 - Only one tab can enter cards. A second tab waits and takes over when the first closes.
 
+### Decks
+
+The **Deck** menu next to `?` chooses where new cards go. Each deck is a tab with the same columns
+as `Collection`, which is the default deck. The app remembers the deck you chose.
+
+- **New Deck…** asks for a name. The tab is created when the deck's first card is saved.
+- **Sync decks from sheet** adds deck tabs that the menu doesn't list yet. This also happens on
+  every page load. Only tabs with the app's header row count, so your other tabs are left alone.
+- Recent Entries covers every deck and tags cards outside Collection. Undo and **+1** use the
+  entry's own deck, not the deck that's selected.
+- Don't rename a deck tab while its entries are still saving. Those entries would create a new tab
+  with the old name.
+
+A script deployed before decks existed would put every card in Collection. So when the app finds
+an old script, cards for other decks wait in the queue and a banner asks you to update it. Paste
+in the new `Code.gs`, deploy a new version, then choose **Sync decks from sheet**.
+
 ## Keyboard
 
 Press `?` outside a text field, or use the header button, to see this in the app.
