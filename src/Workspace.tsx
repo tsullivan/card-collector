@@ -22,7 +22,7 @@ import {
 } from './lib/cards.ts'
 import type { Condition } from './lib/cards.ts'
 import { findById } from './lib/data/lookup.ts'
-import { DEFAULT_DECK } from './lib/decks.ts'
+import { DEFAULT_DECK, deckSuffix } from './lib/decks.ts'
 import type { NameEntry } from './lib/data/rank.ts'
 import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
@@ -219,7 +219,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
       writePref('preferredSet', nextPreferred)
     }
     setAdded((n) => n + 1)
-    setMessage(`Added ${payload.quantity}× ${payload.name}`)
+    setMessage(`Added ${payload.quantity}× ${payload.name}${deckSuffix(payload.deck, 'to')}`)
     return true
   }
 
@@ -243,7 +243,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   }
 
   const describe = (p: EntryPayload) =>
-    `${p.quantity}× ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber})`
+    `${p.quantity}× ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber})${deckSuffix(p.deck, 'from')}`
 
   const undoLast = () => {
     const item = queue.undoLast()

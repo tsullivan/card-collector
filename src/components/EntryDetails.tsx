@@ -84,6 +84,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     : [payload.imageUrl].filter(Boolean)
 
   const entryRows: [string, ReactNode][] = [
+    ['Deck', payload.deck],
     ['Quantity', payload.quantity],
     ['Finish', FINISH_LABELS[payload.finish]],
     ['Condition', conditionText(payload.condition)],

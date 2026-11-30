@@ -1,3 +1,4 @@
+import { DEFAULT_DECK } from '../lib/decks.ts'
 import { statusText } from '../lib/entryText.ts'
 import { recentEntries } from '../lib/sheets/queue.ts'
 import type { QueueItem } from '../lib/sheets/queue.ts'
@@ -52,6 +53,15 @@ export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDism
                   {payload.set.toUpperCase()} #{payload.collectorNumber} · {payload.finish} ·{' '}
                   {payload.condition} · {payload.language}
                 </span>
+                {payload.deck !== DEFAULT_DECK && (
+                  <span
+                    title={`In the deck ${payload.deck}`}
+                    className="ml-1.5 inline-block max-w-40 truncate rounded bg-indigo-100 px-1.5 align-bottom text-xs font-medium text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100"
+                  >
+                    <span className="sr-only">Deck: </span>
+                    {payload.deck}
+                  </span>
+                )}
               </p>
               <div className="flex items-center gap-2">
                 <span

@@ -184,6 +184,9 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
               </p>
             )}
             <p className="text-sm">
+              Deck: <span className="font-semibold">{original.deck}</span>
+            </p>
+            <p className="text-sm">
               Price:{' '}
               <span className="font-semibold">
                 {payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'}
