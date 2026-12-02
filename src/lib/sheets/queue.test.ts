@@ -525,21 +525,13 @@ describe('sheet totals and +1', () => {
 })
 
 describe('decks', () => {
-  /** The real Code.gs, or one from before decks, which knows only add and adjust. */
-  function sheet(old = false) {
+  /** The real Code.gs behind the old transport, which knows one sheet. */
+  function sheet() {
     const gs = loadCodeGs()
-    const state = { old }
-    const doFetch = (async (_url: unknown, init?: RequestInit) => {
-      const body = JSON.parse(init!.body as string)
-      if (state.old && body.op === 'decks') {
-        return new Response('{"ok":false,"code":"invalid","retryable":false,"message":"Bad id"}')
-      }
-      if (state.old) delete body.entry.deck
-      return new Response(JSON.stringify(gs.doPost(body)))
-    }) as typeof fetch
+    const doFetch = (async (_url: unknown, init?: RequestInit) =>
+      new Response(JSON.stringify(gs.doPost(init!.body as string)))) as typeof fetch
     return {
       gs,
-      state,
       transport: createTransport('https://sheet', 'secret', doFetch),
       listDecks: createDeckLister('https://sheet', 'secret', doFetch),
     }
@@ -549,24 +541,25 @@ describe('decks', () => {
     listDecks: DeckLister,
     storage = memoryStorage(),
   ) {
-    return new SheetQueue({ storage, transport, listDecks, random: () => 1, uuid: () => `d${++ids}` })
+    const q = new SheetQueue({ storage, transport, listDecks, random: () => 1, uuid: () => `d${++ids}` })
+    q.setSheet('sheet-1')
+    return q
   }
   const burn = (extra: Parameters<typeof payload>[0] = {}) => payload({ deck: 'Burn', ...extra })
 
-  test('learns the deck tabs before sending, then writes each deck to its tab', async () => {
+  test('learns the deck tabs, then writes each deck to its tab', async () => {
     const s = sheet()
     s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: payload({ deck: 'Elves' }) })
     const q = makeDeckQueue(s.transport, s.listDecks)
     expect(q.getSnapshot().sheetDecks).toBeNull()
+    expect((await q.syncDecks())?.type).toBe('ok')
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection', 'Elves'])
     q.add(burn({ quantity: 2 }))
     q.add(payload())
     q.start()
     await run()
-    expect(q.getSnapshot()).toMatchObject({
-      // Saving the first card made the Burn tab.
-      sheetDecks: ['Collection', 'Elves', 'Burn'],
-      outdatedScript: false,
-    })
+    // Saving the first card made the Burn tab.
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection', 'Elves', 'Burn'])
     expect(items(q).map((i) => i.status)).toEqual(['saved', 'saved'])
     expect(s.gs.rows('Burn')[0][9]).toBe(2)
     expect(s.gs.rows()).toHaveLength(1)
@@ -577,50 +570,21 @@ describe('decks', () => {
     expect(s.gs.rows()).toHaveLength(1)
   })
 
-  test("an old script gets only Collection entries; deck entries wait until it's updated", async () => {
-    const s = sheet(true)
-    const q = makeDeckQueue(s.transport, s.listDecks)
-    q.start()
-    q.add(burn())
-    q.add(payload())
-    await run(EXHAUST)
-    expect(q.getSnapshot().outdatedScript).toBe(true)
-    expect(items(q).map((i) => i.status)).toEqual(['pending', 'saved'])
-    expect(s.gs.rows()).toHaveLength(1)
-    expect(q.hasUnsaved()).toBe(true)
-
-    // The script is updated, and a manual sync notices.
-    s.state.old = false
-    expect((await q.syncDecks())?.type).toBe('ok')
-    await run()
-    expect(q.getSnapshot().outdatedScript).toBe(false)
-    expect(items(q)[0].status).toBe('saved')
-    expect(s.gs.rows('Burn')).toHaveLength(1)
-    expect(s.gs.rows()).toHaveLength(1)
-  })
-
-  test('a failed check is retried with backoff before anything is sent', async () => {
+  test('entries are not held up while the deck list is slow', async () => {
     const s = sheet()
-    const replies: DecksReply[] = [{ type: 'temporary', message: 'HTTP 503' }]
-    let asked = 0
-    const q = makeDeckQueue(s.transport, async (signal) => {
-      asked++
-      return replies.shift() ?? s.listDecks(signal)
-    })
+    const q = makeDeckQueue(s.transport, () => new Promise(() => {}))
     q.start()
-    q.add(payload())
+    void q.syncDecks()
+    q.add(burn())
     await run()
-    expect(asked).toBe(1)
-    expect(items(q)[0].status).toBe('pending')
-    await run(1000)
-    expect(asked).toBe(2)
     expect(items(q)[0].status).toBe('saved')
   })
 
-  test('a rejected token on the check pauses the queue', async () => {
+  test('a rejected token on the deck check pauses the queue', async () => {
     const s = sheet()
     const q = makeDeckQueue(s.transport, async () => ({ type: 'bad_token' }))
     q.start()
+    expect((await q.syncDecks())?.type).toBe('bad_token')
     q.add(payload())
     await run(EXHAUST)
     expect(q.getSnapshot().paused).toBe('bad_token')
@@ -630,8 +594,8 @@ describe('decks', () => {
   test("a manual sync updates the list, reports failures, and doesn't hold up entries", async () => {
     const s = sheet()
     let next: DecksReply | 'hang' | null = null
-    const q = makeDeckQueue(s.transport, (signal) =>
-      next === 'hang' ? new Promise(() => {}) : next ? Promise.resolve(next) : s.listDecks(signal),
+    const q = makeDeckQueue(s.transport, (id, signal) =>
+      next === 'hang' ? new Promise(() => {}) : next ? Promise.resolve(next) : s.listDecks(id, signal),
     )
     q.start()
     await run()
@@ -656,8 +620,8 @@ describe('decks', () => {
     const s = sheet()
     let answer: (reply: DecksReply) => void = () => {}
     let hold = false
-    const q = makeDeckQueue(s.transport, (signal) =>
-      hold ? new Promise((resolve) => (answer = resolve)) : s.listDecks(signal),
+    const q = makeDeckQueue(s.transport, (id, signal) =>
+      hold ? new Promise((resolve) => (answer = resolve)) : s.listDecks(id, signal),
     )
     q.start()
     await run()
@@ -679,6 +643,81 @@ describe('decks', () => {
   test('without a sheet, a sync reports nothing to sync', async () => {
     const q = makeQueue(null)
     expect(await q.syncDecks()).toBeNull()
+    const s = sheet()
+    const chosen = makeDeckQueue(s.transport, s.listDecks)
+    chosen.setSheet(null)
+    expect(await chosen.syncDecks()).toBeNull()
+  })
+
+  test('changing the sheet clears the deck list, and an answer about the old sheet is dropped', async () => {
+    const s = sheet()
+    let answer: (reply: DecksReply) => void = () => {}
+    const asked: string[] = []
+    const q = makeDeckQueue(s.transport, (id, signal) => {
+      asked.push(id)
+      return id === 'sheet-1' && asked.length === 2
+        ? new Promise((resolve) => (answer = resolve))
+        : s.listDecks(id, signal)
+    })
+    await q.syncDecks()
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection'])
+    const slow = q.syncDecks()
+    q.setSheet('sheet-2')
+    expect(q.getSnapshot().sheetDecks).toBeNull()
+    answer({ type: 'ok', decks: ['Collection', 'Old'] })
+    await slow
+    expect(q.getSnapshot().sheetDecks).toBeNull()
+    await q.syncDecks()
+    expect(asked).toEqual(['sheet-1', 'sheet-1', 'sheet-2'])
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection'])
+  })
+
+  test('a save to another sheet does not add its deck to the current list', async () => {
+    const s = sheet()
+    const q = makeDeckQueue(s.transport, s.listDecks)
+    q.start()
+    await q.syncDecks()
+    q.add(burn({ sheetId: 'sheet-2' }))
+    await run()
+    expect(items(q)[0].status).toBe('saved')
+    expect(q.getSnapshot().sheetDecks).toEqual(['Collection'])
+  })
+
+  test('each entry is sent to its own sheet, whatever sheet is current', async () => {
+    const s = scripted(OK)
+    const q = makeQueue(s.transport)
+    q.setSheet('sheet-1')
+    q.add(payload({ sheetId: 'sheet-1' }))
+    q.setSheet('sheet-2')
+    q.add(payload({ sheetId: 'sheet-2' }))
+    q.start()
+    await run()
+    expect(s.sent.map((r) => r.entry.sheetId)).toEqual(['sheet-1', 'sheet-2'])
+  })
+
+  test('the same card in two sheets has a total for each', async () => {
+    const q = makeQueue(scripted(OK).transport)
+    q.start()
+    q.add(payload({ sheetId: 'a', quantity: 2 }))
+    q.add(payload({ sheetId: 'b', quantity: 5 }))
+    await run()
+    const results = recentEntries(items(q)).map((e) => e.sheetTotal)
+    expect(results).toHaveLength(2)
+    expect(results.every((total) => total === 1)).toBe(true)
+  })
+
+  test('resume starts sending again after a sign-in', async () => {
+    const s = scripted({ type: 'bad_token' }, OK)
+    const q = makeQueue(s.transport)
+    q.start()
+    q.add(payload())
+    await run(EXHAUST)
+    expect(q.getSnapshot().paused).toBe('bad_token')
+    expect(items(q)[0]).toMatchObject({ status: 'pending', attempts: 0 })
+    q.resume()
+    await run()
+    expect(q.getSnapshot().paused).toBeNull()
+    expect(items(q)[0].status).toBe('saved')
   })
 
   test('entries stored before decks load as Collection', () => {
@@ -689,6 +728,19 @@ describe('decks', () => {
     }
     const q = makeQueue(null, memoryStorage(JSON.stringify({ items: [stored] })))
     expect(items(q)[0].payload.deck).toBe('Collection')
+  })
+
+  test("entries stored before sheets could be chosen have no sheet, so they can't be undone or repeated", () => {
+    const { sheetId: _id, sheetName: _name, ...old } = payload()
+    const stored = {
+      id: 'a', op: 'add', payload: old, status: 'saved', attempts: 1, retryBase: 0,
+      maybeSent: false, undoRequested: false, createdAt: 0,
+      result: { action: 'appended', quantity: 1 },
+    }
+    const q = makeQueue(null, memoryStorage(JSON.stringify({ items: [stored] })))
+    expect(items(q)[0].payload).toMatchObject({ sheetId: '', sheetName: '' })
+    expect(entry(q)).toMatchObject({ canUndo: false, canRepeat: false })
+    expect(q.undo('a')).toBe(false)
   })
 
   test('the same card in two decks has a total for each', async () => {

@@ -6,6 +6,8 @@ import type { EntryPayload } from '../lib/sheets/transport.ts'
 
 interface Props {
   items: QueueItem[]
+  /** Entries for another spreadsheet are tagged with its name. */
+  currentSheetId?: string
   onOpen: (id: string) => void
   onRepeat: (id: string) => void
   onUndo: (id: string) => void
@@ -20,7 +22,7 @@ function addAnother(p: EntryPayload): string {
   return `Add another ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber}, ${p.finish}, ${p.condition}, ${p.language})`
 }
 
-export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDismiss }: Props) {
+export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo, onRetry, onDismiss }: Props) {
   const entries = recentEntries(items)
   return (
     <section aria-label="Recent entries" className="mt-4">
@@ -53,6 +55,15 @@ export function RecentEntries({ items, onOpen, onRepeat, onUndo, onRetry, onDism
                   {payload.set.toUpperCase()} #{payload.collectorNumber} · {payload.finish} ·{' '}
                   {payload.condition} · {payload.language}
                 </span>
+                {currentSheetId !== undefined && payload.sheetId !== currentSheetId && (
+                  <span
+                    title={`In the sheet ${payload.sheetName || 'from before sheets could be chosen'}`}
+                    className="ml-1.5 inline-block max-w-40 truncate rounded bg-amber-100 px-1.5 align-bottom text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                  >
+                    <span className="sr-only">Sheet: </span>
+                    {payload.sheetName || 'Earlier entry'}
+                  </span>
+                )}
                 {payload.deck !== DEFAULT_DECK && (
                   <span
                     title={`In the deck ${payload.deck}`}

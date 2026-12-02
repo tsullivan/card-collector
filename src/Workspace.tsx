@@ -1,5 +1,6 @@
 /** The entry screen: search → grid → details. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ConfirmRepeat } from './components/ConfirmRepeat.tsx'
 import { DataStatus } from './components/DataStatus.tsx'
 import { DeckPicker } from './components/DeckPicker.tsx'
@@ -10,12 +11,16 @@ import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
 import { RecentEntries } from './components/RecentEntries.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
+import { AccountStatus, SheetPicker } from './components/SheetPicker.tsx'
+import { NewSheetDialog } from './components/StartScreens.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
+import type { Connection } from './hooks/useConnection.ts'
 import { useDecks } from './hooks/useDecks.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
 import { usePanelImage } from './hooks/usePanelImage.ts'
 import { useQueueState } from './hooks/useQueue.ts'
+import type { SheetRef } from './hooks/useSheets.ts'
 import {
   CONDITIONS,
   defaultFinish,
@@ -61,36 +66,52 @@ function savedCondition(): Condition {
   return saved && CONDITIONS.includes(saved) ? saved : 'NM'
 }
 
-function QueueBanners({ state }: { state: QueueState }) {
-  const banners: string[] = []
+function QueueBanners({
+  state,
+  onReconnect,
+}: {
+  state: QueueState
+  onReconnect?: () => void
+}) {
+  const banners: { text: string; action?: ReactNode }[] = []
   if (state.paused === 'bad_token') {
-    banners.push(
-      'Saving is paused: the sheet rejected the token. Check VITE_SHEETS_TOKEN in .env.local, restart npm run dev, then reload.',
-    )
+    const waiting = unsavedCount(state.items)
+    banners.push({
+      text: `Google sign-in ended. ${
+        waiting
+          ? `${waiting} ${waiting === 1 ? 'entry is' : 'entries are'} waiting and will be saved after you reconnect.`
+          : 'Reconnect to keep saving.'
+      }`,
+      action: onReconnect && (
+        <button
+          type="button"
+          className="ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white"
+          onClick={onReconnect}
+        >
+          Reconnect
+        </button>
+      ),
+    })
   }
   if (state.paused === 'not_configured') {
-    banners.push(
-      'Entries are queued but not sent: set VITE_SHEETS_WEBAPP_URL and VITE_SHEETS_TOKEN in .env.local, then restart npm run dev.',
-    )
+    banners.push({
+      text: 'Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart npm run dev.',
+    })
   }
   if (state.storageError) {
-    banners.push(
-      'The save queue can’t use browser storage, so new entries are blocked. Free some space or allow site storage, then try again.',
-    )
-  }
-  if (state.outdatedScript) {
-    banners.push(
-      'Cards for decks other than Collection are waiting: the sheet’s script doesn’t support decks yet. Paste in the new apps-script/Code.gs, deploy a new version, then choose “Sync decks from sheet”.',
-    )
+    banners.push({
+      text: 'The save queue can’t use browser storage, so new entries are blocked. Free some space or allow site storage, then try again.',
+    })
   }
   if (state.nonJsonReplies) {
-    banners.push(
-      'The sheet keeps replying with something other than JSON. Check the web app deployment: “Execute as: Me”, access “Anyone”, and the /exec URL.',
-    )
+    banners.push({
+      text: 'Google keeps replying with something unexpected. Check your connection, then reload.',
+    })
   }
-  return banners.map((text) => (
+  return banners.map(({ text, action }) => (
     <p key={text} role="status" className="mb-2 rounded-md bg-red-100 px-3 py-2 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
       {text}
+      {action}
     </p>
   ))
 }
@@ -99,7 +120,7 @@ function SaveIndicator({ state }: { state: QueueState }) {
   const unknown = state.items.filter((i) => i.status === 'unknown' && !i.dismissed).length
   const saving = unsavedCount(state.items) - unknown
   const parts = [
-    saving ? `${state.paused || state.outdatedScript ? 'Waiting to save' : 'Saving'} ${saving}…` : '',
+    saving ? `${state.paused ? 'Waiting to save' : 'Saving'} ${saving}…` : '',
     unknown ? `${unknown} to check` : '',
   ].filter(Boolean)
   return (
@@ -109,10 +130,22 @@ function SaveIndicator({ state }: { state: QueueState }) {
   )
 }
 
-export function Workspace({ cards, queue }: { cards: CardDataState; queue: SheetQueue }) {
+export function Workspace({
+  cards,
+  queue,
+  sheet,
+  connection,
+}: {
+  cards: CardDataState
+  queue: SheetQueue
+  /** The spreadsheet new cards go to. */
+  sheet: SheetRef
+  /** Sign-in and sheet controls. Without it, the header just doesn't offer them. */
+  connection?: Connection
+}) {
   const { data } = cards
   const queueState = useQueueState(queue)
-  const decks = useDecks(queue, queueState)
+  const decks = useDecks(queue, queueState, sheet.id)
 
   const [text, setText] = useState('')
   const [qty, setQty] = useState<number | null>(null)
@@ -129,6 +162,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
   const [detailsId, setDetailsId] = useState<string | null>(null)
   const [repeatId, setRepeatId] = useState<string | null>(null)
   const [newDeckOpen, setNewDeckOpen] = useState(false)
+  const [newSheetOpen, setNewSheetOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
 
   const searchRef = useRef<HTMLInputElement>(null)
@@ -229,7 +263,11 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
 
   const add = () => {
     if (!data || !printing || !settings) return
-    if (!enqueue(buildPayload(printing, data.sets, settings, decks.deck), printing)) {
+    if (!enqueue(buildPayload(printing, data.sets, settings, {
+          deck: decks.deck,
+          sheetId: sheet.id,
+          sheetName: sheet.name,
+        }), printing)) {
       setMessage('Not added: the save queue couldn’t be stored.')
       return
     }
@@ -254,7 +292,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     setMessage('Syncing decks…')
     const { reply, found, removed, missing } = await decks.sync()
     setSyncing(false)
-    if (!reply) setMessage('No sheet is set up, so there are no decks to sync.')
+    if (!reply) setMessage('No sheet is chosen, so there are no decks to sync.')
     else if (reply.type === 'ok') {
       const count = (list: string[], word = '') =>
         `${list.length} ${word}${list.length === 1 ? 'deck' : 'decks'}: ${list.join(', ')}`
@@ -266,10 +304,11 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           : '',
       ].filter(Boolean)
       setMessage(parts.join(' · ') || 'Decks are up to date.')
+    } else if (reply.type === 'bad_token') {
+      setMessage('Your Google sign-in ended. Choose Reconnect.')
     } else if (reply.type === 'unsupported') {
-      setMessage('The sheet’s script doesn’t support decks yet.')
-    } else if (reply.type === 'bad_token') setMessage('The sheet rejected the token.')
-    else setMessage(`Couldn’t reach the sheet: ${reply.message}`)
+      setMessage(`Couldn’t read the sheet: ${reply.message}`)
+    } else setMessage(`Couldn’t reach the sheet: ${reply.message}`)
   }
 
   const undoLast = () => {
@@ -299,7 +338,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
     (data && findById(data.bySetNumber, p.set, p.collectorNumber, p.scryfallId)) || null
 
   useHotkeys({
-    suspended: !!detailsEntry || !!repeatEntry || newDeckOpen,
+    suspended: !!detailsEntry || !!repeatEntry || newDeckOpen || newSheetOpen,
     undo: undoLast,
     focusSearch: () => {
       if (grid) backToSearch()
@@ -321,6 +360,16 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
         <span className="ml-auto">
           <SaveIndicator state={queueState} />
         </span>
+        {connection && (
+          <>
+            <AccountStatus connection={connection} />
+            <SheetPicker
+              connection={connection}
+              sheet={sheet}
+              onCreate={() => setNewSheetOpen(true)}
+            />
+          </>
+        )}
         <DeckPicker
           decks={decks.decks}
           deck={decks.deck}
@@ -343,7 +392,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           {cards.error}
         </p>
       )}
-      <QueueBanners state={queueState} />
+      <QueueBanners state={queueState} onReconnect={connection?.signIn} />
       <p aria-live="polite" className="mb-1 min-h-6 text-sm text-muted">
         {message}
       </p>
@@ -439,6 +488,7 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           />
           <RecentEntries
             items={queueState.items}
+            currentSheetId={sheet.id}
             onOpen={setDetailsId}
             onRepeat={setRepeatId}
             onUndo={undo}
@@ -473,6 +523,15 @@ export function Workspace({ cards, queue }: { cards: CardDataState; queue: Sheet
           onClose={() => {
             setNewDeckOpen(false)
             // Focus went back to the deck menu; typing belongs in search.
+            focusTyping()
+          }}
+        />
+      )}
+      {newSheetOpen && connection && (
+        <NewSheetDialog
+          onCreate={(name) => void connection.createSheet(name)}
+          onClose={() => {
+            setNewSheetOpen(false)
             focusTyping()
           }}
         />

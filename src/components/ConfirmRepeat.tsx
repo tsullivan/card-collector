@@ -174,6 +174,11 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
             <p className="text-sm">
               Deck: <span className="font-semibold">{original.deck}</span>
             </p>
+            {original.sheetName && (
+              <p className="text-sm">
+                Sheet: <span className="font-semibold">{original.sheetName}</span>
+              </p>
+            )}
             <p className="text-sm">
               Price:{' '}
               <span className="font-semibold">

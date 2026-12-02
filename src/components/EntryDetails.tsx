@@ -85,6 +85,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
 
   const entryRows: [string, ReactNode][] = [
     ['Deck', payload.deck],
+    ...(payload.sheetName ? [['Sheet', payload.sheetName] as [string, string]] : []),
     ['Quantity', payload.quantity],
     ['Finish', FINISH_LABELS[payload.finish]],
     ['Condition', conditionText(payload.condition)],

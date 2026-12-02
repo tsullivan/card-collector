@@ -1,0 +1,373 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { FakeSheetsApi } from '../../test/fakeSheetsApi.ts'
+import { payload } from '../../test/fixtures.ts'
+import type { EntryPayload, Reply } from '../sheets/transport.ts'
+import { COLLECTION_COLUMNS, createSheetsApi, sheetSerial } from './sheetsApi.ts'
+
+const BOOK = 'sheet-1'
+const NAME = 0
+const QTY = 9
+const PRICE = 10
+const UPDATED = 15
+const KEY = 16
+const NOW = new Date('2026-11-29T05:20:49Z')
+
+let fake: FakeSheetsApi
+let token: string | null
+let unauthorized: ReturnType<typeof vi.fn<() => void>>
+let clock: Date
+let n = 0
+
+function make(options: { fetch?: typeof fetch } = {}) {
+  return createSheetsApi({
+    getToken: () => token,
+    onUnauthorized: unauthorized,
+    fetch: options.fetch ?? fake.fetch,
+    now: () => clock,
+  })
+}
+const signal = () => new AbortController().signal
+const send = (
+  api: ReturnType<typeof make>,
+  entry: Partial<EntryPayload> = {},
+  op: 'add' | 'adjust' = 'add',
+  id = `id-${++n}`,
+) => api.transport({ id, op, entry: payload({ sheetId: BOOK, ...entry }) }, signal())
+
+beforeEach(() => {
+  fake = new FakeSheetsApi()
+  token = fake.token
+  unauthorized = vi.fn<() => void>()
+  clock = NOW
+  fake.addBook(BOOK, 'Tim MTG Collection', [])
+})
+
+describe('saving', () => {
+  test('makes the tabs, writes the header, and appends the row and its log entry', async () => {
+    const api = make()
+    expect(await send(api, { quantity: 2 })).toEqual({ type: 'ok', action: 'appended', quantity: 2 })
+
+    const tab = fake.tab(BOOK, 'Collection')!
+    expect(tab.rows[0]).toEqual(COLLECTION_COLUMNS)
+    expect(tab.frozen).toBe(1)
+    expect(tab.hidden).toEqual([KEY])
+    const [row] = fake.rows(BOOK)
+    expect(row.slice(0, 12)).toEqual([
+      'Lightning Bolt', 'Card', '', 'm10', 'Magic 2010', '146', 'nonfoil', 'NM', 'en', 2, 2.08, 'abc',
+    ])
+    expect(row[KEY]).toBe('abc|nonfoil|NM|en')
+
+    const log = fake.tab(BOOK, 'Log')!
+    expect(log.rows[0]).toEqual(['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result'])
+    expect(log.frozen).toBe(1)
+    const [entry] = fake.logRows(BOOK)
+    expect(entry[2]).toBe('add')
+    // The sheet itself isn't part of the logged entry.
+    expect(JSON.parse(entry[3] as string)).not.toHaveProperty('sheetId')
+    expect(entry.slice(5)).toEqual([0, 2, 'done', '{"ok":true,"action":"appended","quantity":2}'])
+  })
+
+  test('adding the same card again raises the quantity and refreshes the price and time', async () => {
+    const api = make()
+    await send(api, { quantity: 2, priceUsd: '1.00' })
+    clock = new Date(NOW.getTime() + 3600_000)
+    expect(await send(api, { quantity: 3, priceUsd: '1.50' })).toEqual({
+      type: 'ok', action: 'merged', quantity: 5,
+    })
+    expect(fake.rows(BOOK)).toHaveLength(1)
+    const [row] = fake.rows(BOOK)
+    expect([row[QTY], row[PRICE]]).toEqual([5, 1.5])
+    expect(row[UPDATED]).toBeCloseTo(row[14] as number + 1 / 24, 5)
+  })
+
+  test('a different finish, condition, language or deck is its own row', async () => {
+    const api = make()
+    await send(api)
+    await send(api, { finish: 'foil' })
+    await send(api, { condition: 'LP' })
+    await send(api, { language: 'ja' })
+    await send(api, { deck: 'Burn' })
+    expect(fake.rows(BOOK)).toHaveLength(4)
+    expect(fake.rows(BOOK, 'Burn')).toHaveLength(1)
+    expect(fake.tab(BOOK, 'Burn')!.rows[0]).toEqual(COLLECTION_COLUMNS)
+  })
+
+  test('an undo subtracts, and the row goes at zero', async () => {
+    const api = make()
+    await send(api, { quantity: 3 })
+    expect(await send(api, { quantity: -1 }, 'adjust')).toEqual({ type: 'ok', action: 'adjusted', quantity: 2 })
+    expect(fake.rows(BOOK)[0][QTY]).toBe(2)
+    expect(await send(api, { quantity: -2 }, 'adjust')).toEqual({ type: 'ok', action: 'deleted', quantity: 0 })
+    expect(fake.rows(BOOK)).toHaveLength(0)
+    expect(fake.logRows(BOOK)).toHaveLength(3)
+  })
+
+  test('an adjustment for a missing row is rejected, and the same id gets the same answer', async () => {
+    const api = make()
+    const first = await send(api, { quantity: -1 }, 'adjust', 'x')
+    expect(first).toMatchObject({ type: 'rejected', code: 'missing_row' })
+    expect(await send(api, { quantity: -1 }, 'adjust', 'x')).toEqual(first)
+    expect(fake.logRows(BOOK)).toHaveLength(1)
+  })
+
+  test("a repeated id isn't applied twice", async () => {
+    const api = make()
+    const first = await send(api, { quantity: 2 }, 'add', 'same')
+    const again = await send(api, { quantity: 2 }, 'add', 'same')
+    expect(again).toEqual(first)
+    expect(fake.rows(BOOK)[0][QTY]).toBe(2)
+    expect(fake.logRows(BOOK)).toHaveLength(1)
+  })
+
+  test('a lost reply is safe to retry', async () => {
+    const api = make()
+    await send(api, { quantity: 4 })
+    fake.loseNextBatchReply = true
+    const lost = await send(api, { quantity: 2 }, 'add', 'retry-me')
+    expect(lost).toMatchObject({ type: 'temporary' })
+    // It really was applied, and the retry finds that out.
+    expect(fake.rows(BOOK)[0][QTY]).toBe(6)
+    expect(await send(api, { quantity: 2 }, 'add', 'retry-me')).toEqual({
+      type: 'ok', action: 'merged', quantity: 6,
+    })
+    expect(fake.rows(BOOK)[0][QTY]).toBe(6)
+  })
+
+  test('names that look like formulas stay text', async () => {
+    const api = make()
+    await send(api, { name: '+2 Mace', collectorNumber: '1' })
+    const tab = fake.tab(BOOK, 'Collection')!
+    expect(tab.rows[1][NAME]).toBe('+2 Mace')
+    expect(tab.formats['1:0']).toBe('TEXT')
+    expect(tab.rows[1][5]).toBe('1')
+    // Numbers and dates keep their own formats.
+    expect(tab.formats['1:9']).toBeUndefined()
+    expect(tab.formats['1:14']).toBe('DATE_TIME')
+  })
+
+  test('a blank price leaves the cell empty, and an add to a row keeps the old price', async () => {
+    const api = make()
+    await send(api, { priceUsd: '' })
+    expect(fake.rows(BOOK)[0][PRICE]).toBeNull()
+    await send(api, { priceUsd: '3.00' })
+    await send(api, { priceUsd: '' })
+    expect(fake.rows(BOOK)[0][PRICE]).toBe(3)
+  })
+
+  test('dates are written as the clock reads in the sheet’s time zone', async () => {
+    await send(make())
+    // 10:20:49 PM on 11/28/2026 in Phoenix, which is UTC−7 all year.
+    expect(fake.rows(BOOK)[0][14]).toBeCloseTo(46354.931123, 5)
+    expect(sheetSerial(NOW, 'America/Phoenix')).toBeCloseTo(46354.931123, 5)
+    expect(sheetSerial(NOW, 'UTC')).toBeCloseTo(46355.222789, 5)
+    // An unknown zone falls back to UTC rather than failing the save.
+    expect(sheetSerial(NOW, 'Nowhere/Land')).toBeCloseTo(46355.222789, 5)
+  })
+
+  test('tab names match without regard to case, and quote marks are handled', async () => {
+    fake.addBook('other', 'Other', ['Collection', 'Log', "Mom's Deck"])
+    const api = make()
+    const at = (entry: Partial<EntryPayload>) => send(api, { sheetId: 'other', ...entry })
+    await at({ deck: "Mom's Deck" })
+    await at({ deck: "mom's deck" })
+    expect(fake.rows('other', "Mom's Deck")).toHaveLength(1)
+    expect(fake.rows('other', "Mom's Deck")[0][QTY]).toBe(2)
+    expect(fake.books.get('other')!.tabs.map((t) => t.title)).toEqual(['Collection', 'Log', "Mom's Deck"])
+  })
+
+  test('writes into an empty Collection tab made with the sheet, adding its header', async () => {
+    const created = await make().createSpreadsheet('Henry MTG Collection')
+    expect(created).toEqual({ id: 'new-1', name: 'Henry MTG Collection' })
+    expect(fake.books.get(created.id)!.tabs.map((t) => t.title)).toEqual(['Collection', 'Log'])
+    const reply = await make().transport(
+      { id: 'henry-1', op: 'add', entry: payload({ sheetId: created.id }) },
+      signal(),
+    )
+    expect(reply).toMatchObject({ type: 'ok', action: 'appended' })
+    expect(fake.tab(created.id, 'Collection')!.rows[0]).toEqual(COLLECTION_COLUMNS)
+    expect(fake.tab(created.id, 'Collection')!.hidden).toEqual([KEY])
+    expect(fake.tab(created.id, 'Log')!.rows[0][0]).toBe('ID')
+  })
+
+  test('a tab that holds something else is never written into', async () => {
+    fake.addBook('other', 'Other', ['Collection', 'Log', 'Budget'])
+    fake.put('other', 'Budget', [['Month', 'Spent'], ['Jan', 40]])
+    const reply = await send(make(), { sheetId: 'other', deck: 'Budget' })
+    expect(reply).toMatchObject({ type: 'rejected', code: 'not_a_deck' })
+    expect(fake.tab('other', 'Budget')!.rows).toEqual([['Month', 'Spent'], ['Jan', 40]])
+    expect(fake.logRows('other')).toHaveLength(0)
+  })
+
+  test('an entry without a sheet is rejected without contacting Google', async () => {
+    const reply = await make().transport({ id: 'a', op: 'add', entry: payload({ sheetId: '' }) }, signal())
+    expect(reply).toMatchObject({ type: 'rejected', code: 'no_sheet' })
+    expect(fake.requests).toHaveLength(0)
+  })
+
+  test('each sheet is its own: the same card in two sheets', async () => {
+    fake.addBook('henry', 'Henry MTG Collection', [])
+    const api = make()
+    await send(api, { quantity: 2 })
+    await send(api, { sheetId: 'henry', quantity: 5 })
+    expect(fake.rows(BOOK)[0][QTY]).toBe(2)
+    expect(fake.rows('henry')[0][QTY]).toBe(5)
+  })
+
+  test('uses few requests: one tab-list read is reused, then a read and a write per entry', async () => {
+    const api = make()
+    await send(api)
+    fake.requests.length = 0
+    await send(api, { quantity: 2 })
+    await send(api, { quantity: 2 })
+    expect(fake.requests.map((r) => `${r.method} ${r.url.pathname.split('/').pop()}`)).toEqual([
+      'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate',
+      'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate',
+    ])
+  })
+})
+
+describe('failures', () => {
+  const kinds = (reply: Reply) => reply.type
+  test('no token means signed out, without a request', async () => {
+    token = null
+    expect(await send(make())).toEqual({ type: 'bad_token' })
+    expect(fake.requests).toHaveLength(0)
+  })
+
+  test('a token Google refuses means signed out, and tells the sign-in', async () => {
+    fake.token = 'something-else'
+    expect(await send(make())).toEqual({ type: 'bad_token' })
+    expect(unauthorized).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([403, 404])('%s means this app can’t open the sheet: rejected, not retried', async (status) => {
+    fake.failNext = [status]
+    const reply = await send(make())
+    expect(reply).toMatchObject({ type: 'rejected', code: 'no_access' })
+  })
+
+  test('a sheet Google doesn’t know is rejected', async () => {
+    expect(await send(make(), { sheetId: 'nope' })).toMatchObject({ type: 'rejected', code: 'no_access' })
+  })
+
+  test('429 and 5xx are temporary; before the write they are known not to have written', async () => {
+    fake.failNext = [429]
+    expect(await send(make())).toMatchObject({ type: 'temporary', notWritten: true })
+    fake.failNext = [503]
+    expect(await send(make())).toMatchObject({ type: 'temporary', notWritten: true })
+    expect(fake.rows(BOOK)).toHaveLength(0)
+  })
+
+  test('a 5xx on the write itself may have written', async () => {
+    const api = make()
+    await send(api)
+    // The read passes, the write gets a 503.
+    let calls = 0
+    const flaky = createSheetsApi({
+      getToken: () => token,
+      now: () => clock,
+      fetch: (input, init) => {
+        const url = String(input)
+        if (init?.method === 'POST' && url.endsWith(':batchUpdate') && ++calls === 1) {
+          return Promise.resolve(new Response('{}', { status: 503 }))
+        }
+        return fake.fetch(input, init)
+      },
+    })
+    const reply = await send(flaky, { quantity: 2 })
+    expect(kinds(reply)).toBe('temporary')
+    expect(reply).not.toHaveProperty('notWritten')
+  })
+
+  test('a rate-limit 403 is temporary, not a lost-access error', async () => {
+    const limited: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: { code: 403, message: 'Quota', errors: [{ reason: 'rateLimitExceeded' }] } }), { status: 403 })
+    expect(await send(make({ fetch: limited }))).toMatchObject({ type: 'temporary' })
+  })
+
+  test('network errors are temporary', async () => {
+    const down: typeof fetch = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    expect(await send(make({ fetch: down }))).toMatchObject({ type: 'temporary', message: 'Network error: Failed to fetch' })
+  })
+
+  test('an aborted request reads as a timeout', async () => {
+    const aborted: typeof fetch = async () => {
+      throw new DOMException('Aborted', 'AbortError')
+    }
+    expect(await send(make({ fetch: aborted }))).toEqual({ type: 'temporary', message: 'Timed out' })
+  })
+
+  test('a tab deleted since the list was read is retried with a fresh list', async () => {
+    const api = make()
+    await send(api, { deck: 'Burn' })
+    fake.books.get(BOOK)!.tabs = fake.books.get(BOOK)!.tabs.filter((t) => t.title !== 'Burn')
+    // The cached tab list still has it, so reading it fails.
+    expect(await send(api, { deck: 'Burn' })).toMatchObject({ type: 'temporary', notWritten: true })
+    // The retry reads the list again, finds the tab gone, and makes it.
+    expect(await send(api, { deck: 'Burn' })).toMatchObject({ type: 'ok', action: 'appended' })
+    expect(fake.rows(BOOK, 'Burn')).toHaveLength(1)
+  })
+
+  test('a batch that fails changes nothing', async () => {
+    const api = make()
+    await send(api)
+    const before = structuredClone(fake.books.get(BOOK))
+    // Deleting a tab after the list was cached makes the write's sheet id invalid.
+    fake.books.get(BOOK)!.tabs.find((t) => t.title === 'Log')!.sheetId = 99
+    await send(api, { quantity: 2 })
+    expect(fake.books.get(BOOK)!.tabs.find((t) => t.title === 'Collection')!.rows).toEqual(
+      before!.tabs.find((t) => t.title === 'Collection')!.rows,
+    )
+  })
+})
+
+describe('listing decks', () => {
+  test('lists Collection first, then only tabs with the app’s header', async () => {
+    fake.addBook('other', 'Other', ['Collection', 'Log', 'Burn', 'Budget', 'Empty', ' Padded '])
+    fake.put('other', 'Burn', [COLLECTION_COLUMNS])
+    fake.put('other', 'Budget', [['Month', 'Spent']])
+    fake.put('other', 'Collection', [COLLECTION_COLUMNS])
+    expect(await make().listDecks('other', signal())).toEqual({ type: 'ok', decks: ['Collection', 'Burn'] })
+  })
+
+  test('Collection is listed even if the sheet has no such tab', async () => {
+    fake.addBook('other', 'Other', ['Log'])
+    expect(await make().listDecks('other', signal())).toEqual({ type: 'ok', decks: ['Collection'] })
+  })
+
+  test('answers for a sheet that is signed out, gone, or unreachable', async () => {
+    token = null
+    expect(await make().listDecks(BOOK, signal())).toEqual({ type: 'bad_token' })
+    token = fake.token
+    expect(await make().listDecks('nope', signal())).toMatchObject({ type: 'temporary' })
+    fake.failNext = [503]
+    expect(await make().listDecks(BOOK, signal())).toMatchObject({ type: 'temporary', message: 'HTTP 503' })
+  })
+
+  test('looks at many tabs in a few requests', async () => {
+    const names = Array.from({ length: 45 }, (_, i) => `Deck ${i}`)
+    fake.addBook('many', 'Many', ['Log', ...names])
+    for (const name of names) fake.put('many', name, [COLLECTION_COLUMNS])
+    const reply = await make().listDecks('many', signal())
+    expect(reply.type === 'ok' && reply.decks).toHaveLength(46)
+    expect(fake.count('GET', /values:batchGet/)).toBe(3)
+  })
+})
+
+describe('creating a sheet', () => {
+  test('makes a spreadsheet with the Collection and Log tabs', async () => {
+    const sheet = await make().createSpreadsheet('Family cards')
+    expect(fake.books.get(sheet.id)).toMatchObject({ title: 'Family cards' })
+    expect(fake.books.get(sheet.id)!.tabs.map((t) => t.title)).toEqual(['Collection', 'Log'])
+  })
+
+  test('says why it failed', async () => {
+    token = null
+    await expect(make().createSpreadsheet('x')).rejects.toThrow(/sign-in expired/)
+    token = fake.token
+    fake.failNext = [403]
+    await expect(make().createSpreadsheet('x')).rejects.toThrow(/can’t open/)
+  })
+})

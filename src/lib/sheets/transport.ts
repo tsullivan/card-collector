@@ -1,4 +1,7 @@
-/** Sends one queue operation to the Apps Script web app and classifies the reply. */
+/**
+ * The reply types shared by every way of saving, plus the old Apps Script
+ * transport, which is no longer used by the app. It goes when apps-script/ does.
+ */
 import type { Finish } from '../data/types.ts'
 
 export type Op = 'add' | 'adjust'
@@ -24,6 +27,10 @@ export interface EntryPayload {
   imageUrl: string
   /** The deck, which is the sheet tab the row goes in. */
   deck: string
+  /** The Google spreadsheet this goes to. Empty for entries saved before sheets could be chosen. */
+  sheetId: string
+  /** The spreadsheet's name, for messages. */
+  sheetName: string
 }
 
 export interface SendRequest {
@@ -51,8 +58,8 @@ export type DecksReply =
   | { type: 'temporary'; message: string }
   | { type: 'bad_token' }
 
-/** Asks the sheet which deck tabs it has. Also shows whether the script supports decks. */
-export type DeckLister = (signal: AbortSignal) => Promise<DecksReply>
+/** Asks a spreadsheet which deck tabs it has. */
+export type DeckLister = (sheetId: string, signal: AbortSignal) => Promise<DecksReply>
 
 const ACTIONS: SheetAction[] = ['appended', 'merged', 'adjusted', 'deleted']
 
@@ -139,8 +146,9 @@ export function createTransport(url: string, token: string, doFetch: typeof fetc
   }
 }
 
+/** The old Apps Script lister. It has one sheet, so it ignores the id. */
 export function createDeckLister(url: string, token: string, doFetch: typeof fetch): DeckLister {
-  return async (signal) => {
+  return async (_sheetId, signal) => {
     const result = await post(url, { token, op: 'decks' }, doFetch, signal)
     if ('error' in result) return { type: 'temporary', message: result.error }
     return classifyDecksReply(result.status, result.text)

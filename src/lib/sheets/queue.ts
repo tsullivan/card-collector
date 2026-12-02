@@ -57,15 +57,10 @@ export interface QueueState {
   storageError: boolean
   nonJsonReplies: boolean
   /**
-   * The deck tabs the sheet last reported, plus any saved to since. Null before
-   * it has answered.
+   * The deck tabs the current sheet last reported, plus any saved to since. Null
+   * before it has answered, and after the sheet changes.
    */
   sheetDecks: string[] | null
-  /**
-   * The deployed script doesn't know about decks. Entries for decks other than
-   * Collection wait, because it would put them in Collection.
-   */
-  outdatedScript: boolean
 }
 
 export type UndoState =
@@ -97,10 +92,7 @@ export interface QueueDeps {
   storage: Pick<Storage, 'getItem' | 'setItem'>
   /** Null when the web app URL isn't configured. */
   transport: Transport | null
-  /**
-   * Asked before anything is sent, to learn the deck tabs and check that the
-   * script supports decks. Without it, every deck is sent.
-   */
+  /** Asked for the deck tabs of the current sheet. */
   listDecks?: DeckLister | null
   now?: () => number
   random?: () => number
@@ -128,12 +120,10 @@ export class SheetQueue {
   private started = false
   private wakeSleeper: (() => void) | null = null
   private deps: Required<QueueDeps>
-  /** Whether the script has said if it supports decks. */
-  private decksChecked: boolean
-  private decksSupported: boolean
-  private deckCheckTries = 0
+  /** The sheet new entries go to, which the deck list is about. Entries keep their own. */
+  private sheetId: string | null = null
   private sheetDecks: string[] | null = null
-  /** The deck of each save since the page loaded, in order. */
+  /** The deck of each save to the current sheet since it was chosen, in order. */
   private savedDecks: string[] = []
 
   constructor(deps: QueueDeps) {
@@ -145,7 +135,6 @@ export class SheetQueue {
       ...deps,
     }
     this.paused = deps.transport ? null : 'not_configured'
-    this.decksChecked = this.decksSupported = !this.deps.listDecks
     this.load()
     this.publish()
   }
@@ -155,10 +144,15 @@ export class SheetQueue {
       const raw = this.deps.storage.getItem(STORAGE_KEY)
       const stored = raw ? (JSON.parse(raw) as { items?: QueueItem[] }) : null
       this.items = (stored?.items ?? []).map((stored) => {
-        // Saved before decks existed, when everything went to Collection.
-        const item = stored.payload.deck
-          ? stored
-          : { ...stored, payload: { ...stored.payload, deck: DEFAULT_DECK } }
+        // Saved before decks existed, everything went to Collection. Saved before sheets
+        // could be chosen, entries have no sheet, so they can't be sent or undone.
+        const payload = {
+          ...stored.payload,
+          deck: stored.payload.deck || DEFAULT_DECK,
+          sheetId: stored.payload.sheetId ?? '',
+          sheetName: stored.payload.sheetName ?? '',
+        }
+        const item = { ...stored, payload }
         // The page closed mid-request, so that request was never answered.
         return item.status === 'sending' ? { ...item, status: 'pending', maybeSent: true } : item
       })
@@ -188,7 +182,6 @@ export class SheetQueue {
       storageError: this.storageError,
       nonJsonReplies: this.nonJsonStreak >= NON_JSON_HINT_AFTER,
       sheetDecks: this.sheetDecks,
-      outdatedScript: this.decksChecked && !this.decksSupported,
     }
     for (const listener of this.listeners) listener()
   }
@@ -368,43 +361,44 @@ export class SheetQueue {
   private applyDecks(reply: DecksReply, savesBefore: number): void {
     if (reply.type === 'ok') {
       this.sheetDecks = this.savedDecks.slice(savesBefore).reduce(withDeck, reply.decks)
-      this.decksChecked = this.decksSupported = true
-    } else if (reply.type === 'unsupported') {
-      this.decksChecked = true
-      this.decksSupported = false
     } else if (reply.type === 'bad_token') {
       this.paused = 'bad_token'
     }
     this.publish()
   }
 
-  /** The first check. Returns how long to wait before trying again, if it failed. */
-  private async checkDecks(): Promise<number | null> {
-    const savesBefore = this.savedDecks.length
-    const reply = await this.request(this.deps.listDecks!)
-    // A manual sync may have answered in the meantime.
-    if (this.decksChecked) return null
-    this.applyDecks(reply, savesBefore)
-    if (reply.type !== 'temporary') return null
-    return backoffDelay(this.deckCheckTries++, this.deps.random)
+  /** Chooses the sheet that new entries go to. The deck list is cleared until it's asked for again. */
+  setSheet(sheetId: string | null): void {
+    if (sheetId === this.sheetId) return
+    this.sheetId = sheetId
+    this.sheetDecks = null
+    this.savedDecks = []
+    this.publish()
   }
 
   /**
-   * Asks the sheet for its deck tabs again. Null when no sheet is configured.
-   * After the script is updated, this also lets waiting deck entries send.
+   * Asks the current sheet for its deck tabs. Null when there's no sheet to ask.
+   * Entries don't wait for this: they're sent to their own sheets.
    */
   async syncDecks(): Promise<DecksReply | null> {
-    if (!this.deps.listDecks || !this.deps.transport) return null
+    const sheetId = this.sheetId
+    const listDecks = this.deps.listDecks
+    if (!listDecks || !this.deps.transport || !sheetId) return null
     const savesBefore = this.savedDecks.length
-    const reply = await this.request(this.deps.listDecks)
+    const reply = await this.request((signal) => listDecks(sheetId, signal))
+    // The sheet was changed while this was under way, so the answer is about the wrong one.
+    if (this.sheetId !== sheetId) return reply
     this.applyDecks(reply, savesBefore)
-    if (reply.type === 'ok') this.wake()
     return reply
   }
 
-  /** An old script would put every entry in Collection, so only Collection may go. */
-  private maySend(item: QueueItem): boolean {
-    return this.decksSupported || item.payload.deck === DEFAULT_DECK
+  /** Starts sending again after a sign-in. Anything that was refused is tried once more. */
+  resume(): void {
+    if (this.paused === 'bad_token') {
+      this.paused = null
+      this.publish()
+    }
+    this.wake()
   }
 
   private async run(): Promise<void> {
@@ -412,13 +406,8 @@ export class SheetQueue {
     this.running = true
     try {
       while (this.started && !this.paused) {
-        if (!this.decksChecked) {
-          const delay = await this.checkDecks()
-          if (delay !== null) await this.sleep(delay)
-          continue
-        }
-        // Keeps the order within each deck, so an undo still follows its add.
-        const item = this.items.find((i) => i.status === 'pending' && this.maySend(i))
+        // In order, so an undo still follows its add.
+        const item = this.items.find((i) => i.status === 'pending')
         if (!item) break
         const id = item.id
         // Save the attempt before making it. Without that record, don't send.
@@ -451,8 +440,10 @@ export class SheetQueue {
       item.status = 'saved'
       item.result = { action: reply.action, quantity: reply.quantity }
       // A save makes its deck's tab if there isn't one.
-      this.savedDecks.push(item.payload.deck)
-      if (this.sheetDecks) this.sheetDecks = withDeck(this.sheetDecks, item.payload.deck)
+      if (item.payload.sheetId === this.sheetId) {
+        this.savedDecks.push(item.payload.deck)
+        if (this.sheetDecks) this.sheetDecks = withDeck(this.sheetDecks, item.payload.deck)
+      }
       item.savedOrder = 1 + Math.max(0, ...this.items.map((i) => i.savedOrder ?? 0))
       if (item.op === 'add' && item.undoRequested) this.queueAdjust(item)
       if (item.undoOf) {
@@ -533,7 +524,9 @@ export function canUndo(item: QueueItem): boolean {
     !item.undoRequested &&
     !item.adjustId &&
     !item.needsCheck &&
-    !item.dismissed
+    !item.dismissed &&
+    // Entries from before sheets could be chosen don't say where they went.
+    item.payload.sheetId !== ''
   )
 }
 
@@ -549,9 +542,10 @@ function undoState(add: QueueItem, adjust: QueueItem | undefined): UndoState | n
   return add.status === 'unknown' ? 'undo_unconfirmed' : 'undoing'
 }
 
-/** Identifies a sheet row: its deck's tab, plus the Key column in Code.gs. */
+/** Identifies a sheet row: its spreadsheet and deck tab, plus the Key column's value. */
 export function sheetKey(payload: EntryPayload): string {
   return [
+    payload.sheetId,
     payload.deck,
     payload.scryfallId,
     payload.finish,
@@ -615,7 +609,7 @@ export function recentEntries(items: QueueItem[]): Entry[] {
       canUndo: canUndo(item),
       retryId: unknown && !unknown.needsCheck ? unknown.id : null,
       dismissId: unknown ? unknown.id : null,
-      canRepeat: undo === null && item.status !== 'failed',
+      canRepeat: undo === null && item.status !== 'failed' && item.payload.sheetId !== '',
       sheetTotal: totals.get(key) ?? null,
     })
     // Only the newest entry for a row shows its total.

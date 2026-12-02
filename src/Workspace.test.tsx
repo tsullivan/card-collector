@@ -67,6 +67,7 @@ function setup(
   cards: CardData | null = data,
   Wrapper: ComponentType<{ children: ReactNode }> = Fragment,
   listDecks: DeckLister | null = null,
+  sheet = { id: 'sheet-1', name: 'Tim MTG Collection' },
 ) {
   const memory = new Map<string, string>()
   const broken = { storage: false }
@@ -82,9 +83,14 @@ function setup(
     transport: async () => ({ type: 'ok', action: 'appended', quantity: 1 }),
     listDecks,
   })
+  queue.setSheet(sheet.id)
   const ui = (value: CardData | null) => (
     <Wrapper>
-      <Workspace cards={{ data: value, error: null, checkedAt: null }} queue={queue} />
+      <Workspace
+        cards={{ data: value, error: null, checkedAt: null }}
+        queue={queue}
+        sheet={sheet}
+      />
     </Wrapper>
   )
   const view = render(ui(cards))
@@ -906,6 +912,30 @@ describe('decks', () => {
     ])
   })
 
+  test("each sheet keeps its own decks and selected deck", async () => {
+    let t = setup()
+    await newDeck(t, 'Burn')
+    await act(async () => {})
+    expect(deckMenu().value).toBe('Burn')
+    expect(localStorage.getItem('mtg-typeahead.sheet.sheet-1.deck')).toBe('Burn')
+    expect(localStorage.getItem('mtg-typeahead.deck')).toBeNull()
+    // Another sheet starts with only Collection.
+    cleanup()
+    localStorage.setItem('mtg-typeahead.sheet.sheet-1.deck', 'Burn')
+    t = setup(data, Fragment, null, { id: 'sheet-2', name: 'Henry MTG Collection' })
+    expect(deckMenu().value).toBe('Collection')
+    expect([...deckMenu().options].map((o) => o.value)).not.toContain('Burn')
+  })
+
+  test("entries go to the sheet shown, and entries for another sheet are tagged", async () => {
+    const t = setup(data, Fragment, null, { id: 'sheet-2', name: 'Henry MTG Collection' })
+    await addBolt(t)
+    expect(t.adds()[0].payload).toMatchObject({ sheetId: 'sheet-2', sheetName: 'Henry MTG Collection' })
+    expect(screen.queryByText('Sheet:')).toBeNull()
+    t.queue.setSheet('sheet-1')
+    cleanup()
+  })
+
   test("+1 adds to the entry's own deck", async () => {
     const t = setup()
     await newDeck(t, 'Burn')
@@ -941,7 +971,7 @@ describe('decks', () => {
     await act(async () => {})
   }
   const remember = (...decks: string[]) =>
-    localStorage.setItem('mtg-typeahead.decks', JSON.stringify(decks))
+    localStorage.setItem('mtg-typeahead.sheet.sheet-1.decks', JSON.stringify(decks))
 
   test('Sync removes a deleted deck, even with saved entries, and it stays gone', async () => {
     remember('Burn', 'Elves')
@@ -967,11 +997,12 @@ describe('decks', () => {
     expect(listed()).toEqual(['Collection', 'Elves'])
   })
 
-  test('the check on page load removes deleted decks too', async () => {
+  test('the check made when the sheet opens removes deleted decks too', async () => {
     remember('Burn', 'Elves')
     const t = setup(data, Fragment, async () => ({ type: 'ok', decks: ['Collection', 'Elves'] }))
     expect(listed()).toEqual(['Collection', 'Burn', 'Elves'])
-    await act(async () => t.queue.start())
+    // The connection does this once you're signed in and a sheet is chosen.
+    await act(async () => void (await t.queue.syncDecks()))
     expect(listed()).toEqual(['Collection', 'Elves'])
   })
 
@@ -993,6 +1024,7 @@ describe('decks', () => {
 
   test('a new deck stays after its first save, until its tab is deleted', async () => {
     const t = setup(data, Fragment, async () => ({ type: 'ok', decks: ['Collection'] }))
+    await act(async () => void (await t.queue.syncDecks()))
     await newDeck(t, 'Burn')
     await act(async () => {})
     await addBolt(t)

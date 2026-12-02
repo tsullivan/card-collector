@@ -1,8 +1,9 @@
 # Card Collector MTG
 
-A local, one-person app for typing a physical Magic: The Gathering collection into a private
-Google Sheet. Type a few letters, press Enter, check the printing, and press Enter again. Saving
-happens in the background.
+A local app for typing a physical Magic: The Gathering collection into a private Google Sheet. Type
+a few letters, press Enter, check the printing, and press Enter again. Saving happens in the
+background. You sign in with Google and choose which spreadsheet the cards go to, so one person or
+several (on the same computer) can each use their own sheet.
 
 ## Setup
 
@@ -14,8 +15,8 @@ npm run dev
 ```
 
 The first `npm run dev` downloads Scryfall's daily card file (about 81 MB) and builds the card
-index. Open the printed `localhost` URL in Chrome. Until the sheet is set up, entries are queued
-in the browser and not sent.
+index. Open <http://localhost:5173> in Chrome. The address is fixed, because Google only accepts
+sign-ins from the address you register. Until Google is set up (next section), the app says so.
 
 | Command | What it does |
 |---|---|
@@ -45,70 +46,99 @@ from Scryfall's file servers.
 If a build is rejected because the card or token count dropped by more than 10% and you know the
 drop is real, delete `data-cache/state.json` and run `npm run data` again.
 
-## Google Sheet and Apps Script
+## Google sign-in and sheets
 
-1. **Create the sheet.** Make a new Google Sheet and leave it private. In it, open
-   **Extensions → Apps Script**.
-2. **Paste in the script.** Replace the contents of `Code.gs` with
-   [`apps-script/Code.gs`](apps-script/Code.gs) and save.
-3. **Set the token.** In **Project Settings → Script Properties**, add a property named `TOKEN`
-   with a long random value. `openssl rand -hex 24` makes a good one.
-4. **Test it.** In the editor, choose `testDoPost` and click **Run**, then allow access when
-   asked. Check that:
-   - the `Collection` tab has one `+2 Mace` row with **quantity 1**, although the script sent the
-     same entry twice;
-   - the name shows as `+2 Mace`, as text rather than a formula or error;
-   - the execution log shows two identical replies.
+The app signs in with your Google account and saves through the Google Sheets API. It has no server
+and no shared secret. It can only open spreadsheets you choose in Google's file picker, or make
+itself (Google's `drive.file` permission). It can't browse the rest of your Drive.
 
-   Delete the test row afterwards. The `Collection` and `Log` tabs are created for you.
-5. **Deploy.** Choose **Deploy → New deployment → Web app**, with **Execute as: Me** and
-   **Who has access: Anyone**. The sheet stays private. The web app only writes for requests
-   that carry your token.
-6. **Check the URL.** Opening the `/exec` URL in a browser should show `{"ok":true}`.
-7. **Configure the app.** Copy `.env.example` to `.env.local`, then fill in the `/exec` URL and
-   the same token. Restart `npm run dev` and reload.
+### One-time setup (about 20 minutes)
 
-**After changing the script,** use **Deploy → Manage deployments → Edit**, choose
-**New version**, and deploy. This keeps the same URL. Saving alone doesn't update the web app.
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project. Under
+   **APIs & Services → Library**, enable the **Google Sheets API** and the **Google Picker API**.
+2. **OAuth consent screen** (called Google Auth Platform in newer consoles):
+   - User type **External**, publishing status **Testing**.
+   - Add the permissions `…/auth/drive.file`, `openid` and `email`.
+   - Under **Test users**, add every Google account that will sign in, e.g. yours and Henry's.
+3. **Credentials → Create credentials → OAuth client ID**, type **Web application**. Under
+   **Authorized JavaScript origins**, add `http://localhost:5173`. Leave redirect URIs empty.
+4. **Create credentials → API key**. Restrict it to the **Google Picker API** and to the website
+   `http://localhost:5173/*`.
+5. Find the **project number** (digits) on the console's Project settings page or dashboard.
+6. Copy `.env.example` to `.env.local` and fill in `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY`
+   and `VITE_GOOGLE_APP_ID` (the project number). Restart `npm run dev`.
 
-> **Warning:** Vite builds `VITE_` variables into the browser JavaScript, so anyone with the app's
-> code can read your token. That's fine on your own computer, but **never host or share `dist/`**.
-> It also contains a copy of the card index.
+Google shows "Google hasn't verified this app" when you sign in, because the app stays in Testing
+mode. That's expected for a personal app: choose **Advanced**, then continue.
+
+### Using it
+
+- **Sign in with Google** on the first screen. The sign-in lasts about an hour and is never saved to
+  disk. Close the page and you sign in again.
+- **Choose a sheet:** pick a spreadsheet in Google Drive, or **Create a new sheet**, which makes one
+  with the `Collection` and `Log` tabs. The **Sheet** menu in the header switches sheets, chooses
+  another, switches Google account, or signs out. Sheets used lately stay in the menu.
+- **When the sign-in ends** (about hourly), saving pauses and cards keep queuing. A red banner
+  offers **Reconnect**, and the header shows how long is left. Google only allows a new sign-in
+  from a click, so it can't be renewed in the background. Pressing Reconnect sends everything that
+  was waiting.
+- **Decks are per sheet.** Each sheet has its own deck tabs, deck menu and selected deck.
+- A sheet someone else owns must be shared with that account as an **Editor** before it can be
+  picked.
+
+### Moving from the Apps Script version
+
+1. Before upgrading, make sure Recent Entries shows everything as saved.
+2. Sign in, then choose your existing sheet. Its rows, hidden `Key` column and `Log` history keep
+   working, so adding to a card you already have still raises that row's quantity.
+3. Entries from before the change have no sheet recorded. They stay in Recent Entries, but can't be
+   undone or repeated from the app. Fix any of those rows in the sheet by hand.
+4. In the sheet's Apps Script editor, use **Deploy → Manage deployments → Archive**, so the old web
+   address and token stop working. The script and the app shouldn't both write to one sheet. Then
+   `apps-script/` and the old `VITE_SHEETS_*` settings can be deleted.
+
+> **Note:** the browser holds the access token and the sheet is written by the page itself, so run
+> the app only on your own computer. The API key and client ID aren't secrets, but don't host or
+> share `dist/`: it contains a copy of the card index.
 
 ### How saving works
 
-- Entries wait in a queue in the browser's storage and are sent one at a time. Retries reuse the
-  same ID, which the script records in the `Log` tab, so nothing is counted twice. Don't delete
+- Entries wait in a queue in the browser's storage and are sent one at a time, each to **its own
+  sheet**, whichever sheet is chosen now. Retries reuse the same ID.
+- Each entry is one read and one write. The write adds the entry's row change and its `Log` row in
+  the same batch, and Google applies a batch all or nothing. A retry that finds its ID in `Log`
+  gets the first answer back, so nothing is counted twice, even if a reply was lost. Don't delete
   rows from `Log`.
-- Adding the same printing with the same finish, condition and language raises that row's
-  quantity. The hidden `Key` column is how rows are matched, so leave it alone.
-- Don't edit a row by hand while its save is failing. If the script can't tell whether an
-  interrupted change was applied, the entry says to check the row. It won't guess.
-- Queued entries belong to one browser and one address. If the dev server moves to another port,
-  you won't see them until you go back to the original one.
-- Only one tab can enter cards. A second tab waits and takes over when the first closes.
+- Adding the same printing with the same finish, condition and language raises that row's quantity.
+  The hidden `Key` column is how rows are matched, so leave it alone.
+- Saves are about two Sheets requests each. Google allows 60 reads and 60 writes a minute per
+  user, far more than typing cards uses. If it asks the app to slow down, entries wait and retry.
+- The app only writes to tabs with its header row (`Name … Key`), and never into another tab that
+  has your other data.
+- Don't edit a row by hand while its save is failing. If the app can't tell whether an interrupted
+  change was applied, the entry says to check the row. It won't guess.
+- Queued entries belong to one browser and one address. Only one tab can enter cards at a time; a
+  second tab waits and takes over when the first closes.
 
 ### Decks
 
-The **Deck** menu next to `?` chooses where new cards go. Each deck is a tab with the same columns
-as `Collection`, which is the default deck. The app remembers the deck you chose.
+The **Deck** menu next to the **Sheet** menu chooses where new cards go. Each deck is a tab with the
+same columns as `Collection`, which is the default deck. The app remembers the deck you chose for
+each sheet.
 
-- **New Deck…** asks for a name. The tab is created when the deck's first card is saved.
+- **New Deck…** asks for a name. The tab is made when the deck's first card is saved.
 - **Sync decks from sheet** matches the menu to the sheet: new deck tabs are added, and deleted ones
-  are removed. This also happens on every page load. Only tabs with the app's header row count, so
-  your other tabs are left alone. If the sheet can't be reached, the menu doesn't change.
+  are removed. This also happens when you sign in or change sheets. Only tabs with the app's header
+  row count, so your other tabs are left alone. If the sheet can't be reached, the menu doesn't
+  change.
 - Some decks stay in the menu without a tab: new decks with no saved cards yet, decks with entries
   that are still saving or need checking, and the deck that's selected. If you deleted the selected
   deck's tab, choose another deck. Otherwise, adding a card creates the tab again. So does Undo or
   **+1** on one of its old entries.
-- Recent Entries covers every deck and tags cards outside Collection. Undo and **+1** use the
-  entry's own deck, not the deck that's selected.
+- Recent Entries covers every sheet and deck. Cards for another sheet are tagged with its name, and
+  cards outside Collection with their deck. Undo and **+1** use the entry's own sheet and deck.
 - Don't rename a deck tab while its entries are still saving. Those entries would create a new tab
   with the old name.
-
-A script deployed before decks existed would put every card in Collection. So when the app finds
-an old script, cards for other decks wait in the queue and a banner asks you to update it. Paste
-in the new `Code.gs`, deploy a new version, then choose **Sync decks from sheet**.
 
 ### Moving cards between decks
 
@@ -157,14 +187,17 @@ seconds, the printing's details appear in its place.
 
 ## Testing sheet failures (dev only)
 
-Add `?faults=` to the URL to make the next sheet requests fail. Separate several with commas.
+Add `?faults=` to the URL to make the next requests to Google fail. Separate several with commas.
 
 | Value | Effect |
 |---|---|
-| `sheets:503x2` | The next two requests get HTTP 503, without reaching the sheet |
+| `sheets:401x1` | The next request gets HTTP 401, as if the sign-in had ended: saving pauses behind the Reconnect banner |
+| `sheets:403x1` | HTTP 403, as if the app had lost access to the sheet: the entry fails with a message |
+| `sheets:503x2` | The next two requests get HTTP 503, without reaching Google |
 | `sheets:networkx1` | A failure with no readable response |
 | `sheets:hangx1` | No reply, to test the 30-second timeout |
 | `sheets:lostreplyx1` | **Writes to the sheet**, then throws the reply away |
 
-A sheet URL must be configured, because the other requests go through to it. The first request
-after a page load is the deck list check, so it gets the first fault.
+Each entry makes two or three requests, and the deck list check is the first request after sign-in,
+so a fault may land on any of them. Sign in first, then reload with `?faults=`. Only requests to the
+Sheets API are affected, not the sign-in.

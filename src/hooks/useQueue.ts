@@ -1,8 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { faultyFetch, parseFaults } from '../lib/devFaults.ts'
+import { getSession } from '../lib/google/session.ts'
 import { SheetQueue } from '../lib/sheets/queue.ts'
 import type { QueueState } from '../lib/sheets/queue.ts'
-import { createDeckLister, createTransport } from '../lib/sheets/transport.ts'
 import { holdSingleTab } from '../lib/singleTab.ts'
 
 export type TabState =
@@ -11,21 +10,15 @@ export type TabState =
   | { status: 'active'; queue: SheetQueue }
 
 function createQueue(): SheetQueue {
-  const url = import.meta.env.VITE_SHEETS_WEBAPP_URL as string | undefined
-  const token = (import.meta.env.VITE_SHEETS_TOKEN as string | undefined) ?? ''
-  let sheetFetch: typeof fetch = (input, init) => fetch(input, init)
-  // Dropped from production builds, along with the fault code.
-  if (import.meta.env.DEV) {
-    sheetFetch = faultyFetch(sheetFetch, parseFaults(window.location.search))
-  }
+  const google = getSession()
   const queue = new SheetQueue({
     // Looked up on each use, so blocked storage shows the queue's error.
     storage: {
       getItem: (key) => window.localStorage.getItem(key),
       setItem: (key, value) => window.localStorage.setItem(key, value),
     },
-    transport: url ? createTransport(url, token, sheetFetch) : null,
-    listDecks: url ? createDeckLister(url, token, sheetFetch) : null,
+    transport: google?.api.transport ?? null,
+    listDecks: google?.api.listDecks ?? null,
   })
   window.addEventListener('online', queue.wake)
   window.addEventListener('beforeunload', (event) => {

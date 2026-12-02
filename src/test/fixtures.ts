@@ -118,6 +118,8 @@ export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
     scryfallUrl: 'https://scryfall.com/card/m10/146',
     imageUrl: 'https://img/normal.jpg',
     deck: 'Collection',
+    sheetId: 'sheet-1',
+    sheetName: 'Tim MTG Collection',
     ...overrides,
   }
 }

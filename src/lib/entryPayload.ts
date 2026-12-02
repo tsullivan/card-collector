@@ -12,11 +12,18 @@ export interface EntrySettings {
   language: string
 }
 
+/** Where an entry goes: a deck tab in one of the Google spreadsheets. */
+export interface Target {
+  deck: string
+  sheetId: string
+  sheetName: string
+}
+
 export function buildPayload(
   printing: Printing,
   sets: SetMap,
   settings: EntrySettings,
-  deck: string,
+  target: Target,
 ): EntryPayload {
   return {
     scryfallId: printing.id,
@@ -33,12 +40,14 @@ export function buildPayload(
     priceUsd: priceFor(printing, settings.finish),
     scryfallUrl: printing.url,
     imageUrl: printing.images[0]?.normal ?? '',
-    deck,
+    deck: target.deck,
+    sheetId: target.sheetId,
+    sheetName: target.sheetName,
   }
 }
 
 /**
- * One more card, based on an earlier entry, in the same deck. Without card data
+ * One more card, based on an earlier entry, in the same deck and sheet. Without card data
  * for the printing, the earlier entry's price and card fields are kept, and so
  * is its finish.
  */
@@ -48,7 +57,7 @@ export function copyPayload(
   sets: SetMap | null,
   choice: Omit<EntrySettings, 'qty'>,
 ): EntryPayload {
-  if (printing && sets) return buildPayload(printing, sets, { ...choice, qty: 1 }, original.deck)
+  if (printing && sets) return buildPayload(printing, sets, { ...choice, qty: 1 }, original)
   return {
     ...original,
     quantity: 1,
