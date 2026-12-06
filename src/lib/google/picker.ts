@@ -2,6 +2,8 @@
 import { loadScript } from './loadScript.ts'
 
 const API_URL = 'https://apis.google.com/js/api.js'
+const LOAD_TIMEOUT_MS = 20_000
+const NOT_LOADED = 'Google’s file picker didn’t load. Check your connection, then try again.'
 
 export interface PickedSheet {
   id: string
@@ -32,13 +34,24 @@ interface PickerData {
   docs?: { id: string; name: string }[]
 }
 
-const defaultLoadPicker = async (): Promise<PickerApi> => {
+interface GapiLoadConfig {
+  callback: () => void
+  onerror: () => void
+  timeout: number
+  ontimeout: () => void
+}
+
+export const defaultLoadPicker = async (): Promise<PickerApi> => {
   await loadScript(API_URL)
-  const gapi = (window as unknown as { gapi?: { load(name: string, done: () => void): void } }).gapi
-  if (!gapi) throw new Error('Google’s file picker didn’t load.')
-  await new Promise<void>((resolve) => gapi.load('picker', resolve))
+  const gapi = (window as unknown as { gapi?: { load(name: string, config: GapiLoadConfig): void } }).gapi
+  if (!gapi) throw new Error(NOT_LOADED)
+  // Without these, a failed load never calls back, and choosing a sheet waits forever.
+  await new Promise<void>((resolve, reject) => {
+    const fail = () => reject(new Error(NOT_LOADED))
+    gapi.load('picker', { callback: resolve, onerror: fail, timeout: LOAD_TIMEOUT_MS, ontimeout: fail })
+  })
   const picker = (window as unknown as { google?: { picker?: PickerApi } }).google?.picker
-  if (!picker) throw new Error('Google’s file picker didn’t load.')
+  if (!picker) throw new Error(NOT_LOADED)
   return picker
 }
 
@@ -82,8 +95,10 @@ export class SheetPicker {
         .setAppId(this.deps.appId)
         .setTitle('Choose a collection sheet')
         .setCallback((data) => {
-          if (data.action === api.Action.PICKED && data.docs?.[0]) {
-            resolve({ id: data.docs[0].id, name: data.docs[0].name })
+          // Other actions, such as "loaded", don't end the picker.
+          if (data.action === api.Action.PICKED) {
+            const doc = data.docs?.[0]
+            resolve(doc ? { id: doc.id, name: doc.name } : null)
           } else if (data.action === api.Action.CANCEL) resolve(null)
         })
         .build()

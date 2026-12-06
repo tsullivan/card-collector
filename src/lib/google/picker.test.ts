@@ -1,7 +1,11 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { readGoogleConfig } from './config.ts'
-import { SheetPicker } from './picker.ts'
+import { defaultLoadPicker, SheetPicker } from './picker.ts'
 import type { PickerApi } from './picker.ts'
+
+// Google's loader script is never fetched in tests.
+vi.mock('./loadScript.ts', () => ({ loadScript: async () => {} }))
+afterEach(() => vi.unstubAllGlobals())
 
 function fakePicker() {
   const log: Record<string, unknown> = {}
@@ -73,6 +77,15 @@ describe('picker', () => {
     expect(await pending).toBeNull()
   })
 
+  test('a pick without a file chooses nothing', async () => {
+    const p = fakePicker()
+    const picker = new SheetPicker({ apiKey: 'k', appId: '1', loadPicker: async () => p.api })
+    const pending = picker.pick('tok')
+    await vi.waitFor(() => expect(p.visible).toHaveBeenCalled())
+    p.answer({ action: 'picked', docs: [] })
+    expect(await pending).toBeNull()
+  })
+
   test('loads Google’s picker once, and tries again after a failed load', async () => {
     const p = fakePicker()
     const load = vi.fn<() => Promise<PickerApi>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(p.api)
@@ -81,6 +94,40 @@ describe('picker', () => {
     await picker.preload()
     await picker.preload()
     expect(load).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('loading Google’s picker', () => {
+  type Config = { callback: () => void; onerror: () => void; timeout: number; ontimeout: () => void }
+  function stubGapi(respond: (config: Config) => void) {
+    const google = { picker: undefined as PickerApi | undefined }
+    vi.stubGlobal('window', {
+      google,
+      gapi: { load: (_name: string, config: Config) => respond(config) },
+    })
+    return google
+  }
+
+  test('gives the picker once it has loaded', async () => {
+    const api = fakePicker().api
+    const google = stubGapi((c) => {
+      google.picker = api
+      c.callback()
+    })
+    expect(await defaultLoadPicker()).toBe(api)
+  })
+
+  test.each([
+    ['fails', (c: Config) => c.onerror()],
+    ['times out', (c: Config) => c.ontimeout()],
+  ])('says so if it %s, instead of waiting forever', async (_how, respond) => {
+    let timeout = 0
+    stubGapi((c) => {
+      timeout = c.timeout
+      respond(c)
+    })
+    await expect(defaultLoadPicker()).rejects.toThrow('file picker didn’t load')
+    expect(timeout).toBeGreaterThan(0)
   })
 })
 
