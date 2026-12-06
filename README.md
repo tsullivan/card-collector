@@ -56,20 +56,30 @@ itself (Google's `drive.file` permission). It can't browse the rest of your Driv
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project. Under
    **APIs & Services → Library**, enable the **Google Sheets API** and the **Google Picker API**.
-2. **OAuth consent screen** (called Google Auth Platform in newer consoles):
-   - User type **External**, publishing status **Testing**.
-   - Add the permissions `…/auth/drive.file`, `openid` and `email`.
-   - Under **Test users**, add every Google account that will sign in, e.g. yours and Henry's.
-3. **Credentials → Create credentials → OAuth client ID**, type **Web application**. Under
-   **Authorized JavaScript origins**, add `http://localhost:5173`. Leave redirect URIs empty.
-4. **Create credentials → API key**. Restrict it to the **Google Picker API** and to the website
-   `http://localhost:5173/*`.
-5. Find the **project number** (digits) on the console's Project settings page or dashboard.
+2. Open **Google Auth Platform** (older consoles call it the OAuth consent screen). The first visit
+   starts a **Project configuration** wizard:
+   - Give the app a name and your email as the support and contact address.
+   - **Audience:** choose **External**. **Internal** needs a Google Workspace organization, so a
+     personal Gmail project can't use it.
+   - Afterwards, on the **Audience** page, leave the publishing status as **Testing** and add every
+     Google account that will sign in under **Test users**, e.g. yours and Henry's. Only listed
+     accounts can sign in.
+   - On the **Data Access** page, select **Add or remove scopes** and add `…/auth/drive.file`,
+     `openid` and `…/auth/userinfo.email`. Select **Update**, then **Save**. All three are
+     non-sensitive, so Google needs no review.
+3. On the **Clients** page, **Create client**, type **Web application**. Under **Authorized
+   JavaScript origins**, add `http://localhost:5173`. Leave redirect URIs empty. Copy the client ID.
+4. **APIs & Services → Credentials → Create credentials → API key**. Under **Application
+   restrictions** choose **Websites** and add `http://localhost:5173/*`. Under **API restrictions**
+   choose **Restrict key** and tick only the **Google Picker API**. Select **Save**.
+5. Find the **project number** (digits) on the project dashboard's Project info card.
 6. Copy `.env.example` to `.env.local` and fill in `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY`
    and `VITE_GOOGLE_APP_ID` (the project number). Restart `npm run dev`.
 
 Google shows "Google hasn't verified this app" when you sign in, because the app stays in Testing
-mode. That's expected for a personal app: choose **Advanced**, then continue.
+mode. That's expected for a personal app: choose **Advanced**, then continue. Leave the Google Drive
+box ticked, or the app refuses the sign-in. In Testing mode, Google ends a test user's permission
+seven days after they agree to it, so expect to see this screen again about weekly.
 
 ### Using it
 
