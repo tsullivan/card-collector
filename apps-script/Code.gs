@@ -239,15 +239,27 @@ function apply_(sheet, op, entry, key, row, after) {
  * or changes is rewritten with an apostrophe, which forces text.
  */
 function writeRow_(sheet, row, values, numericColumns) {
-  for (var column = 1; column <= values.length; column++) {
-    if (numericColumns.indexOf(column) < 0) sheet.getRange(row, column).setNumberFormat('@');
+  writeRows_(sheet, row, [values], numericColumns);
+}
+
+/** Writes several rows at once, with one format call per run of text columns. */
+function writeRows_(sheet, row, rows, numericColumns) {
+  var width = rows[0].length;
+  for (var column = 1; column <= width; column++) {
+    if (numericColumns.indexOf(column) >= 0) continue;
+    var end = column;
+    while (end < width && numericColumns.indexOf(end + 1) < 0) end++;
+    sheet.getRange(row, column, rows.length, end - column + 1).setNumberFormat('@');
+    column = end;
   }
-  sheet.getRange(row, 1, 1, values.length).setValues([values]);
-  for (var c = 1; c <= values.length; c++) {
-    var wanted = values[c - 1];
-    if (typeof wanted !== 'string' || !/^[=+\-@']/.test(wanted)) continue;
-    var cell = sheet.getRange(row, c);
-    if (cell.getFormula() !== '' || cell.getValue() !== wanted) cell.setValue("'" + wanted);
+  sheet.getRange(row, 1, rows.length, width).setValues(rows);
+  for (var r = 0; r < rows.length; r++) {
+    for (var c = 1; c <= width; c++) {
+      var wanted = rows[r][c - 1];
+      if (typeof wanted !== 'string' || !/^[=+\-@']/.test(wanted)) continue;
+      var cell = sheet.getRange(row + r, c);
+      if (cell.getFormula() !== '' || cell.getValue() !== wanted) cell.setValue("'" + wanted);
+    }
   }
 }
 

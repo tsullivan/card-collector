@@ -72,7 +72,9 @@ export class FakeSheet {
         return range
       },
       setNumberFormat: (format: string) => {
-        this.formats.set(`${row}:${column}`, format)
+        for (let r = row; r < row + numRows; r++) {
+          for (let c = column; c < column + numColumns; c++) this.formats.set(`${r}:${c}`, format)
+        }
         return range
       },
       createTextFinder: (text: string) => {
