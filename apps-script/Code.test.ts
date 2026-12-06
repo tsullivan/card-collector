@@ -278,6 +278,170 @@ describe('Code.gs', () => {
     })
   })
 
+  describe('transfer', () => {
+    const KEY = 'abc|nonfoil|NM|en'
+    const FIRST_ADDED = 14
+    const UPDATED = 15
+    const move = (from: string, to: string, quantity: number, key = KEY) => ({ from, to, key, quantity })
+    const transfer = (moves: unknown[], id = `t-${++n}`) => ({ token: 'secret', id, op: 'transfer', moves })
+    /** A Box tab holding 3 Lightning Bolt and 2 "+2 Mace". */
+    const setup = () => {
+      const gs = loadCodeGs()
+      gs.doPost(request({ deck: 'Box', quantity: 3 }))
+      gs.doPost(request({ deck: 'Box', quantity: 2, name: '+2 Mace', scryfallId: 'mace' }))
+      gs.sheets.get('Box')!.rows[1][FIRST_ADDED] = new Date('2026-11-01T00:00:00Z')
+      return gs
+    }
+
+    test('moves part of a row into a new tab, copying the row', () => {
+      const gs = setup()
+      const reply = gs.doPost(transfer([move('Box', 'Night Shift', 2)]))
+      expect(reply).toEqual({
+        ok: true,
+        action: 'transferred',
+        cards: 2,
+        changes: [
+          { deck: 'Box', key: KEY, before: 3, after: 1 },
+          { deck: 'Night Shift', key: KEY, before: 0, after: 2 },
+        ],
+      })
+      expect(gs.rows('Box')[0][QTY]).toBe(1)
+      const moved = gs.rows('Night Shift')[0]
+      const source = gs.rows('Box')[0]
+      expect(moved[QTY]).toBe(2)
+      expect(moved.slice(0, 9)).toEqual(source.slice(0, 9))
+      expect(moved.slice(10, 15)).toEqual(source.slice(10, 15))
+      expect((moved[FIRST_ADDED] as Date).toISOString()).toBe('2026-11-01T00:00:00.000Z')
+      expect(moved[16]).toBe(KEY)
+      expect(gs.sheets.get('Night Shift')!.hidden).toEqual([17])
+      expect(gs.logRows().at(-1)![2]).toBe('transfer')
+      expect(gs.logRows().at(-1)![4]).toBe('2 cards: Box → Night Shift')
+    })
+
+    test('a whole row moves and its source row is deleted', () => {
+      const gs = setup()
+      gs.doPost(transfer([move('Box', 'Deck', 3), move('Box', 'Deck', 2, 'mace|nonfoil|NM|en')]))
+      expect(gs.rows('Box')).toHaveLength(0)
+      expect(gs.rows('Deck').map((r) => [r[0], r[QTY]])).toEqual([
+        ['Lightning Bolt', 3],
+        ['+2 Mace', 2],
+      ])
+      expect(gs.sheets.get('Deck')!.formulas.size).toBe(0)
+    })
+
+    test('merges into a row the other tab already has', () => {
+      const gs = setup()
+      gs.doPost(request({ deck: 'Deck', quantity: 1 }))
+      expect(gs.doPost(transfer([move('Box', 'Deck', 2)])).ok).toBe(true)
+      expect(gs.rows('Deck')).toHaveLength(1)
+      expect(gs.rows('Deck')[0][QTY]).toBe(3)
+      expect(Object.prototype.toString.call(gs.rows('Deck')[0][UPDATED])).toBe('[object Date]')
+    })
+
+    test('a trade moves cards both ways in one request', () => {
+      const gs = setup()
+      gs.doPost(request({ deck: 'Deck', quantity: 4, scryfallId: 'swamp', name: 'Swamp' }))
+      const reply = gs.doPost(
+        transfer([move('Box', 'Deck', 1), move('Deck', 'Box', 4, 'swamp|nonfoil|NM|en')]),
+      )
+      expect(reply.cards).toBe(5)
+      expect(gs.rows('Box').map((r) => [r[0], r[QTY]])).toEqual([
+        ['Lightning Bolt', 2],
+        ['+2 Mace', 2],
+        ['Swamp', 4],
+      ])
+      expect(gs.rows('Deck').map((r) => [r[0], r[QTY]])).toEqual([['Lightning Bolt', 1]])
+      expect(gs.logRows().at(-1)![4]).toBe('5 cards: Box → Deck; Deck → Box')
+    })
+
+    test('refuses a move of more cards than the row has, and writes nothing', () => {
+      const gs = setup()
+      const req = transfer([move('Box', 'Deck', 2), move('Box', 'Other', 2)])
+      const reply = gs.doPost(req)
+      expect(reply).toMatchObject({ ok: false, code: 'not_enough', retryable: false })
+      expect(reply.message).toContain('"Box" has 3 of Lightning Bolt')
+      expect(gs.rows('Box')[0][QTY]).toBe(3)
+      expect(gs.sheets.has('Deck')).toBe(false)
+      expect(gs.doPost(req)).toEqual(reply)
+    })
+
+    test.each([
+      [[move('Box', 'Deck', 1, 'nope|nonfoil|NM|en')], 'missing_row'],
+      [[move('Nowhere', 'Deck', 1)], 'not_a_deck'],
+      [[move('Box', 'Notes', 1)], 'not_a_deck'],
+    ])('refuses %j with %s', (moves, code) => {
+      const gs = setup()
+      const notes = new FakeSheet('Notes')
+      notes.rows = [['My notes']]
+      gs.sheets.set('Notes', notes)
+      expect(gs.doPost(transfer(moves))).toMatchObject({ ok: false, code })
+      expect(gs.rows('Box')[0][QTY]).toBe(3)
+      expect(notes.rows).toEqual([['My notes']])
+    })
+
+    test("a repeated id doesn't move twice", () => {
+      const gs = setup()
+      const req = transfer([move('Box', 'Deck', 1)])
+      const first = gs.doPost(req)
+      expect(gs.doPost(req)).toEqual(first)
+      expect(gs.rows('Box')[0][QTY]).toBe(2)
+      expect(gs.rows('Deck')[0][QTY]).toBe(1)
+    })
+
+    test.each([
+      ['the new tab', 'Deck'],
+      ['the source tab', 'Box'],
+    ])('finishes after a crash while writing %s', (_label, crashTab) => {
+      const gs = setup()
+      gs.doPost(request({ deck: 'Deck', scryfallId: 'other' }))
+      gs.sheets.get(crashTab)!.beforeWrite = () => {
+        throw new Error('crash')
+      }
+      const req = transfer([move('Box', 'Deck', 3)])
+      expect(gs.doPost(req)).toMatchObject({ ok: false, code: 'internal' })
+      gs.sheets.get(crashTab)!.beforeWrite = () => {}
+      expect(gs.logRows().at(-1)![7]).toBe('started')
+      expect(gs.doPost(req)).toMatchObject({ ok: true, action: 'transferred', cards: 3 })
+      expect(gs.rows('Box').map((r) => r[0])).toEqual(['+2 Mace'])
+      expect(gs.rows('Deck').map((r) => [r[0], r[QTY]])).toEqual([
+        ['Lightning Bolt', 1],
+        ['Lightning Bolt', 3],
+      ])
+      expect((gs.rows('Deck')[1][FIRST_ADDED] as Date).toISOString()).toBe('2026-11-01T00:00:00.000Z')
+    })
+
+    test('asks for a check when a row was changed by hand mid-transfer', () => {
+      const gs = setup()
+      gs.doPost(request({ deck: 'Deck', scryfallId: 'other' }))
+      gs.sheets.get('Deck')!.beforeWrite = () => {
+        throw new Error('crash')
+      }
+      const req = transfer([move('Box', 'Deck', 2)])
+      gs.doPost(req)
+      gs.sheets.get('Deck')!.beforeWrite = () => {}
+      gs.sheets.get('Box')!.rows[1][QTY] = 40
+      const reply = gs.doPost(req)
+      expect(reply).toMatchObject({ ok: false, code: 'needs_check' })
+      expect(reply.message).toContain('Box abc|nonfoil|NM|en')
+      expect(gs.logRows().at(-1)![7]).toBe('needs manual check')
+    })
+
+    test.each([
+      [[], 'Missing moves'],
+      [Array.from({ length: 101 }, () => move('Box', 'Deck', 1)), 'At most 100 moves per request'],
+      [[move('Box', 'box', 1)], 'Move 1: from and to are the same deck'],
+      [[move('Box', 'Log', 1)], 'Move 1: bad to'],
+      [[move('Box', 'Deck', 1, 'abc|shiny|NM|en')], 'Move 1: bad key'],
+      [[move('Box', 'Deck', 1, 'abc|nonfoil|NM')], 'Move 1: bad key'],
+      [[move('Box', 'Deck', 0)], 'Move 1: quantity must be 1 to 999'],
+      [[move('Box', 'Deck', 1.5)], 'Move 1: quantity must be 1 to 999'],
+    ])('rejects moves %#', (moves, message) => {
+      const gs = setup()
+      expect(gs.doPost(transfer(moves))).toMatchObject({ ok: false, code: 'invalid', message })
+      expect(gs.rows('Box')[0][QTY]).toBe(3)
+    })
+  })
+
   test('testDoPost adds one row and doGet reports health', () => {
     const gs = loadCodeGs('secret')
     ;(gs.context.testDoPost as () => void)()
