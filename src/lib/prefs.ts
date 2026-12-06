@@ -31,3 +31,16 @@ export function writePref(name: PrefName, value: string | null, sheetId?: string
     // The setting just won't survive a reload.
   }
 }
+
+/**
+ * Deck settings used to be kept for the whole app. The first sheet opened since they've
+ * been kept per sheet takes them over, so the selected deck doesn't quietly reset.
+ */
+export function adoptAppDeckPrefs(sheetId: string): void {
+  for (const name of ['deck', 'decks', 'newDecks'] as const) {
+    const old = readPref(name)
+    if (old === null) continue
+    if (readPref(name, sheetId) === null) writePref(name, old, sheetId)
+    writePref(name, null)
+  }
+}

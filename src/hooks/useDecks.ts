@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_DECK, mergeDecks, sameDeck, validateDeckName } from '../lib/decks.ts'
-import { readPref, writePref } from '../lib/prefs.ts'
+import { adoptAppDeckPrefs, readPref, writePref } from '../lib/prefs.ts'
 import type { PrefName } from '../lib/prefs.ts'
 import { needsAttention } from '../lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from '../lib/sheets/queue.ts'
@@ -31,6 +31,11 @@ export interface SyncResult {
   missing: string | null
 }
 
+/** The tabs the queue knows of, if they're this sheet's. */
+function decksOf(state: QueueState, sheetId: string): string[] | null {
+  return state.deckSheetId === sheetId ? state.sheetDecks : null
+}
+
 /** Decks to list even if the sheet has no tab for them. */
 function decksInUse(created: string[], items: QueueState['items'], sheetId: string): string[] {
   const here = items.filter((i) => needsAttention(i) && i.payload.sheetId === sheetId)
@@ -46,12 +51,16 @@ function decksInUse(created: string[], items: QueueState['items'], sheetId: stri
  * deck always stays, so cards never go to a different deck without you choosing it.
  */
 export function useDecks(queue: SheetQueue, state: QueueState, sheetId: string) {
+  // Before anything reads this sheet's deck settings.
+  useState(() => adoptAppDeckPrefs(sheetId))
   const [saved] = useState(() => savedList('decks', sheetId))
   // Made here, and not in the sheet so far.
   const [created, setCreated] = useState(() => savedList('newDecks', sheetId))
   const [selected, setSelected] = useState(() => savedChoice(sheetId))
 
-  const { items, sheetDecks } = state
+  const { items } = state
+  // Right after a switch, the queue may still hold the last sheet's tabs. They don't count here.
+  const sheetDecks = decksOf(state, sheetId)
   // Once a new deck has a tab, the sheet decides whether it's listed.
   const waiting = sheetDecks
     ? created.filter((d) => !sheetDecks.some((s) => sameDeck(s, d)))
@@ -88,7 +97,9 @@ export function useDecks(queue: SheetQueue, state: QueueState, sheetId: string) 
     },
     sync: async (): Promise<SyncResult> => {
       const reply = await queue.syncDecks()
-      const { items, sheetDecks } = queue.getSnapshot()
+      const snapshot = queue.getSnapshot()
+      const { items } = snapshot
+      const sheetDecks = decksOf(snapshot, sheetId)
       if (reply?.type !== 'ok' || !sheetDecks) {
         return { reply, found: [], removed: [], missing: null }
       }
