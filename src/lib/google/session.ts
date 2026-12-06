@@ -1,4 +1,5 @@
 /** The one Google connection for this page: sign-in, file picker and the Sheets API. */
+import { createFakeSession } from '../../dev/fakeSession.ts'
 import { faultyFetch, parseFaults } from '../devFaults.ts'
 import { GoogleAuth } from './auth.ts'
 import { readGoogleConfig } from './config.ts'
@@ -17,6 +18,8 @@ let session: GoogleSession | null | undefined
 /** Null when the app has no Google settings, so nothing can be saved. */
 export function getSession(): GoogleSession | null {
   if (session !== undefined) return session
+  // `npm run dev:fake`: a pretend Google, for looking at the interface. Dropped from production builds.
+  if (import.meta.env.MODE === 'fake') return (session = createFakeSession(window.location.search))
   const config = readGoogleConfig(import.meta.env)
   if (!config) return (session = null)
   const auth = new GoogleAuth({ clientId: config.clientId })

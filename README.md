@@ -215,6 +215,22 @@ Enter adds the highlighted printing right away; it doesn't wait for the image. T
 set and collector number while the image loads, and if the image fails or takes more than 5
 seconds, the printing's details appear in its place.
 
+## Looking at the interface with fake data (dev only)
+
+`npm run dev:fake` starts a second dev server at `http://localhost:5174` with a pretend Google:
+no sign-in, no real sheets, nothing written anywhere. It uses its own address, so its settings and
+queue stay separate from the real app's. Add `?fake=` with any of these, separated by commas:
+
+| Value | Effect |
+|---|---|
+| `signedin` | Starts signed in, with a sheet chosen |
+| `longname` | Long sheet and deck names |
+| `decks` | Twelve decks |
+| `expired` | The sign-in ends a few seconds after the page loads |
+
+Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
+pretend "Henry MTG Collection". Fake mode is left out of production builds.
+
 ## Testing sheet failures (dev only)
 
 Add `?faults=` to the URL to make the next requests to Google fail. Separate several with commas.
