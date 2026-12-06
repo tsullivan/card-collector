@@ -51,6 +51,8 @@ export class FakeSheetsApi {
   failNext: number[] = []
   /** After the next batch is applied, throw instead of replying. */
   loseNextBatchReply = false
+  /** Runs just before the next batch is applied, like an edit made meanwhile. */
+  beforeNextBatch: (() => void) | null = null
   private counter = 0
 
   addBook(id: string, title = 'Test sheet', tabs: string[] = ['Collection', 'Log'], timeZone = 'America/Phoenix'): Book {
@@ -105,6 +107,9 @@ export class FakeSheetsApi {
       const values = /^\/([^/]+)\/values:batchGet$/.exec(path)
       const info = /^\/([^/]+)$/.exec(path)
       if (method === 'POST' && batch) {
+        const meanwhile = this.beforeNextBatch
+        this.beforeNextBatch = null
+        meanwhile?.()
         const json = this.batchUpdate(this.book(decodeURIComponent(batch[1])), body!)
         if (this.loseNextBatchReply) {
           this.loseNextBatchReply = false

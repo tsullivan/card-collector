@@ -7,7 +7,9 @@
  * - an entry's id goes in `Log` in the same batch as its change. Google applies a batch
  *   all or nothing, so a retry that finds the id knows the change already happened.
  *
- * The queue sends one entry at a time, so nothing else writes between a read and its write.
+ * The queue sends one entry at a time, but the sheet has no lock, so two things are checked
+ * after writing: that a changed or deleted row still held the card (someone may have sorted
+ * the tab meanwhile), and, on a retry, that the entry wasn't applied twice.
  */
 import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
 import { classifyReply } from '../sheets/transport.ts'
@@ -137,9 +139,10 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     if (status === 403) {
       const reason = error.errors?.[0]?.reason ?? ''
       if (/ratelimit|quota/i.test(reason)) return new Failure({ type: 'temporary', message, ...refused })
-      return new Failure({ type: 'rejected', code: 'no_access', message: NO_ACCESS })
+      // Often fixable: choosing the sheet again, or sharing it again. So entries wait.
+      return new Failure({ type: 'blocked', message: NO_ACCESS })
     }
-    if (status === 404) return new Failure({ type: 'rejected', code: 'no_access', message: NO_ACCESS })
+    if (status === 404) return new Failure({ type: 'blocked', message: NO_ACCESS })
     if (status === 429) return new Failure({ type: 'temporary', message: 'Google asked us to slow down', ...refused })
     if (status === 400) {
       // The tab list may be stale, such as a tab deleted since it was read.
@@ -287,19 +290,23 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         ]),
   ]
 
-  const transport: Transport = async ({ id, op, entry }, signal) => {
+  const transport: Transport = async ({ id, op, entry, retry }, signal) => {
+    const progress = { writing: false }
     try {
-      return await save(id, op, entry, signal)
+      return await save(id, op, entry, !!retry, signal, progress)
     } catch (error) {
       if (error instanceof Failure) {
         // The next try reads the tab list again.
         if (error.stale) books.delete(entry.sheetId)
         return error.reply
       }
+      // No answer. Before the write, nothing can have changed. During it, the write
+      // may still be running at Google, so the queue waits before trying again.
+      const unknown = progress.writing ? { unanswered: true } : { notWritten: true }
       if (error instanceof DOMException && error.name === 'AbortError') {
-        return { type: 'temporary', message: 'Timed out' }
+        return { type: 'temporary', message: 'Timed out', ...unknown }
       }
-      return { type: 'temporary', message: `Network error: ${(error as Error).message}` }
+      return { type: 'temporary', message: `Network error: ${(error as Error).message}`, ...unknown }
     }
   }
 
@@ -307,10 +314,12 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     id: string,
     op: 'add' | 'adjust',
     entry: EntryPayload,
+    retry: boolean,
     signal: AbortSignal,
+    progress: { writing: boolean },
   ): Promise<Reply> {
     if (!entry.sheetId) {
-      return { type: 'rejected', code: 'no_sheet', message: 'This entry has no sheet. Fix the row by hand.' }
+      return { type: 'rejected', code: 'no_sheet', message: 'Not saved: this entry was queued before the update. Enter it again.' }
     }
     const sheetId = entry.sheetId
     let { book, fresh } = await getBook(sheetId, signal)
@@ -327,16 +336,26 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
 
     const deckRef = quote(deck.title)
     const logRef = quote(log.title)
-    const [a1, quantities, keys, logIds] = await batchGet(
+    const [deckHead, quantities, keys, logHead, logIds] = await batchGet(
       sheetId,
-      [`${deckRef}!A1:A1`, `${deckRef}!J:J`, `${deckRef}!Q:Q`, `${logRef}!A:A`],
+      [`${deckRef}!A1:Q1`, `${deckRef}!J:J`, `${deckRef}!Q:Q`, `${logRef}!A1:I1`, `${logRef}!A:A`],
       'COLUMNS',
       signal,
       fresh,
     )
     const column = (values: unknown[][]) => values[0] ?? []
+    // Read by column, so each column's first cell is the header.
+    const headerRow = (values: unknown[][]) => values.map((c) => c[0] ?? '')
+    const blank = (cells: unknown[]) => cells.every((c) => c === '' || c === null || c === undefined)
     const keyColumn = column(keys).map(String)
     const idColumn = column(logIds).map(String)
+
+    // Ids and results are only trusted, and rows only added, in the app's own Log.
+    const logHeader = headerRow(logHead)
+    const logEmpty = blank(logHeader) && idColumn.length === 0
+    if (!logEmpty && !hasColumns(logHeader, LOG_COLUMNS, LOG_COLUMNS.length - 1)) {
+      return { type: 'blocked', message: logTaken(log.title) }
+    }
 
     // A retry of something that already went through gets the first reply again.
     const seen = idColumn.indexOf(id)
@@ -347,10 +366,15 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       return { type: 'needs_check' }
     }
 
-    const empty = !column(a1)[0] && keyColumn.length === 0 && column(quantities).length === 0
-    const hasHeader = column(a1)[0] === COLLECTION_COLUMNS[0] && keyColumn[0] === COLLECTION_COLUMNS[COL.key]
-    if (!empty && !hasHeader && deck.title !== DEFAULT_DECK) {
-      return { type: 'rejected', code: 'not_a_deck', message: `The tab “${entry.deck}” isn’t a deck` }
+    // Collection too: any spreadsheet can be chosen, and its Collection tab may be someone's own.
+    const deckHeader = headerRow(deckHead)
+    const empty = blank(deckHeader) && keyColumn.length === 0 && column(quantities).length === 0
+    if (!empty && !hasColumns(deckHeader, COLLECTION_COLUMNS, COL.key)) {
+      return {
+        type: 'rejected',
+        code: 'not_a_deck',
+        message: `The tab “${deck.title}” holds something else, so cards aren’t written into it. Rename that tab, or choose another deck.`,
+      }
     }
 
     const key = [entry.scryfallId, entry.finish, entry.condition, entry.language].join('|')
@@ -397,8 +421,69 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         fields: CELL_FIELDS,
       },
     })
+    progress.writing = true
     await batchUpdate(sheetId, requests, signal, fresh)
-    return reply
+    progress.writing = false
+    if (reply.type !== 'ok') return reply
+    const copies = keyColumn.filter((k, i) => i > 0 && k === key).length
+    const written = { id, key, row, after, copies, retry, entry, deck }
+    return (await checkAfterWrite(sheetId, deckRef, logRef, written, signal)) ?? reply
+  }
+
+  /**
+   * Looks for signs that the write didn't do what was meant. Null when all is well, or when
+   * the check itself couldn't be made: the write went through, so that isn't worth a retry.
+   */
+  async function checkAfterWrite(
+    sheetId: string,
+    deckRef: string,
+    logRef: string,
+    w: {
+      id: string
+      key: string
+      /** The row changed or deleted, or 0 for a new row. */
+      row: number
+      after: number
+      /** Rows holding the card before the write, normally 1. */
+      copies: number
+      retry: boolean
+      entry: EntryPayload
+      deck: Tab
+    },
+    signal: AbortSignal,
+  ): Promise<Reply | null> {
+    // A new row doesn't depend on row numbers, and a first try can't have a twin.
+    if (!w.row && !w.retry) return null
+    let keys: string[]
+    let ids: string[]
+    try {
+      const [keyValues, idValues] = await batchGet(sheetId, [`${deckRef}!Q:Q`, `${logRef}!A:A`], 'COLUMNS', signal, true)
+      keys = (keyValues[0] ?? []).map(String)
+      ids = (idValues[0] ?? []).map(String)
+    } catch {
+      return null
+    }
+    const card = `${w.entry.name} (${w.entry.set.toUpperCase()} #${w.entry.collectorNumber})`
+    if (w.retry && ids.filter((i) => i === w.id).length > 1) {
+      return {
+        type: 'needs_check',
+        message: `This may have been saved twice. Check the quantity of ${card} in “${w.deck.title}”.`,
+      }
+    }
+    if (w.row) {
+      // Deleted: one fewer row should hold the card. Changed: the row should still hold it.
+      const left = keys.filter((k, i) => i > 0 && k === w.key).length
+      const moved = w.after === 0 ? left >= w.copies : keys[w.row - 1] !== w.key
+      if (moved) {
+        return {
+          type: 'needs_check',
+          message: `Rows in “${w.deck.title}” moved while this was saving, so another card’s row may have been ${
+            w.after === 0 ? 'deleted' : 'changed'
+          }. Check ${card} and the rows near it.`,
+        }
+      }
+    }
+    return null
   }
 
   /** The request(s) that make the row's quantity `after`, which may be a new row or no row. */
@@ -500,5 +585,12 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
   return { transport, listDecks, createSpreadsheet }
 }
 
+/** Whether a header row is the app's: its first column and the given one match. */
+function hasColumns(header: unknown[], columns: string[], other: number): boolean {
+  return header[0] === columns[0] && header[other] === columns[other]
+}
+
 const NO_ACCESS =
-  'This app can’t open the sheet. It may be deleted, or not yet chosen in the sheet picker. Choose it again.'
+  'This app can’t open the sheet. It may have been deleted or unshared, or it needs choosing again from Google Drive.'
+const logTaken = (title: string) =>
+  `The tab “${title}” holds something else, so this app can’t record its changes there. Rename that tab, and the app will make its own Log.`

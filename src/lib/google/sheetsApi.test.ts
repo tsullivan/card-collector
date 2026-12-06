@@ -32,7 +32,8 @@ const send = (
   entry: Partial<EntryPayload> = {},
   op: 'add' | 'adjust' = 'add',
   id = `id-${++n}`,
-) => api.transport({ id, op, entry: payload({ sheetId: BOOK, ...entry }) }, signal())
+  retry = false,
+) => api.transport({ id, op, entry: payload({ sheetId: BOOK, ...entry }), retry }, signal())
 
 beforeEach(() => {
   fake = new FakeSheetsApi()
@@ -189,6 +190,24 @@ describe('saving', () => {
     expect(fake.tab(created.id, 'Log')!.rows[0][0]).toBe('ID')
   })
 
+  test('a Collection tab that holds something else is never written into', async () => {
+    fake.addBook('other', 'Other')
+    fake.put('other', 'Collection', [['Card', 'Owned'], ['Bolt', 1]])
+    const reply = await send(make(), { sheetId: 'other' })
+    expect(reply).toMatchObject({ type: 'rejected', code: 'not_a_deck', message: expect.stringContaining('Rename') })
+    expect(fake.tab('other', 'Collection')!.rows).toEqual([['Card', 'Owned'], ['Bolt', 1]])
+    expect(fake.logRows('other')).toHaveLength(0)
+  })
+
+  test('a Log tab that holds something else holds the sheet’s entries, and is left alone', async () => {
+    fake.addBook('other', 'Other')
+    fake.put('other', 'Log', [['Date', 'Note'], ['Monday', 'Pauper night']])
+    const reply = await send(make(), { sheetId: 'other' })
+    expect(reply).toMatchObject({ type: 'blocked', message: expect.stringContaining('“Log” holds something else') })
+    expect(fake.tab('other', 'Log')!.rows).toEqual([['Date', 'Note'], ['Monday', 'Pauper night']])
+    expect(fake.rows('other')).toHaveLength(0)
+  })
+
   test('a tab that holds something else is never written into', async () => {
     fake.addBook('other', 'Other', ['Collection', 'Log', 'Budget'])
     fake.put('other', 'Budget', [['Month', 'Spent'], ['Jan', 40]])
@@ -213,16 +232,79 @@ describe('saving', () => {
     expect(fake.rows('henry')[0][QTY]).toBe(5)
   })
 
-  test('uses few requests: one tab-list read is reused, then a read and a write per entry', async () => {
+  test('uses few requests: the tab list is reused, a new row is a read and a write, a changed row adds a check', async () => {
     const api = make()
     await send(api)
     fake.requests.length = 0
-    await send(api, { quantity: 2 })
+    await send(api, { scryfallId: 'other' })
     await send(api, { quantity: 2 })
     expect(fake.requests.map((r) => `${r.method} ${r.url.pathname.split('/').pop()}`)).toEqual([
       'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate',
-      'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate',
+      'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate', 'GET values:batchGet',
     ])
+  })
+})
+
+describe('changes made in the sheet while saving', () => {
+  /** Swaps the first two cards, as sorting the tab might. */
+  const sortTab = () => {
+    const rows = fake.tab(BOOK, 'Collection')!.rows
+    ;[rows[1], rows[2]] = [rows[2], rows[1]]
+  }
+  const name = (row: (string | number | null)[]) => row[NAME]
+
+  test('a change that landed on another card’s row says what to check', async () => {
+    const api = make()
+    await send(api, { name: 'Moopsy', scryfallId: 'moopsy' })
+    await send(api, { name: 'Haunted Dead', scryfallId: 'haunted' })
+    fake.beforeNextBatch = sortTab
+    const reply = await send(api, { name: 'Moopsy', scryfallId: 'moopsy', quantity: 2 })
+    expect(reply).toMatchObject({ type: 'needs_check', message: expect.stringContaining('Check Moopsy') })
+    expect(reply).toMatchObject({ message: expect.stringContaining('changed') })
+    // Haunted Dead's row was changed instead, which is why it needs a look.
+    expect(fake.rows(BOOK).map((r) => [name(r), r[QTY]])).toEqual([['Haunted Dead', 3], ['Moopsy', 1]])
+  })
+
+  test('a delete that landed on another card’s row says what to check', async () => {
+    const api = make()
+    await send(api, { name: 'Moopsy', scryfallId: 'moopsy' })
+    await send(api, { name: 'Haunted Dead', scryfallId: 'haunted' })
+    fake.beforeNextBatch = sortTab
+    const reply = await send(api, { name: 'Moopsy', scryfallId: 'moopsy', quantity: -1 }, 'adjust')
+    expect(reply).toMatchObject({ type: 'needs_check', message: expect.stringContaining('deleted') })
+  })
+
+  test('deleting one of two rows of the same card is no false alarm', async () => {
+    const api = make()
+    await send(api, { quantity: 1 })
+    const rows = fake.tab(BOOK, 'Collection')!.rows
+    rows.push([...rows[1]])
+    expect(await send(api, { quantity: -1 }, 'adjust')).toMatchObject({ type: 'ok', action: 'deleted' })
+    expect(fake.rows(BOOK)).toHaveLength(1)
+  })
+
+  test('a retry that finds its first attempt landed meanwhile says it may be saved twice', async () => {
+    const api = make()
+    await send(api, { quantity: 4 })
+    fake.beforeNextBatch = () => {
+      // The first attempt, applied late at Google.
+      fake.tab(BOOK, 'Log')!.rows.push(['late', 'time', 'add', '{}', 'k', 4, 5, 'done', '{}'])
+    }
+    const reply = await send(api, { quantity: 1 }, 'add', 'late', true)
+    expect(reply).toMatchObject({ type: 'needs_check', message: expect.stringContaining('saved twice') })
+  })
+
+  test('if the check can’t be made, the save still counts', async () => {
+    await send(make(), { quantity: 4 })
+    let reads = 0
+    const checkFails = make({
+      fetch: (input, init) => {
+        if (String(input).includes('values:batchGet') && ++reads === 2) throw new TypeError('Failed to fetch')
+        return fake.fetch(input, init)
+      },
+    })
+    expect(await send(checkFails, { quantity: 1 })).toEqual({ type: 'ok', action: 'merged', quantity: 5 })
+    expect(reads).toBe(2)
   })
 })
 
@@ -240,14 +322,14 @@ describe('failures', () => {
     expect(unauthorized).toHaveBeenCalledTimes(1)
   })
 
-  test.each([403, 404])('%s means this app can’t open the sheet: rejected, not retried', async (status) => {
+  test.each([403, 404])('%s means this app can’t open the sheet: its entries wait', async (status) => {
     fake.failNext = [status]
     const reply = await send(make())
-    expect(reply).toMatchObject({ type: 'rejected', code: 'no_access' })
+    expect(reply).toMatchObject({ type: 'blocked', message: expect.stringContaining('can’t open the sheet') })
   })
 
-  test('a sheet Google doesn’t know is rejected', async () => {
-    expect(await send(make(), { sheetId: 'nope' })).toMatchObject({ type: 'rejected', code: 'no_access' })
+  test('a sheet Google doesn’t know holds its entries too', async () => {
+    expect(await send(make(), { sheetId: 'nope' })).toMatchObject({ type: 'blocked' })
   })
 
   test('429 and 5xx are temporary; before the write they are known not to have written', async () => {
@@ -292,11 +374,22 @@ describe('failures', () => {
     expect(await send(make({ fetch: down }))).toMatchObject({ type: 'temporary', message: 'Network error: Failed to fetch' })
   })
 
-  test('an aborted request reads as a timeout', async () => {
+  test('an aborted request reads as a timeout, which wrote nothing if it was still reading', async () => {
     const aborted: typeof fetch = async () => {
       throw new DOMException('Aborted', 'AbortError')
     }
-    expect(await send(make({ fetch: aborted }))).toEqual({ type: 'temporary', message: 'Timed out' })
+    expect(await send(make({ fetch: aborted }))).toEqual({ type: 'temporary', message: 'Timed out', notWritten: true })
+  })
+
+  test('no answer to the write means it may still be running', async () => {
+    await send(make())
+    const writeHangs = make({
+      fetch: (input, init) => {
+        if (init?.method === 'POST') throw new DOMException('Aborted', 'AbortError')
+        return fake.fetch(input, init)
+      },
+    })
+    expect(await send(writeHangs, { quantity: 2 })).toEqual({ type: 'temporary', message: 'Timed out', unanswered: true })
   })
 
   test('a tab deleted since the list was read is retried with a fresh list', async () => {
