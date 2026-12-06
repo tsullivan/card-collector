@@ -37,17 +37,28 @@ export interface SendRequest {
   id: string
   op: Op
   entry: EntryPayload
+  /** An earlier attempt got no answer, so it may have been applied. */
+  retry?: boolean
 }
 
 export type Reply =
   | { type: 'ok'; action: SheetAction; quantity: number }
-  /** May or may not have been written, unless `notWritten`. Safe to resend. */
-  | { type: 'temporary'; message: string; nonJson?: boolean; notWritten?: boolean }
+  /**
+   * May or may not have been written, unless `notWritten`. Safe to resend.
+   * `unanswered` means no reply came at all, so the request may still be running.
+   */
+  | { type: 'temporary'; message: string; nonJson?: boolean; notWritten?: boolean; unanswered?: boolean }
   /** Refused: nothing was written. */
   | { type: 'rejected'; code: string; message: string }
   /** The sheet may hold the change, and only a person can tell. */
-  | { type: 'needs_check' }
+  | { type: 'needs_check'; message?: string }
   | { type: 'bad_token' }
+  /**
+   * The entry's spreadsheet can't be used right now: this app can't open it (it may
+   * need choosing again, or access was taken away), or its Log tab holds something
+   * else. Nothing was written. Entries for that sheet wait until it's fixed.
+   */
+  | { type: 'blocked'; message: string }
 
 export type Transport = (request: SendRequest, signal: AbortSignal) => Promise<Reply>
 
@@ -141,7 +152,7 @@ async function post(
 export function createTransport(url: string, token: string, doFetch: typeof fetch): Transport {
   return async ({ id, op, entry }, signal) => {
     const result = await post(url, { token, id, op, entry }, doFetch, signal)
-    if ('error' in result) return { type: 'temporary', message: result.error }
+    if ('error' in result) return { type: 'temporary', message: result.error, unanswered: true }
     return classifyReply(result.status, result.text)
   }
 }

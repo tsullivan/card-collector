@@ -19,6 +19,11 @@ export const STORAGE_KEY = 'mtg-typeahead.queue.v1'
 export const MAX_ATTEMPTS = 8
 export const REQUEST_TIMEOUT_MS = 30_000
 export const HISTORY_LIMIT = 200
+/**
+ * How long after an unanswered request starts before it's sent again. Google may still be
+ * running it, and only once it has finished can the Log say whether it was applied.
+ */
+export const SETTLE_MS = 90_000
 /** After this many non-JSON replies in a row, suggest checking the deployment. */
 const NON_JSON_HINT_AFTER = 3
 
@@ -48,6 +53,19 @@ export interface QueueItem {
   undoOf?: string
   /** Counts up with each confirmed save, to find the latest reply. */
   savedOrder?: number
+  /** When the latest attempt started. */
+  sentAt?: number
+  /** Not sent again before this time, because an unanswered attempt may still be running. */
+  notBefore?: number
+}
+
+/** A spreadsheet whose entries are held back until it can be used again. */
+export interface BlockedSheet {
+  sheetId: string
+  sheetName: string
+  message: string
+  /** Entries waiting for it. */
+  count: number
 }
 
 export interface QueueState {
@@ -61,6 +79,10 @@ export interface QueueState {
    * before it has answered, and after the sheet changes.
    */
   sheetDecks: string[] | null
+  /** The sheet `sheetDecks` is about. */
+  deckSheetId: string | null
+  /** Sheets whose entries are waiting because the sheet can't be used. */
+  blocked: BlockedSheet[]
 }
 
 export type UndoState =
@@ -125,6 +147,7 @@ export class SheetQueue {
   private sheetDecks: string[] | null = null
   /** The deck of each save to the current sheet since it was chosen, in order. */
   private savedDecks: string[] = []
+  private blocked = new Map<string, { sheetName: string; message: string }>()
 
   constructor(deps: QueueDeps) {
     this.deps = {
@@ -153,8 +176,12 @@ export class SheetQueue {
           sheetName: stored.payload.sheetName ?? '',
         }
         const item = { ...stored, payload }
-        // The page closed mid-request, so that request was never answered.
-        return item.status === 'sending' ? { ...item, status: 'pending', maybeSent: true } : item
+        // The page closed mid-request, so that request was never answered and may still be running.
+        if (item.status !== 'sending') return item
+        const pending = { ...item, status: 'pending' as const, maybeSent: true }
+        // An entry without a sheet is refused without contacting Google, so there's nothing to wait for.
+        if (!payload.sheetId) return pending
+        return { ...pending, notBefore: (item.sentAt ?? this.deps.now()) + SETTLE_MS }
       })
     } catch {
       // Don't overwrite a queue that can't be read.
@@ -182,6 +209,13 @@ export class SheetQueue {
       storageError: this.storageError,
       nonJsonReplies: this.nonJsonStreak >= NON_JSON_HINT_AFTER,
       sheetDecks: this.sheetDecks,
+      deckSheetId: this.sheetId,
+      blocked: [...this.blocked].map(([sheetId, { sheetName, message }]) => ({
+        sheetId,
+        sheetName,
+        message,
+        count: this.items.filter((i) => i.payload.sheetId === sheetId && needsAttention(i)).length,
+      })),
     }
     for (const listener of this.listeners) listener()
   }
@@ -330,13 +364,13 @@ export class SheetQueue {
   /** Makes one request, giving up after the timeout. */
   private async request<T extends Reply | DecksReply>(
     call: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T | { type: 'temporary'; message: string }> {
+  ): Promise<T | { type: 'temporary'; message: string; unanswered?: boolean }> {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<{ type: 'temporary'; message: string }>((resolve) => {
+    const timeout = new Promise<{ type: 'temporary'; message: string; unanswered: boolean }>((resolve) => {
       timer = setTimeout(() => {
         controller.abort()
-        resolve({ type: 'temporary', message: 'Timed out' })
+        resolve({ type: 'temporary', message: 'Timed out', unanswered: true })
       }, REQUEST_TIMEOUT_MS)
     })
     try {
@@ -350,7 +384,10 @@ export class SheetQueue {
 
   private send(item: QueueItem): Promise<Reply> {
     return this.request((signal) =>
-      this.deps.transport!({ id: item.id, op: item.op, entry: item.payload }, signal),
+      this.deps.transport!(
+        { id: item.id, op: item.op, entry: item.payload, retry: item.maybeSent },
+        signal,
+      ),
     )
   }
 
@@ -392,13 +429,45 @@ export class SheetQueue {
     return reply
   }
 
-  /** Starts sending again after a sign-in. Anything that was refused is tried once more. */
+  /**
+   * Starts sending again after a sign-in or after a sheet is chosen again. Anything
+   * that was refused, including held-back sheets, is tried once more.
+   */
   resume(): void {
-    if (this.paused === 'bad_token') {
-      this.paused = null
+    if (this.paused === 'bad_token' || this.blocked.size) {
+      if (this.paused === 'bad_token') this.paused = null
+      this.blocked.clear()
       this.publish()
     }
     this.wake()
+  }
+
+  /** Tries a held-back sheet's entries again. */
+  retrySheet(sheetId: string): void {
+    if (!this.blocked.delete(sheetId)) return
+    this.publish()
+    this.wake()
+  }
+
+  /**
+   * Gives up on a held-back sheet's waiting entries. Ones that never reached it are not
+   * saved; ones that may have are left to check.
+   */
+  abandonSheet(sheetId: string): void {
+    if (!this.blocked.has(sheetId)) return
+    this.commit(() => {
+      this.blocked.delete(sheetId)
+      for (const item of this.items) {
+        if (item.payload.sheetId !== sheetId || item.status !== 'pending') continue
+        if (item.maybeSent) {
+          item.status = 'unknown'
+          item.error = 'Not confirmed: this app couldn’t open the sheet. An earlier attempt may have saved it.'
+        } else {
+          item.status = item.undoRequested ? 'undone' : 'failed'
+          item.error = 'Not saved: this app couldn’t open the sheet.'
+        }
+      }
+    })
   }
 
   private async run(): Promise<void> {
@@ -406,15 +475,22 @@ export class SheetQueue {
     this.running = true
     try {
       while (this.started && !this.paused) {
-        // In order, so an undo still follows its add.
-        const item = this.items.find((i) => i.status === 'pending')
+        // In order, so an undo still follows its add. A held-back sheet's entries wait.
+        const item = this.items.find((i) => i.status === 'pending' && !this.blocked.has(i.payload.sheetId))
         if (!item) break
+        const wait = (item.notBefore ?? 0) - this.deps.now()
+        if (wait > 0) {
+          // Waking cuts this short, so check again afterwards.
+          await this.sleep(wait)
+          continue
+        }
         const id = item.id
         // Save the attempt before making it. Without that record, don't send.
         const recorded = this.commit(() => {
           const target = this.find(id)!
           target.status = 'sending'
           target.attempts++
+          target.sentAt = this.deps.now()
         })
         if (!recorded) break
 
@@ -450,6 +526,12 @@ export class SheetQueue {
         const add = this.find(item.undoOf)
         if (add) add.status = 'undone'
       }
+    } else if (reply.type === 'rejected' && reply.code === 'no_sheet' && item.maybeSent) {
+      // From before sheets could be chosen. The old version may have saved it, so
+      // only a look at the sheet can tell, whether or not an undo was asked for.
+      item.status = 'unknown'
+      item.needsCheck = true
+      item.error = 'The earlier version of this app may have saved this. Check the sheet.'
     } else if (reply.type === 'rejected') {
       // For an add awaiting undo, "nothing was written" is as good as undone.
       item.status = item.undoRequested ? 'undone' : 'failed'
@@ -457,20 +539,23 @@ export class SheetQueue {
     } else if (reply.type === 'needs_check') {
       item.status = 'unknown'
       item.needsCheck = true
-      item.error = 'Check this row in the sheet'
-    } else if (reply.type === 'bad_token') {
-      this.paused = 'bad_token'
+      item.error = reply.message ?? 'Check this row in the sheet'
+    } else if (reply.type === 'bad_token' || reply.type === 'blocked') {
+      if (reply.type === 'bad_token') this.paused = 'bad_token'
+      else this.blocked.set(item.payload.sheetId, { sheetName: item.payload.sheetName, message: reply.message })
+      item.status = 'pending'
       if (item.maybeSent) {
-        item.status = 'unknown'
-        item.error = 'An earlier attempt may have been saved'
+        // An earlier attempt may have been saved. Its Log id makes a resend safe, so it waits.
+        item.retryBase = item.attempts
       } else {
         // Refused outright, so it counts as never sent.
-        item.status = 'pending'
         item.attempts = 0
         item.retryBase = 0
       }
     } else {
       if (!reply.notWritten) item.maybeSent = true
+      // The request may still be running at Google. Once it's finished, the Log can tell.
+      if (reply.unanswered) item.notBefore = (item.sentAt ?? this.deps.now()) + SETTLE_MS
       item.error = reply.message
       const tries = item.attempts - item.retryBase
       if (tries >= MAX_ATTEMPTS) {

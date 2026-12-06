@@ -4,7 +4,7 @@ import { payload } from '../../test/fixtures.ts'
 import { statusText } from '../entryText.ts'
 import { faultyFetch, parseFaults } from '../devFaults.ts'
 import { holdSingleTab } from '../singleTab.ts'
-import { HISTORY_LIMIT, MAX_ATTEMPTS, recentEntries, SheetQueue, STORAGE_KEY } from './queue.ts'
+import { HISTORY_LIMIT, MAX_ATTEMPTS, recentEntries, SETTLE_MS, SheetQueue, STORAGE_KEY } from './queue.ts'
 import type { QueueItem } from './queue.ts'
 import { classifyDecksReply, classifyReply, createDeckLister, createTransport } from './transport.ts'
 import type { DeckLister, DecksReply, Reply, SendRequest, Transport } from './transport.ts'
@@ -91,8 +91,11 @@ describe('queue', () => {
     const reloaded = makeQueue(second.transport, storage)
     expect(items(reloaded)[0]).toMatchObject({ status: 'pending', attempts: 1, maybeSent: true })
     reloaded.start()
-    await run()
-    expect(second.sent[0].id).toBe(first.sent[0].id)
+    // The unanswered request may still be running at Google, so it isn't sent again yet.
+    await run(SETTLE_MS - 1)
+    expect(second.sent).toHaveLength(0)
+    await run(1)
+    expect(second.sent[0]).toMatchObject({ id: first.sent[0].id, retry: true })
     expect(items(reloaded).map((i) => i.status)).toEqual(['saved', 'saved'])
   })
 
@@ -164,8 +167,46 @@ describe('queue', () => {
     expect(s.signals[0].aborted).toBe(false)
     await run(1)
     expect(s.signals[0].aborted).toBe(true)
-    await run(1000)
+    // Google may still apply it, so the retry waits until it would have finished.
+    await run(SETTLE_MS - 30_000 - 1)
+    expect(s.sent).toHaveLength(1)
+    await run(1)
+    expect(s.sent[1]).toMatchObject({ id: s.sent[0].id, retry: true })
     expect(items(q)[0].status).toBe('saved')
+  })
+
+  test('waits after a request that got no answer, even when coming online', async () => {
+    const s = scripted({ type: 'temporary', message: 'Network error', unanswered: true }, OK)
+    const q = makeQueue(s.transport)
+    q.start()
+    q.add(payload())
+    await run()
+    q.wake()
+    await run(SETTLE_MS - 1)
+    expect(s.sent).toHaveLength(1)
+    await run(1)
+    expect(s.sent).toHaveLength(2)
+    expect(s.sent.map((r) => r.retry)).toEqual([false, true])
+  })
+
+  test('resends at once after a failure that wrote nothing', async () => {
+    const s = scripted({ type: 'temporary', message: 'Network error', notWritten: true }, OK)
+    const q = makeQueue(s.transport)
+    q.start()
+    q.add(payload())
+    await run()
+    q.wake()
+    await run()
+    expect(s.sent.map((r) => r.retry)).toEqual([false, false])
+    expect(items(q)[0].status).toBe('saved')
+  })
+
+  test('a reply that needs checking explains what to check', async () => {
+    const q = makeQueue(scripted({ type: 'needs_check', message: 'Check Moopsy' }).transport)
+    q.start()
+    q.add(payload())
+    await run()
+    expect(items(q)[0]).toMatchObject({ status: 'unknown', needsCheck: true, error: 'Check Moopsy' })
   })
 
   test('suggests checking the deployment after repeated non-JSON replies', async () => {
@@ -215,7 +256,7 @@ describe('queue', () => {
       expect(s.sent[1].id).not.toBe(s.sent[0].id)
       expect(entry(q).undo).toBe('undoing')
       s.replies[0] = OK
-      await run(31_000)
+      await run(SETTLE_MS)
       expect(entry(q).undo).toBe('undone')
     })
 
@@ -322,12 +363,100 @@ describe('queue', () => {
       expect(items(q)[0]).toMatchObject({ status: 'pending', attempts: 0 })
     })
 
-    test('an item with an unanswered attempt stays unknown', async () => {
-      const q = makeQueue(scripted(TEMP, BAD).transport)
+    test('an item with an earlier attempt waits too, and is resent with its id after sign-in', async () => {
+      const s = scripted(TEMP, BAD, OK)
+      const q = makeQueue(s.transport)
       q.start()
       q.add(payload())
       await run(EXHAUST)
+      expect(items(q)[0]).toMatchObject({ status: 'pending', maybeSent: true })
+      expect(s.sent).toHaveLength(2)
+      q.resume()
+      await run()
+      expect(s.sent[2]).toMatchObject({ id: s.sent[0].id, retry: true })
+      expect(items(q)[0].status).toBe('saved')
+    })
+
+    test('waiting doesn’t use up retries', async () => {
+      const s = scripted(TEMP, TEMP, TEMP, BAD, TEMP)
+      const q = makeQueue(s.transport)
+      q.start()
+      q.add(payload())
+      await run(EXHAUST)
+      q.resume()
+      await run(EXHAUST)
+      expect(s.sent).toHaveLength(4 + MAX_ATTEMPTS)
       expect(items(q)[0].status).toBe('unknown')
+    })
+  })
+
+  describe('a sheet that can’t be used', () => {
+    const BLOCKED: Reply = { type: 'blocked', message: 'This app can’t open the sheet.' }
+    /** Replies by sheet: 'a' is blocked until `open` is set. */
+    function bySheet() {
+      const s = { sent: [] as SendRequest[], open: false }
+      const transport: Transport = async (request) => {
+        s.sent.push(structuredClone(request))
+        return request.entry.sheetId === 'a' && !s.open ? BLOCKED : OK
+      }
+      return { s, transport }
+    }
+
+    test('holds that sheet’s entries, while other sheets save', async () => {
+      const t = bySheet()
+      const q = makeQueue(t.transport)
+      q.start()
+      q.add(payload({ sheetId: 'a', sheetName: 'Tim', name: 'one' }))
+      q.add(payload({ sheetId: 'b', name: 'two' }))
+      q.add(payload({ sheetId: 'a', sheetName: 'Tim', name: 'three' }))
+      await run(EXHAUST)
+      expect(t.s.sent.map((r) => r.entry.name)).toEqual(['one', 'two'])
+      expect(items(q).map((i) => i.status)).toEqual(['pending', 'saved', 'pending'])
+      expect(q.getSnapshot().blocked).toEqual([
+        { sheetId: 'a', sheetName: 'Tim', message: 'This app can’t open the sheet.', count: 2 },
+      ])
+      expect(q.getSnapshot().paused).toBeNull()
+      expect(items(q)[0].attempts).toBe(0)
+    })
+
+    test('trying again sends them, once the sheet can be opened', async () => {
+      const t = bySheet()
+      const q = makeQueue(t.transport)
+      q.start()
+      q.add(payload({ sheetId: 'a' }))
+      await run()
+      t.s.open = true
+      q.retrySheet('a')
+      await run()
+      expect(items(q)[0].status).toBe('saved')
+      expect(q.getSnapshot().blocked).toEqual([])
+    })
+
+    test('a sign-in or a newly chosen sheet tries again too', async () => {
+      const t = bySheet()
+      const q = makeQueue(t.transport)
+      q.start()
+      q.add(payload({ sheetId: 'a' }))
+      await run()
+      t.s.open = true
+      q.resume()
+      await run()
+      expect(items(q)[0].status).toBe('saved')
+    })
+
+    test('giving up marks them not saved, or to check if an attempt may have saved one', async () => {
+      const replies: Reply[] = [TEMP, BLOCKED]
+      const q = makeQueue(async () => replies.shift() ?? BLOCKED)
+      q.start()
+      q.add(payload({ sheetId: 'a', name: 'maybe' }))
+      q.add(payload({ sheetId: 'a', name: 'never' }))
+      await run(EXHAUST)
+      expect(q.getSnapshot().blocked[0].count).toBe(2)
+      q.abandonSheet('a')
+      expect(items(q).map((i) => i.status)).toEqual(['unknown', 'failed'])
+      expect(items(q)[1].error).toContain('Not saved')
+      expect(q.getSnapshot().blocked).toEqual([])
+      expect(q.hasUnsaved()).toBe(true)
     })
   })
 
@@ -741,6 +870,33 @@ describe('decks', () => {
     expect(items(q)[0].payload).toMatchObject({ sheetId: '', sheetName: '' })
     expect(entry(q)).toMatchObject({ canUndo: false, canRepeat: false })
     expect(q.undo('a')).toBe(false)
+  })
+
+  test('unsent entries from before sheets could be chosen fail, unless the old version may have saved them', async () => {
+    const { sheetId: _id, sheetName: _name, ...old } = payload()
+    const stored = (id: string, extra: Record<string, unknown>) => ({
+      id, op: 'add', payload: old, status: 'pending', attempts: 0, retryBase: 0,
+      maybeSent: false, undoRequested: false, createdAt: 0, result: null, ...extra,
+    })
+    const storage = memoryStorage(JSON.stringify({
+      items: [
+        stored('never', {}),
+        stored('neverUndo', { undoRequested: true }),
+        // Mid-request when the page closed, so it isn't held back: nothing will be sent.
+        stored('sending', { status: 'sending', attempts: 1 }),
+        stored('maybeUndo', { maybeSent: true, attempts: 1, undoRequested: true }),
+      ],
+    }))
+    const NO_SHEET: Reply = { type: 'rejected', code: 'no_sheet', message: 'Not saved: queued before the update.' }
+    const q = makeQueue(scripted(NO_SHEET).transport, storage)
+    q.start()
+    await run()
+    expect(items(q).map((i) => [i.status, !!i.needsCheck])).toEqual([
+      ['failed', false],
+      ['undone', false],
+      ['unknown', true],
+      ['unknown', true],
+    ])
   })
 
   test('the same card in two decks has a total for each', async () => {
