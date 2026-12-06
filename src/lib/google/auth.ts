@@ -5,8 +5,9 @@
  */
 import { loadScript } from './loadScript.ts'
 
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 /** Files made or picked in this app, plus who is signed in. */
-export const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email'
+export const SCOPES = `${DRIVE_SCOPE} openid email`
 /** A token this close to its end is treated as expired, so a request can't outlive it. */
 export const EXPIRY_MARGIN_MS = 60_000
 const GIS_URL = 'https://accounts.google.com/gsi/client'
@@ -23,11 +24,15 @@ export interface AuthState {
   error: string | null
   /** Signed in at some point since the page loaded. */
   everSignedIn: boolean
+  /** Counts sign-ins made with "Switch Google account", so the sheet can be chosen again. */
+  switches: number
 }
 
 interface TokenResponse {
   access_token?: string
   expires_in?: number | string
+  /** The scopes the person agreed to, space-separated. They can untick some. */
+  scope?: string
   error?: string
   error_description?: string
 }
@@ -43,7 +48,6 @@ export interface GisApi {
     callback: (response: TokenResponse) => void
     error_callback?: (error: { type?: string; message?: string }) => void
   }): TokenClient
-  revoke?(token: string, done?: () => void): void
 }
 
 export interface AuthDeps {
@@ -66,6 +70,8 @@ const SIGN_IN_ERRORS: Record<string, string> = {
   popup_failed_to_open: 'Your browser blocked the sign-in window. Allow pop-ups for this page and try again.',
   access_denied: 'Google didn’t give this app access.',
 }
+const NO_DRIVE =
+  'Google didn’t give this app access to your sheets. Sign in again, and leave the box for Google Drive files ticked.'
 
 export class GoogleAuth {
   private state: AuthState = {
@@ -74,9 +80,11 @@ export class GoogleAuth {
     expiresAt: null,
     error: null,
     everSignedIn: false,
+    switches: 0,
   }
   private token: string | null = null
-  private gis: GisApi | null = null
+  /** The sign-in under way was started with "Switch Google account". */
+  private switching = false
   private client: TokenClient | null = null
   private loading: Promise<void> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -111,7 +119,6 @@ export class GoogleAuth {
   preload(): Promise<void> {
     this.loading ??= this.deps.loadGis().then(
       (gis) => {
-        this.gis = gis
         this.client = gis.initTokenClient({
           client_id: this.deps.clientId,
           scope: SCOPES,
@@ -137,6 +144,7 @@ export class GoogleAuth {
   /** Call from a click. `switchAccount` asks which Google account to use. */
   signIn(options: { switchAccount?: boolean } = {}): void {
     const request = () => {
+      this.switching = !!options.switchAccount
       this.set({ status: 'signing_in', error: null })
       this.client!.requestAccessToken({
         prompt: options.switchAccount ? 'select_account' : '',
@@ -156,11 +164,13 @@ export class GoogleAuth {
     this.set({ status: 'expired', expiresAt: null })
   }
 
+  /**
+   * Forgets the sign-in on this page. It doesn't revoke the app's access: that would also
+   * take away access to every sheet chosen so far, so each would need choosing again.
+   */
   signOut(): void {
-    const token = this.token
     this.token = null
     clearTimeout(this.timer)
-    if (token) this.gis?.revoke?.(token)
     this.set({
       status: 'signed_out',
       email: null,
@@ -175,6 +185,13 @@ export class GoogleAuth {
       this.failed(response.error_description || SIGN_IN_ERRORS[response.error ?? ''] || 'Sign-in failed.')
       return
     }
+    // Without Drive access no sheet can be opened, so this isn't a usable sign-in.
+    if (response.scope !== undefined && !response.scope.split(' ').includes(DRIVE_SCOPE)) {
+      this.failed(NO_DRIVE)
+      return
+    }
+    const switched = this.switching
+    this.switching = false
     const seconds = Number(response.expires_in) || 3600
     const expiresAt = this.deps.now() + seconds * 1000
     this.token = response.access_token
@@ -183,7 +200,15 @@ export class GoogleAuth {
       () => this.expire(),
       Math.max(0, expiresAt - EXPIRY_MARGIN_MS - this.deps.now()),
     )
-    this.set({ status: 'signed_in', expiresAt, error: null, everSignedIn: true })
+    this.set({
+      status: 'signed_in',
+      expiresAt,
+      error: null,
+      everSignedIn: true,
+      // Another account may have been chosen. Until its email loads, don't name the old one,
+      // or a later Reconnect would ask for it.
+      ...(switched ? { email: null, switches: this.state.switches + 1 } : {}),
+    })
     void this.loadEmail(response.access_token)
   }
 
@@ -193,6 +218,7 @@ export class GoogleAuth {
 
   /** Back to where we were before the attempt. */
   private failed(error: string): void {
+    this.switching = false
     this.set({ status: this.state.everSignedIn ? 'expired' : 'signed_out', error })
   }
 

@@ -8,12 +8,11 @@ afterEach(() => vi.useRealTimers())
 type Callback = (response: Record<string, unknown>) => void
 type ErrorCallback = (error: { type?: string; message?: string }) => void
 
-function fakeGoogle(options: { email?: string | null } = {}) {
+function fakeGoogle(options: { email?: string | null; emails?: string[] } = {}) {
   const calls: { prompt?: string; login_hint?: string }[] = []
   let callback: Callback = () => {}
   let errorCallback: ErrorCallback = () => {}
   let config: Record<string, unknown> = {}
-  const revoked: string[] = []
   const gis: GisApi = {
     initTokenClient(c) {
       config = c
@@ -21,14 +20,13 @@ function fakeGoogle(options: { email?: string | null } = {}) {
       errorCallback = c.error_callback as ErrorCallback
       return { requestAccessToken: (overrides) => void calls.push(overrides ?? {}) }
     },
-    revoke: (token) => void revoked.push(token),
   }
   const userinfo = vi.fn(async (_url: string, init?: RequestInit) => {
     const headers = (init?.headers ?? {}) as Record<string, string>
     expect(headers.Authorization).toMatch(/^Bearer /)
-    return options.email === null
-      ? new Response('no', { status: 500 })
-      : new Response(JSON.stringify({ email: options.email ?? 'tim@example.com' }))
+    if (options.email === null) return new Response('no', { status: 500 })
+    const email = options.emails?.shift() ?? options.email ?? 'tim@example.com'
+    return new Response(JSON.stringify({ email }))
   })
   const auth = new GoogleAuth({
     clientId: 'client-1',
@@ -38,7 +36,6 @@ function fakeGoogle(options: { email?: string | null } = {}) {
   return {
     auth,
     calls,
-    revoked,
     userinfo,
     config: () => config,
     token: (extra: Record<string, unknown> = {}) =>
@@ -129,6 +126,42 @@ describe('sign-in', () => {
     expect(g.calls.at(-1)).toEqual({ prompt: 'select_account' })
   })
 
+  test('a switch forgets the old account at once, and counts the switch', async () => {
+    const g = await ready(fakeGoogle({ emails: ['tim@example.com', 'henry@example.com'] }))
+    g.token()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(g.auth.getSnapshot()).toMatchObject({ email: 'tim@example.com', switches: 0 })
+    g.auth.signIn({ switchAccount: true })
+    g.token({ access_token: 'tok-2' })
+    // Not named until Google says who it is, so Reconnect can't ask for the old account.
+    expect(g.auth.getSnapshot()).toMatchObject({ status: 'signed_in', email: null, switches: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(g.auth.getSnapshot().email).toBe('henry@example.com')
+  })
+
+  test('a switch that fails keeps the account, and the next sign-in is no switch', async () => {
+    const g = await ready(fakeGoogle())
+    g.token()
+    await vi.advanceTimersByTimeAsync(0)
+    g.auth.signIn({ switchAccount: true })
+    g.fail({ type: 'popup_closed' })
+    expect(g.auth.getSnapshot()).toMatchObject({ email: 'tim@example.com', switches: 0 })
+    g.auth.signIn()
+    g.token({ access_token: 'tok-2' })
+    expect(g.auth.getSnapshot()).toMatchObject({ email: 'tim@example.com', switches: 0 })
+  })
+
+  test('a sign-in without access to Drive files is refused', async () => {
+    const g = await ready(fakeGoogle())
+    g.auth.signIn()
+    g.token({ scope: 'openid email https://www.googleapis.com/auth/userinfo.email' })
+    expect(g.auth.getToken()).toBeNull()
+    expect(g.auth.getSnapshot()).toMatchObject({ status: 'signed_out', error: expect.stringContaining('Google Drive') })
+    g.auth.signIn()
+    g.token({ scope: `${SCOPES.split(' ')[0]} openid email` })
+    expect(g.auth.getToken()).toBe('tok-1')
+  })
+
   test('a closed or blocked window explains itself, and keeps the earlier state', async () => {
     const g = await ready(fakeGoogle())
     g.auth.signIn()
@@ -168,14 +201,15 @@ describe('sign-in', () => {
     expect(g.auth.getSnapshot()).toBe(seen)
   })
 
-  test('signing out revokes the token and starts over', async () => {
+  test('signing out forgets the token and starts over, without revoking access', async () => {
     const g = await ready(fakeGoogle())
     g.token()
     await vi.advanceTimersByTimeAsync(0)
     g.auth.signOut()
-    expect(g.revoked).toEqual(['tok-1'])
+    // Revoking would also take away access to every sheet chosen so far.
+    expect(g.userinfo).toHaveBeenCalledTimes(1)
     expect(g.auth.getSnapshot()).toEqual({
-      status: 'signed_out', email: null, expiresAt: null, error: null, everSignedIn: false,
+      status: 'signed_out', email: null, expiresAt: null, error: null, everSignedIn: false, switches: 0,
     })
     expect(g.auth.getToken()).toBeNull()
     // The old timer can't change a signed-out state.
