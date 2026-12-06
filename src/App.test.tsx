@@ -104,7 +104,15 @@ function setup(options: { email?: string; timTabs?: string[] } = {}) {
     await user.click(await screen.findByRole('button', { name: 'Sign in with Google' }))
     await act(async () => grant({ access_token: token, expires_in: 3600 }))
   }
-  const menu = () => screen.getByRole('combobox', { name: 'Sheet' }) as HTMLSelectElement
+  const sheetButton = () => screen.getByRole('button', { name: /^Sheet and account/ })
+  /** The name of the sheet that cards are saving to. */
+  const sheetName = () => sheetButton().getAttribute('title')
+  const menu = () => screen.getByRole('dialog', { name: 'Sheet and account' })
+  /** Opens the sheet menu and chooses an item from it. */
+  const pick = async (item: string) => {
+    await user.click(sheetButton())
+    await user.click(within(menu()).getByRole('button', { name: item }))
+  }
   const search = () => screen.findByRole('combobox', { name: 'Search cards and tokens' })
   /** Signs in and picks a sheet from Drive. */
   const start = async (sheet: Docs[number] = { id: 'sheet-1', name: 'Tim MTG Collection' }) => {
@@ -114,7 +122,7 @@ function setup(options: { email?: string; timTabs?: string[] } = {}) {
     await search()
   }
   return {
-    sheets, requests, auth, queue, user, signIn, start, menu, search, account,
+    sheets, requests, auth, queue, user, signIn, start, menu, pick, sheetName, sheetButton, search, account,
     grant: (r: Record<string, unknown>) => act(async () => grant(r)),
     answer: (d: Docs | null) => act(async () => answer(d)),
   }
@@ -129,7 +137,7 @@ describe('connecting', () => {
     await t.user.click(screen.getByRole('button', { name: 'Choose from Google Drive…' }))
     await t.answer([{ id: 'sheet-1', name: 'Tim MTG Collection' }])
     await t.search()
-    expect(t.menu().value).toBe('sheet-1')
+    expect(t.sheetName()).toBe('Tim MTG Collection')
     expect(localStorage.getItem('mtg-typeahead.sheet')).toBe('sheet-1')
     // The deck list was read from the chosen sheet.
     await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection']))
@@ -153,7 +161,7 @@ describe('connecting', () => {
     expect(screen.queryByRole('combobox', { name: 'Search cards and tokens' })).toBeNull()
     await t.signIn()
     await t.search()
-    expect(t.menu().value).toBe('sheet-2')
+    expect(t.sheetName()).toBe('Henry MTG Collection')
   })
 
   test('creating a sheet makes it and switches to it', async () => {
@@ -165,7 +173,7 @@ describe('connecting', () => {
     await t.user.clear(name)
     await t.user.type(name, 'Family cards{Enter}')
     await t.search()
-    expect(within(t.menu()).getByRole('option', { name: 'Family cards' })).toBeTruthy()
+    expect(t.sheetName()).toBe('Family cards')
     const created = [...t.sheets.books.values()].find((b) => b.title === 'Family cards')!
     expect(created.tabs.map((tab) => tab.title)).toEqual(['Collection', 'Log'])
   })
@@ -237,16 +245,16 @@ describe('switching sheets', () => {
     await waitFor(() => expect(t.sheets.rows('sheet-1')).toHaveLength(1))
 
     // Choose Henry's sheet from the picker.
-    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    await t.pick('Choose from Google Drive…')
     await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
-    await waitFor(() => expect(t.menu().value).toBe('sheet-2'))
+    await waitFor(() => expect(t.sheetName()).toBe('Henry MTG Collection'))
     t.queue.add(payload({ sheetId: 'sheet-2', sheetName: 'Henry MTG Collection' }))
     await waitFor(() => expect(t.sheets.rows('sheet-2')).toHaveLength(1))
     expect(t.sheets.rows('sheet-1')).toHaveLength(1)
 
     // Back to Tim's, from the sheets used lately.
-    await t.user.selectOptions(t.menu(), 'sheet-1')
-    expect(t.menu().value).toBe('sheet-1')
+    await t.pick('Tim MTG Collection')
+    expect(t.sheetName()).toBe('Tim MTG Collection')
     const recent = screen.getByRole('region', { name: 'Recent entries' })
     expect(within(recent).getByText('Henry MTG Collection')).toBeTruthy()
     await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection']))
@@ -255,7 +263,7 @@ describe('switching sheets', () => {
   test('signing out returns to the start', async () => {
     const t = setup()
     await t.start()
-    await t.user.selectOptions(t.menu(), 'Sign out')
+    await t.pick('Sign out')
     expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
     expect(localStorage.getItem('mtg-typeahead.sheet')).toBeNull()
   })
@@ -270,7 +278,7 @@ describe('accounts', () => {
     await waitFor(() => expect(remembered()[0].account).toBe('tim@example.com'))
 
     t.requests.length = 0
-    await t.user.selectOptions(t.menu(), 'Switch Google account…')
+    await t.pick('Switch Google account…')
     expect(t.requests).toEqual([{ prompt: 'select_account' }])
     t.account.email = 'henry@example.com'
     await t.grant({ access_token: 'tok-2', expires_in: 3600 })
@@ -281,10 +289,12 @@ describe('accounts', () => {
 
     await t.user.click(screen.getByRole('button', { name: 'Choose from Google Drive…' }))
     await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
-    expect(within(t.menu()).queryByRole('option', { name: 'Tim MTG Collection' })).toBeNull()
+    await t.user.click(t.sheetButton())
+    expect(within(t.menu()).queryByRole('button', { name: 'Tim MTG Collection' })).toBeNull()
+    await t.user.keyboard('{Escape}')
 
     // And back: Tim's sheet is listed again, and Henry's isn't.
-    await t.user.selectOptions(t.menu(), 'Switch Google account…')
+    await t.pick('Switch Google account…')
     t.account.email = 'tim@example.com'
     await t.grant({ access_token: 'tok-3', expires_in: 3600 })
     const recent = await screen.findByRole('region', { name: 'Recent sheets' })
@@ -296,7 +306,7 @@ describe('accounts', () => {
     const t = setup()
     await t.start()
     await waitFor(() => expect(remembered()[0].account).toBe('tim@example.com'))
-    await t.user.selectOptions(t.menu(), 'Switch Google account…')
+    await t.pick('Switch Google account…')
     await t.grant({ access_token: 'tok-2', expires_in: 3600 })
     expect(await screen.findByRole('button', { name: 'Choose from Google Drive…' })).toBeTruthy()
     expect(screen.queryByRole('combobox', { name: 'Search cards and tokens' })).toBeNull()
@@ -353,7 +363,7 @@ describe('the Sheet menu', () => {
     const t = setup()
     await t.start()
     await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection']))
-    await t.user.selectOptions(t.menu(), 'Create a new sheet…')
+    await t.pick('Create a new sheet…')
     const dialog = await screen.findByRole('dialog', { name: 'New collection sheet' })
     t.sheets.failNext = [403]
     await t.user.type(within(dialog).getByRole('textbox', { name: 'Name' }), '{Enter}')
@@ -363,10 +373,36 @@ describe('the Sheet menu', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  test('the icon button opens the sheet and account, and Escape closes it again', async () => {
+    const t = setup()
+    await t.start()
+    expect(screen.queryByRole('dialog', { name: 'Sheet and account' })).toBeNull()
+    await t.user.click(t.sheetButton())
+    const menu = t.menu()
+    expect(within(menu).getByText('Tim MTG Collection')).toBeTruthy()
+    expect(within(menu).getByText('tim@example.com')).toBeTruthy()
+    await t.user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Sheet and account' })).toBeNull()
+    expect(document.activeElement).toBe(t.sheetButton())
+  })
+
+  test('other sheets used lately can be switched to from it', async () => {
+    const t = setup()
+    await t.start()
+    await t.pick('Choose from Google Drive…')
+    await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
+    await waitFor(() => expect(t.sheetName()).toBe('Henry MTG Collection'))
+    await t.user.click(t.sheetButton())
+    expect(within(t.menu()).getByRole('group', { name: 'Switch to' })).toBeTruthy()
+    await t.user.click(within(t.menu()).getByRole('button', { name: 'Tim MTG Collection' }))
+    expect(t.sheetName()).toBe('Tim MTG Collection')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search cards and tokens' })))
+  })
+
   test('after choosing from it, typing goes back to the search box', async () => {
     const t = setup()
     await t.start()
-    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    await t.pick('Choose from Google Drive…')
     // Google's picker takes the focus while it's open.
     ;(document.activeElement as HTMLElement).blur()
     await t.answer(null)
@@ -386,9 +422,9 @@ describe('deck settings from before sheets could be chosen', () => {
     expect(localStorage.getItem('mtg-typeahead.decks')).toBeNull()
     expect(localStorage.getItem('mtg-typeahead.sheet.sheet-1.deck')).toBe('Hit List')
 
-    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    await t.pick('Choose from Google Drive…')
     await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
-    await waitFor(() => expect(t.menu().value).toBe('sheet-2'))
+    await waitFor(() => expect(t.sheetName()).toBe('Henry MTG Collection'))
     expect(deckMenu().value).toBe('Collection')
     expect(within(deckMenu()).queryByRole('option', { name: 'Hit List' })).toBeNull()
   })
@@ -402,7 +438,7 @@ describe('deck lists', () => {
     await t.start()
     await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection', 'Hit List']))
 
-    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    await t.pick('Choose from Google Drive…')
     await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
     await waitFor(() => expect(t.queue.getSnapshot()).toMatchObject({ deckSheetId: 'sheet-2', sheetDecks: ['Collection'] }))
     const deckMenu = screen.getByRole('combobox', { name: 'Deck' })

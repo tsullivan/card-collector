@@ -11,7 +11,7 @@ import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
 import { RecentEntries } from './components/RecentEntries.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
-import { AccountStatus, SheetPicker } from './components/SheetPicker.tsx'
+import { AccountStatus, SheetMenu } from './components/SheetMenu.tsx'
 import { NewSheetDialog } from './components/StartScreens.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
 import type { Connection } from './hooks/useConnection.ts'
@@ -388,23 +388,28 @@ export function Workspace({
     // Exactly one window tall, so the page never scrolls; the areas inside do.
     // `overflow-clip` also stops focus or `scrollIntoView` from shifting the page.
     <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-3 pb-2">
-      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className="text-xl font-bold">Card Collector MTG</h1>
-        <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
-        <span className="ml-auto">
-          <SaveIndicator state={queueState} />
-        </span>
-        {connection && (
-          <>
-            <AccountStatus connection={connection} />
-            <SheetPicker
-              connection={connection}
-              sheet={sheet}
-              onCreate={() => setNewSheetOpen(true)}
-              onDone={focusTyping}
+      <header className="mb-3 flex flex-col gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h1 className="text-xl font-bold">Card Collector MTG</h1>
+          <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
+          <div className="ml-auto flex items-center gap-x-4">
+            {connection && <AccountStatus connection={connection} />}
+            <SaveIndicator state={queueState} />
+            {connection && (
+              <SheetMenu
+                connection={connection}
+                sheet={sheet}
+                onCreate={() => setNewSheetOpen(true)}
+                onDone={focusTyping}
+              />
+            )}
+            <HelpPopover
+              open={helpOpen}
+              onToggle={() => setHelpOpen((o) => !o)}
+              onClose={() => setHelpOpen(false)}
             />
-          </>
-        )}
+          </div>
+        </div>
         <DeckPicker
           decks={decks.decks}
           deck={decks.deck}
@@ -415,11 +420,6 @@ export function Workspace({
             void syncDecks()
             focusTyping()
           }}
-        />
-        <HelpPopover
-          open={helpOpen}
-          onToggle={() => setHelpOpen((o) => !o)}
-          onClose={() => setHelpOpen(false)}
         />
       </header>
       {cards.error && (

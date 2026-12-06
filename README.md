@@ -86,8 +86,9 @@ seven days after they agree to it, so expect to see this screen again about week
 - **Sign in with Google** on the first screen. The sign-in lasts about an hour and is never saved to
   disk. Close the page and you sign in again.
 - **Choose a sheet:** pick a spreadsheet in Google Drive, or **Create a new sheet**, which makes one
-  with the `Collection` and `Log` tabs. The **Sheet** menu in the header switches sheets, chooses
-  another, switches Google account, or signs out. Sheets used lately stay in the menu.
+  with the `Collection` and `Log` tabs. The sheet icon in the header opens a small menu that shows the
+  current sheet and account, switches sheets, chooses another, switches Google account, or signs
+  out. Sheets used lately are listed under **Switch to**.
 - **Switching Google account** always goes back to choosing a sheet, so one person's cards can't go
   into another's sheet. Each account sees only its own recent sheets.
 - **Sign out** forgets the sign-in on this page. It doesn't take away the app's access to the sheets
@@ -152,7 +153,7 @@ seven days after they agree to it, so expect to see this screen again about week
 
 ### Decks
 
-The **Deck** menu next to the **Sheet** menu chooses where new cards go. Each deck is a tab with the
+The **Deck** menu under the title chooses where new cards go. Each deck is a tab with the
 same columns as `Collection`, which is the default deck. The app remembers the deck you chose for
 each sheet.
 
