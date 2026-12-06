@@ -66,12 +66,23 @@ function savedCondition(): Condition {
   return saved && CONDITIONS.includes(saved) ? saved : 'NM'
 }
 
+const BANNER_BUTTON = 'ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white'
+const BANNER_BUTTON_2 =
+  'ml-2 cursor-pointer rounded-md border border-red-700 px-3 py-1 font-semibold dark:border-red-300'
+
 function QueueBanners({
   state,
   onReconnect,
+  onChooseSheet,
+  onRetrySheet,
+  onAbandonSheet,
 }: {
   state: QueueState
   onReconnect?: () => void
+  /** Opens Google Drive, to choose a sheet again. */
+  onChooseSheet?: () => void
+  onRetrySheet: (sheetId: string) => void
+  onAbandonSheet: (sheetId: string) => void
 }) {
   const banners: { text: string; action?: ReactNode }[] = []
   if (state.paused === 'bad_token') {
@@ -83,13 +94,36 @@ function QueueBanners({
           : 'Reconnect to keep saving.'
       }`,
       action: onReconnect && (
-        <button
-          type="button"
-          className="ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white"
-          onClick={onReconnect}
-        >
+        <button type="button" className={BANNER_BUTTON} onClick={onReconnect}>
           Reconnect
         </button>
+      ),
+    })
+  }
+  for (const sheet of state.blocked) {
+    const name = sheet.sheetName ? `“${sheet.sheetName}”` : 'A sheet'
+    banners.push({
+      text: `${name}: ${sheet.message} ${sheet.count} ${
+        sheet.count === 1 ? 'entry is' : 'entries are'
+      } waiting for it.`,
+      action: (
+        <>
+          {onChooseSheet && (
+            <button type="button" className={BANNER_BUTTON} onClick={onChooseSheet}>
+              Choose from Google Drive…
+            </button>
+          )}
+          <button
+            type="button"
+            className={onChooseSheet ? BANNER_BUTTON_2 : BANNER_BUTTON}
+            onClick={() => onRetrySheet(sheet.sheetId)}
+          >
+            Try again
+          </button>
+          <button type="button" className={BANNER_BUTTON_2} onClick={() => onAbandonSheet(sheet.sheetId)}>
+            Don’t save them
+          </button>
+        </>
       ),
     })
   }
@@ -367,6 +401,7 @@ export function Workspace({
               connection={connection}
               sheet={sheet}
               onCreate={() => setNewSheetOpen(true)}
+              onDone={focusTyping}
             />
           </>
         )}
@@ -392,7 +427,21 @@ export function Workspace({
           {cards.error}
         </p>
       )}
-      <QueueBanners state={queueState} onReconnect={connection?.signIn} />
+      {connection?.error && (
+        <p role="alert" className="mb-2 rounded-md bg-red-100 px-3 py-2 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
+          {connection.error}
+          <button type="button" className={BANNER_BUTTON_2} onClick={connection.clearError}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      <QueueBanners
+        state={queueState}
+        onReconnect={connection?.signIn}
+        onChooseSheet={connection && (() => void connection.pickFromDrive())}
+        onRetrySheet={(id) => queue.retrySheet(id)}
+        onAbandonSheet={(id) => queue.abandonSheet(id)}
+      />
       <p aria-live="polite" className="mb-1 min-h-6 text-sm text-muted">
         {message}
       </p>

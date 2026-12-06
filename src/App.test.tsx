@@ -7,7 +7,7 @@ import { GoogleAuth } from './lib/google/auth.ts'
 import type { GisApi } from './lib/google/auth.ts'
 import { SheetPicker } from './lib/google/picker.ts'
 import type { PickerApi } from './lib/google/picker.ts'
-import { createSheetsApi } from './lib/google/sheetsApi.ts'
+import { COLLECTION_COLUMNS, createSheetsApi } from './lib/google/sheetsApi.ts'
 import { SheetQueue } from './lib/sheets/queue.ts'
 import { FakeSheetsApi } from './test/fakeSheetsApi.ts'
 import { payload } from './test/fixtures.ts'
@@ -39,10 +39,13 @@ afterEach(() => {
 
 type Docs = { id: string; name: string }[]
 
-function setup() {
+function setup(options: { email?: string; timTabs?: string[] } = {}) {
   const sheets = new FakeSheetsApi()
-  sheets.addBook('sheet-1', 'Tim MTG Collection')
+  sheets.addBook('sheet-1', 'Tim MTG Collection', ['Collection', 'Log', ...(options.timTabs ?? [])])
+  for (const tab of options.timTabs ?? []) sheets.put('sheet-1', tab, [COLLECTION_COLUMNS])
   sheets.addBook('sheet-2', 'Henry MTG Collection')
+  /** Who Google says is signed in. */
+  const account = { email: options.email ?? 'tim@example.com' }
 
   const requests: Record<string, unknown>[] = []
   let grant: (response: Record<string, unknown>) => void = () => {}
@@ -55,7 +58,7 @@ function setup() {
   const auth = new GoogleAuth({
     clientId: 'c',
     loadGis: async () => gis,
-    fetch: (async () => new Response(JSON.stringify({ email: 'tim@example.com' }))) as typeof fetch,
+    fetch: (async () => new Response(JSON.stringify({ email: account.email }))) as typeof fetch,
   })
 
   let answer: (docs: Docs | null) => void = () => {}
@@ -111,7 +114,7 @@ function setup() {
     await search()
   }
   return {
-    sheets, requests, auth, queue, user, signIn, start, menu, search,
+    sheets, requests, auth, queue, user, signIn, start, menu, search, account,
     grant: (r: Record<string, unknown>) => act(async () => grant(r)),
     answer: (d: Docs | null) => act(async () => answer(d)),
   }
@@ -255,5 +258,155 @@ describe('switching sheets', () => {
     await t.user.selectOptions(t.menu(), 'Sign out')
     expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
     expect(localStorage.getItem('mtg-typeahead.sheet')).toBeNull()
+  })
+})
+
+describe('accounts', () => {
+  const remembered = () => JSON.parse(localStorage.getItem('mtg-typeahead.sheets') ?? '[]') as { account?: string }[]
+
+  test('switching account goes back to choosing a sheet, and lists only that account’s sheets', async () => {
+    const t = setup()
+    await t.start()
+    await waitFor(() => expect(remembered()[0].account).toBe('tim@example.com'))
+
+    t.requests.length = 0
+    await t.user.selectOptions(t.menu(), 'Switch Google account…')
+    expect(t.requests).toEqual([{ prompt: 'select_account' }])
+    t.account.email = 'henry@example.com'
+    await t.grant({ access_token: 'tok-2', expires_in: 3600 })
+    expect(await screen.findByText('henry@example.com')).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Search cards and tokens' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Recent sheets' })).toBeNull()
+    expect(localStorage.getItem('mtg-typeahead.sheet')).toBeNull()
+
+    await t.user.click(screen.getByRole('button', { name: 'Choose from Google Drive…' }))
+    await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
+    expect(within(t.menu()).queryByRole('option', { name: 'Tim MTG Collection' })).toBeNull()
+
+    // And back: Tim's sheet is listed again, and Henry's isn't.
+    await t.user.selectOptions(t.menu(), 'Switch Google account…')
+    t.account.email = 'tim@example.com'
+    await t.grant({ access_token: 'tok-3', expires_in: 3600 })
+    const recent = await screen.findByRole('region', { name: 'Recent sheets' })
+    await waitFor(() => expect(within(recent).queryByText('Henry MTG Collection')).toBeNull())
+    expect(within(recent).getByText('Tim MTG Collection')).toBeTruthy()
+  })
+
+  test('switching to the same account still asks for the sheet again', async () => {
+    const t = setup()
+    await t.start()
+    await waitFor(() => expect(remembered()[0].account).toBe('tim@example.com'))
+    await t.user.selectOptions(t.menu(), 'Switch Google account…')
+    await t.grant({ access_token: 'tok-2', expires_in: 3600 })
+    expect(await screen.findByRole('button', { name: 'Choose from Google Drive…' })).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Search cards and tokens' })).toBeNull()
+  })
+
+  test('a remembered sheet isn’t kept when a different account signs in', async () => {
+    let t = setup()
+    await t.start()
+    await waitFor(() => expect(remembered()[0].account).toBe('tim@example.com'))
+    cleanup()
+
+    t = setup({ email: 'henry@example.com' })
+    await t.signIn()
+    expect(await screen.findByRole('button', { name: 'Choose from Google Drive…' })).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Search cards and tokens' })).toBeNull()
+    expect(localStorage.getItem('mtg-typeahead.sheet')).toBeNull()
+  })
+})
+
+describe('a sheet that can’t be opened', () => {
+  async function blockedStart() {
+    const t = setup()
+    await t.start()
+    await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection']))
+    const book = t.sheets.books.get('sheet-1')!
+    t.sheets.books.delete('sheet-1')
+    t.queue.add(payload({ sheetId: 'sheet-1', sheetName: 'Tim MTG Collection' }))
+    const text = await screen.findByText(/“Tim MTG Collection”: This app can’t open the sheet/)
+    const banner = text.closest('p')!
+    expect(banner.textContent).toContain('1 entry is waiting for it.')
+    expect(within(banner).getByRole('button', { name: 'Choose from Google Drive…' })).toBeTruthy()
+    return { t, banner, restore: () => t.sheets.books.set('sheet-1', book) }
+  }
+
+  test('holds its entries behind a banner, and Try again sends them', async () => {
+    const { t, banner, restore } = await blockedStart()
+    expect(t.queue.getSnapshot().items[0].status).toBe('pending')
+    restore()
+    await t.user.click(within(banner).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(t.sheets.rows('sheet-1')).toHaveLength(1))
+    expect(screen.queryByText(/can’t open the sheet/)).toBeNull()
+  })
+
+  test('Don’t save them gives up on the waiting entries', async () => {
+    const { t, banner } = await blockedStart()
+    await t.user.click(within(banner).getByRole('button', { name: 'Don’t save them' }))
+    expect(t.queue.getSnapshot().items[0].status).toBe('failed')
+    expect(screen.queryByText(/can’t open the sheet/)).toBeNull()
+  })
+})
+
+describe('the Sheet menu', () => {
+  test('a sheet that can’t be made says why in the workspace, until dismissed', async () => {
+    const t = setup()
+    await t.start()
+    await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection']))
+    await t.user.selectOptions(t.menu(), 'Create a new sheet…')
+    const dialog = await screen.findByRole('dialog', { name: 'New collection sheet' })
+    t.sheets.failNext = [403]
+    await t.user.type(within(dialog).getByRole('textbox', { name: 'Name' }), '{Enter}')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('can’t open')
+    await t.user.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('after choosing from it, typing goes back to the search box', async () => {
+    const t = setup()
+    await t.start()
+    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    // Google's picker takes the focus while it's open.
+    ;(document.activeElement as HTMLElement).blur()
+    await t.answer(null)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search cards and tokens' })))
+  })
+})
+
+describe('deck settings from before sheets could be chosen', () => {
+  test('go to the first sheet opened, and no other', async () => {
+    localStorage.setItem('mtg-typeahead.deck', 'Hit List')
+    localStorage.setItem('mtg-typeahead.decks', '["Hit List"]')
+    const t = setup({ timTabs: ['Hit List'] })
+    await t.start()
+    const deckMenu = () => screen.getByRole('combobox', { name: 'Deck' }) as HTMLSelectElement
+    expect(deckMenu().value).toBe('Hit List')
+    expect(localStorage.getItem('mtg-typeahead.deck')).toBeNull()
+    expect(localStorage.getItem('mtg-typeahead.decks')).toBeNull()
+    expect(localStorage.getItem('mtg-typeahead.sheet.sheet-1.deck')).toBe('Hit List')
+
+    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
+    await waitFor(() => expect(t.menu().value).toBe('sheet-2'))
+    expect(deckMenu().value).toBe('Collection')
+    expect(within(deckMenu()).queryByRole('option', { name: 'Hit List' })).toBeNull()
+  })
+})
+
+describe('deck lists', () => {
+  test('a deck made in a sheet isn’t lost because the last sheet had a tab of that name', async () => {
+    // Made in Henry's sheet, and waiting for its first card to get a tab.
+    localStorage.setItem('mtg-typeahead.sheet.sheet-2.newDecks', '["Hit List"]')
+    const t = setup({ timTabs: ['Hit List'] })
+    await t.start()
+    await waitFor(() => expect(t.queue.getSnapshot().sheetDecks).toEqual(['Collection', 'Hit List']))
+
+    await t.user.selectOptions(t.menu(), 'Choose from Google Drive…')
+    await t.answer([{ id: 'sheet-2', name: 'Henry MTG Collection' }])
+    await waitFor(() => expect(t.queue.getSnapshot()).toMatchObject({ deckSheetId: 'sheet-2', sheetDecks: ['Collection'] }))
+    const deckMenu = screen.getByRole('combobox', { name: 'Deck' })
+    expect(within(deckMenu).getByRole('option', { name: 'Hit List' })).toBeTruthy()
+    expect(localStorage.getItem('mtg-typeahead.sheet.sheet-2.newDecks')).toBe('["Hit List"]')
   })
 })

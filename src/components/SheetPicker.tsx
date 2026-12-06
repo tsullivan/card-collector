@@ -14,10 +14,13 @@ export function SheetPicker({
   connection,
   sheet,
   onCreate,
+  onDone,
 }: {
   connection: Connection
   sheet: SheetRef
   onCreate: () => void
+  /** Sends typing back where it belongs, so letters don't choose from this menu. */
+  onDone: () => void
 }) {
   const sheets = [sheet, ...connection.recent.filter((s) => s.id !== sheet.id)]
   return (
@@ -30,8 +33,10 @@ export function SheetPicker({
         disabled={connection.busy}
         onChange={(e) => {
           const value = e.target.value
-          if (value === PICK) void connection.pickFromDrive()
-          else if (value === CREATE) onCreate()
+          // The new-sheet dialog takes focus itself, and gives it back when it closes.
+          if (value === CREATE) return onCreate()
+          onDone()
+          if (value === PICK) void connection.pickFromDrive().finally(onDone)
           else if (value === SWITCH) connection.switchAccount()
           else if (value === SIGN_OUT) connection.signOut()
           else {

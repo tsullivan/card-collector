@@ -78,6 +78,12 @@ mode. That's expected for a personal app: choose **Advanced**, then continue.
 - **Choose a sheet:** pick a spreadsheet in Google Drive, or **Create a new sheet**, which makes one
   with the `Collection` and `Log` tabs. The **Sheet** menu in the header switches sheets, chooses
   another, switches Google account, or signs out. Sheets used lately stay in the menu.
+- **Switching Google account** always goes back to choosing a sheet, so one person's cards can't go
+  into another's sheet. Each account sees only its own recent sheets.
+- **Sign out** forgets the sign-in on this page. It doesn't take away the app's access to the sheets
+  you chose, so they don't need choosing again. To remove that access, remove the app from the
+  third-party apps list in your Google Account's **Security** page. Expect to choose each sheet
+  again afterwards.
 - **When the sign-in ends** (about hourly), saving pauses and cards keep queuing. A red banner
   offers **Reconnect**, and the header shows how long is left. Google only allows a new sign-in
   from a click, so it can't be renewed in the background. Pressing Reconnect sends everything that
@@ -85,6 +91,9 @@ mode. That's expected for a personal app: choose **Advanced**, then continue.
 - **Decks are per sheet.** Each sheet has its own deck tabs, deck menu and selected deck.
 - A sheet someone else owns must be shared with that account as an **Editor** before it can be
   picked.
+- **If the app can't open a sheet** (deleted, unshared, or not chosen in this account's picker),
+  its entries wait behind a red banner. Entries for other sheets keep saving. The banner offers
+  **Choose from Google Drive…**, **Try again** and **Don't save them**.
 
 ### Moving from the Apps Script version
 
@@ -92,8 +101,11 @@ mode. That's expected for a personal app: choose **Advanced**, then continue.
 2. Sign in, then choose your existing sheet. Its rows, hidden `Key` column and `Log` history keep
    working, so adding to a card you already have still raises that row's quantity.
 3. Entries from before the change have no sheet recorded. They stay in Recent Entries, but can't be
-   undone or repeated from the app. Fix any of those rows in the sheet by hand.
-4. In the sheet's Apps Script editor, use **Deploy → Manage deployments → Archive**, so the old web
+   undone or repeated from the app. Fix any of those rows in the sheet by hand. Any that were still
+   waiting are marked not saved, so enter them again. One the old version may have saved says to
+   check the sheet instead.
+4. The deck you had selected carries over to the first sheet you open.
+5. In the sheet's Apps Script editor, use **Deploy → Manage deployments → Archive**, so the old web
    address and token stop working. The script and the app shouldn't both write to one sheet. Then
    `apps-script/` and the old `VITE_SHEETS_*` settings can be deleted.
 
@@ -109,12 +121,20 @@ mode. That's expected for a personal app: choose **Advanced**, then continue.
   the same batch, and Google applies a batch all or nothing. A retry that finds its ID in `Log`
   gets the first answer back, so nothing is counted twice, even if a reply was lost. Don't delete
   rows from `Log`.
+- If a save gets no answer at all (a timeout or a dropped connection), Google may still be applying
+  it. So the app waits 90 seconds from the first try before sending it again. If the retry then
+  finds the entry was applied twice, it says to check that card.
+- **Don't sort a deck tab, or insert or delete rows in it, while cards are saving.** The app finds
+  a card's row, then writes to that row number. If the rows move in between, another card's row
+  could be changed or deleted. After changing or deleting a row, the app reads it back. If it held
+  a different card, the entry says what to check.
 - Adding the same printing with the same finish, condition and language raises that row's quantity.
   The hidden `Key` column is how rows are matched, so leave it alone.
-- Saves are about two Sheets requests each. Google allows 60 reads and 60 writes a minute per
+- Saves are two or three Sheets requests each. Google allows 60 reads and 60 writes a minute per
   user, far more than typing cards uses. If it asks the app to slow down, entries wait and retry.
-- The app only writes to tabs with its header row (`Name … Key`), and never into another tab that
-  has your other data.
+- The app only writes to tabs with its header row (`Name … Key`), `Collection` included, or to empty
+  ones. It never writes into a tab that has your other data. If `Log` holds something else, nothing
+  is saved to that sheet until you rename that tab; the app then makes its own `Log`.
 - Don't edit a row by hand while its save is failing. If the app can't tell whether an interrupted
   change was applied, the entry says to check the row. It won't guess.
 - Queued entries belong to one browser and one address. Only one tab can enter cards at a time; a
