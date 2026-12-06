@@ -110,6 +110,30 @@ A script deployed before decks existed would put every card in Collection. So wh
 an old script, cards for other decks wait in the queue and a banner asks you to update it. Paste
 in the new `Code.gs`, deploy a new version, then choose **Sync decks from sheet**.
 
+### Moving cards between decks
+
+The script can move cards from one deck tab to another in a single request. The app doesn't use
+this yet; it's the base for moving and trading cards between decks later.
+
+```json
+{ "token": "…", "id": "move-2026-12-05-1", "op": "transfer",
+  "moves": [{ "from": "Henry - Box", "to": "Henry - Night Shift Deck",
+              "key": "<scryfall id>|nonfoil|NM|en", "quantity": 2 }] }
+```
+
+- `key` is the row's hidden **Key** column. Up to 100 moves per request, 1–999 cards each. Moves
+  can go both ways, so a trade is one request.
+- Everything is checked before anything is written. If a row is missing or has too few cards, the
+  reply is `missing_row` or `not_enough` and nothing changes.
+- A new row is a copy of the source row (set, links, price, First Added), with its own quantity.
+  A row the other tab already has gets the cards added. A source row that reaches 0 is deleted.
+  The tab is created if needed.
+- A success reply is `{ok: true, action: "transferred", cards, changes}`. `changes` lists each
+  row's quantity before and after.
+- The whole move is one Log row. If the script stops partway, the next request finishes it. A row
+  someone changed by hand in the meantime gives `needs_check`. As with other requests, sending the
+  same `id` again returns the first reply without moving anything twice.
+
 ## Keyboard
 
 Press `?` outside a text field, or use the header button, to see this in the app.
