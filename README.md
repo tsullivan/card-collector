@@ -153,9 +153,9 @@ seven days after they agree to it, so expect to see this screen again about week
 
 ### Decks
 
-The **Deck** menu under the title chooses where new cards go. Each deck is a tab with the
-same columns as `Collection`, which is the default deck. The app remembers the deck you chose for
-each sheet.
+The **Deck** menu at the top right, next to the save status, chooses where new cards go. Each deck
+is a tab with the same columns as `Collection`, which is the default deck. The app remembers the
+deck you chose for each sheet.
 
 - **New Deck…** asks for a name. The tab is made when the deck's first card is saved.
 - **Sync decks from sheet** matches the menu to the sheet: new deck tabs are added, and deleted ones
@@ -202,6 +202,8 @@ Press `?` outside a text field, or use the header button, to see this in the app
 | Keys | Action |
 |---|---|
 | `3x bolt`, `3 bolt` | Set the quantity (1–99). Backspace at the start removes it |
+| `soi`, `dom`, `msh` | List everything in a set: cards, then its tokens. The grid filter then matches names and numbers |
+| `bolt m10`, `m10 bolt` | Only that name's printings in that set |
 | `m10 146`, `tm10 1`, `plst CLB-187` | Find a printing by set and collector number |
 | Enter in search | Open the printings |
 | Arrows in the grid | Move the highlight |

@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 
 const SHORTCUTS: [string, string][] = [
   ['3x or 3, then a space', 'Set the quantity (1–99). Backspace at the start removes it'],
+  ['soi', 'List everything in a set'],
+  ['bolt m10', 'Only that name’s printings in that set'],
   ['m10 146', 'Find a printing by set and collector number'],
   ['↑ ↓', 'Move through suggestions'],
   ['Enter in search', 'Open the printings'],

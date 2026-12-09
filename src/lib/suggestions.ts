@@ -1,8 +1,8 @@
 /** What the search box offers, and which printings each choice opens. */
 import { colorNames, initialHighlight, powerToughness } from './cards.ts'
 import type { CardData } from './data/load.ts'
-import { comparePrintings, findBySetNumber } from './data/lookup.ts'
-import { normalize, searchNames } from './data/rank.ts'
+import { compareNumbers, comparePrintings, findBySetNumber } from './data/lookup.ts'
+import { groupNames, normalize, searchNames } from './data/rank.ts'
 import type { NameEntry } from './data/rank.ts'
 import { parentCode } from './data/sets.ts'
 import type { SetMap } from './data/sets.ts'
@@ -11,7 +11,10 @@ import { parseSetNumber } from './parseQuery.ts'
 
 export type Suggestion =
   | { type: 'lookup'; key: string; entry: NameEntry; printing: Printing }
-  | { type: 'name'; key: string; entry: NameEntry }
+  /** `set` is there when only that set's printings are offered. */
+  | { type: 'name'; key: string; entry: NameEntry; set?: string }
+  /** Everything in a set. */
+  | { type: 'set'; key: string; entry: NameEntry; set: string }
 
 export interface Suggestions {
   items: Suggestion[]
@@ -29,6 +32,58 @@ export function entryFor(data: CardData, printing: Printing): NameEntry | undefi
   return data.namesByKey.get(`card|${name}`)
 }
 
+const sortedCache = new WeakMap<NameEntry, Printing[]>()
+
+const setEntries = new WeakMap<Printing[], NameEntry>()
+
+/** A whole set as one grid: cards, then tokens, each in collector number order. */
+function setEntry(data: CardData, code: string, printings: Printing[]): NameEntry {
+  let entry = setEntries.get(printings)
+  if (!entry) {
+    const name = data.sets.get(code)?.name ?? code.toUpperCase()
+    entry = { key: `set|${code}`, name, kind: 'card', printings, norm: normalize(name), faceNorms: [] }
+    setEntries.set(printings, entry)
+    sortedCache.set(
+      entry,
+      [...printings].sort(
+        (a, b) =>
+          Number(a.kind === 'token') - Number(b.kind === 'token') ||
+          compareNumbers(a.num, b.num) ||
+          comparePrintings(a, b),
+      ),
+    )
+  }
+  return entry
+}
+
+const setNames = new WeakMap<Printing[], NameEntry[]>()
+
+/** Names within one set, each holding only that set's printings. */
+function namesIn(code: string, printings: Printing[]): NameEntry[] {
+  let names = setNames.get(printings)
+  if (!names) {
+    names = groupNames(printings).map((n) => ({ ...n, key: `${n.key}|${code}` }))
+    setNames.set(printings, names)
+  }
+  return names
+}
+
+/** Splits `bolt m10` or `m10 bolt` into the set code and the name part. */
+function splitSetCode(data: CardData, text: string) {
+  const words = text.split(/\s+/)
+  if (words.length < 2) return null
+  for (const at of [words.length - 1, 0]) {
+    const code = words[at].toLowerCase()
+    const printings = data.bySet.get(code)
+    if (printings) {
+      return { code, printings, name: words.filter((_, i) => i !== at).join(' ') }
+    }
+  }
+  return null
+}
+
+const asName = (entry: NameEntry): Suggestion => ({ type: 'name', key: entry.key, entry })
+
 export function suggest(data: CardData, text: string): Suggestions {
   const query = parseSetNumber(text)
   const hits: Suggestion[] = []
@@ -38,15 +93,35 @@ export function suggest(data: CardData, text: string): Suggestions {
       if (entry) hits.push({ type: 'lookup', key: `id|${printing.id}`, entry, printing })
     }
   }
-  const names: Suggestion[] = searchNames(data.names, text).map((entry) => ({
-    type: 'name',
-    key: entry.key,
-    entry,
-  }))
-  return { items: [...hits, ...names], noLookupMatch: !!query && !hits.length && !names.length }
-}
 
-const sortedCache = new WeakMap<NameEntry, Printing[]>()
+  // Names that hold the typed text as it is come before reading part of it as a set code.
+  const matches = searchNames(data.names, text)
+  const typed = normalize(text)
+  const code = text.toLowerCase()
+  const whole = data.bySet.get(code)
+  const split = splitSetCode(data, text)
+  const literal = (entry: NameEntry) =>
+    whole
+      ? entry.norm === typed || entry.faceNorms.includes(typed)
+      : ` ${entry.norm} `.includes(` ${typed} `)
+
+  const scoped: Suggestion[] = []
+  if (whole) {
+    scoped.push({ type: 'set', key: `set|${code}`, entry: setEntry(data, code, whole), set: code })
+  } else if (split) {
+    for (const entry of searchNames(namesIn(split.code, split.printings), split.name)) {
+      scoped.push({ type: 'name', key: entry.key, entry, set: split.code })
+    }
+  }
+
+  const items = [
+    ...hits,
+    ...matches.filter(literal).map(asName),
+    ...scoped,
+    ...matches.filter((m) => !literal(m)).map(asName),
+  ]
+  return { items, noLookupMatch: !!query && !items.length }
+}
 
 export function sortedPrintings(entry: NameEntry): Printing[] {
   let sorted = sortedCache.get(entry)
@@ -71,19 +146,27 @@ export function firstPrinting(
 /**
  * The grid filter. Every term must match the set code, parent set code, set
  * name or collector number; for tokens, also power/toughness or a color.
+ * In a whole-set grid (`byName`), the card's name instead of the set's.
  */
-export function filterPrintings(printings: Printing[], filter: string, sets: SetMap): Printing[] {
+export function filterPrintings(
+  printings: Printing[],
+  filter: string,
+  sets: SetMap,
+  byName = false,
+): Printing[] {
   const terms = filter.toLowerCase().split(/\s+/).filter(Boolean)
   if (!terms.length) return printings
   return printings.filter((p) => {
     const parent = parentCode(p.set, sets)
-    const setName = ` ${normalize(sets.get(p.set)?.name ?? '')}`
+    const label = ` ${normalize(byName ? p.name : (sets.get(p.set)?.name ?? ''))}`
     const num = p.num.toLowerCase()
     return terms.every((term) => {
       const word = normalize(term)
-      if (p.set.startsWith(term) || parent?.startsWith(term) || num.startsWith(term)) return true
+      // Every printing in a set grid has the same set code, so it can't narrow anything.
+      if (!byName && (p.set.startsWith(term) || parent?.startsWith(term))) return true
+      if (num.startsWith(term)) return true
       // "1/1" is power/toughness, not two words of a set name.
-      if (!term.includes('/') && word && setName.includes(` ${word}`)) return true
+      if (!term.includes('/') && word && label.includes(` ${word}`)) return true
       return !!p.faces?.some(
         (face) =>
           powerToughness(face) === term ||

@@ -1,5 +1,5 @@
 /** Printings of one name, and set + collector number lookup. */
-import { tokenSetCodeFor } from './sets.ts'
+import { parentCode, tokenSetCodeFor } from './sets.ts'
 import type { SetMap } from './sets.ts'
 import type { Printing } from './types.ts'
 
@@ -27,6 +27,22 @@ export function buildSetNumberIndex(printings: Printing[]): SetNumberIndex {
     const list = index.get(key)
     if (list) list.push(printing)
     else index.set(key, [printing])
+  }
+  return index
+}
+
+/** Printings by set code. A token is also listed under its parent set. */
+export function buildSetIndex(printings: Printing[], sets: SetMap): Map<string, Printing[]> {
+  const index = new Map<string, Printing[]>()
+  const add = (code: string, printing: Printing) => {
+    const list = index.get(code)
+    if (list) list.push(printing)
+    else index.set(code, [printing])
+  }
+  for (const printing of printings) {
+    add(printing.set, printing)
+    const parent = printing.kind === 'token' ? parentCode(printing.set, sets) : undefined
+    if (parent && parent !== printing.set) add(parent, printing)
   }
   return index
 }

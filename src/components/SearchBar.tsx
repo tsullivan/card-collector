@@ -19,7 +19,7 @@ interface Props {
   onFocus: () => void
 }
 
-function KindTag({ kind }: { kind: 'card' | 'token' }) {
+function KindTag({ kind }: { kind: 'card' | 'token' | 'set' }) {
   return (
     <span
       className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${
@@ -28,7 +28,7 @@ function KindTag({ kind }: { kind: 'card' | 'token' }) {
           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
       }`}
     >
-      {kind === 'token' ? 'Token' : 'Card'}
+      {{ card: 'Card', token: 'Token', set: 'Set' }[kind]}
     </span>
   )
 }
@@ -83,7 +83,7 @@ export function SearchBar(props: Props) {
           autoComplete="off"
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent py-2.5 text-lg outline-none"
-          placeholder="Name, or set and number (m10 146). Prefix a quantity: 3x bolt"
+          placeholder="Name, set code, or both. Also m10 146, or 3x bolt"
           value={text}
           onChange={(e) => props.onChange(e.target.value)}
           onKeyDown={onKeyDown}
@@ -127,9 +127,22 @@ export function SearchBar(props: Props) {
                 </span>
                 <KindTag kind={item.printing.kind} />
               </>
+            ) : item.type === 'set' ? (
+              <>
+                <span>
+                  {item.entry.name}
+                  <span className="ml-2 text-sm opacity-85">
+                    {item.set.toUpperCase()} · all {item.entry.printings.length}
+                  </span>
+                </span>
+                <KindTag kind="set" />
+              </>
             ) : (
               <>
-                <span>{item.entry.name}</span>
+                <span>
+                  {item.entry.name}
+                  {item.set && <span className="ml-2 text-sm opacity-85">{item.set.toUpperCase()} only</span>}
+                </span>
                 <KindTag kind={item.entry.kind} />
               </>
             )}

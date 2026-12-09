@@ -3,7 +3,7 @@ import { indexFile, printing, setMap, token } from '../../test/fixtures.ts'
 import { initialHighlight, defaultFinish, defaultLanguage, isRegular, languageChoices, priceFor, variantBadges } from '../cards.ts'
 import { backoffDelay } from '../backoff.ts'
 import { parseQuery } from '../parseQuery.ts'
-import { filterPrintings, suggest } from '../suggestions.ts'
+import { filterPrintings, sortedPrintings, suggest } from '../suggestions.ts'
 import { sameSetVersions, versionLabel } from '../versions.ts'
 import { DATA_ERROR_MESSAGE, loadCardData, prepareCardData } from './load.ts'
 import { buildSetNumberIndex, comparePrintings, findBySetNumber } from './lookup.ts'
@@ -276,5 +276,56 @@ describe('cards and sets', () => {
     expect(backoffDelay(0, () => 1)).toBe(1000)
     expect(backoffDelay(3, () => 0)).toBe(4000)
     expect(backoffDelay(20, () => 1)).toBe(30_000)
+  })
+})
+
+describe('set code search', () => {
+  const data = prepareCardData({
+    ...indexFile([
+      printing('m10', '146', 'Lightning Bolt'),
+      printing('m10', '2', 'Angel of Mercy'),
+      printing('lea', '161', 'Lightning Bolt'),
+      printing('one', '5', 'Ring Mouse'),
+      printing('ltr', '246', 'The One Ring'),
+      token('tm10', '1', 'Avatar'),
+    ]),
+  })
+  const found = (text: string) =>
+    suggest(data, text).items.map((i) => {
+      const set = i.type !== 'lookup' && i.set ? ` [${i.set}]` : ''
+      return `${i.type} ${i.entry.name}${set}`
+    })
+
+  test('a set code lists the set, cards in number order before tokens', () => {
+    const [first] = suggest(data, 'M10').items
+    expect(first).toMatchObject({ type: 'set', set: 'm10' })
+    expect(sortedPrintings(first.entry).map((p) => p.name)).toEqual([
+      'Angel of Mercy',
+      'Lightning Bolt',
+      'Avatar',
+    ])
+  })
+
+  test('a name lists every set; a name and a code, only that set', () => {
+    const [all] = suggest(data, 'lightning bolt').items
+    expect(all.entry.printings).toHaveLength(2)
+    for (const text of ['lightning bolt m10', 'm10 bolt']) {
+      const [only] = suggest(data, text).items
+      expect(only).toMatchObject({ type: 'name', set: 'm10' })
+      expect(only.entry.printings.map((p) => p.set)).toEqual(['m10'])
+    }
+    expect(found('avatar m10')).toEqual(['name Avatar [m10]'])
+  })
+
+  test('a name containing a set code comes before the set reading', () => {
+    expect(found('one ring')).toEqual(['name The One Ring', 'name Ring Mouse [one]'])
+  })
+
+  test('the whole-set filter matches names and numbers', () => {
+    const [set] = suggest(data, 'm10').items
+    const filter = (text: string) =>
+      filterPrintings(sortedPrintings(set.entry), text, data.sets, true).map((p) => p.name)
+    expect(filter('angel')).toEqual(['Angel of Mercy'])
+    expect(filter('146')).toEqual(['Lightning Bolt'])
   })
 })

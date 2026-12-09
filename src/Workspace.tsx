@@ -7,6 +7,7 @@ import { DeckPicker } from './components/DeckPicker.tsx'
 import { EntryDetails } from './components/EntryDetails.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
 import { HelpPopover } from './components/HelpPopover.tsx'
+import { Logo } from './components/Logo.tsx'
 import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
 import { RecentEntries } from './components/RecentEntries.tsx'
@@ -49,6 +50,8 @@ interface GridStage {
   entry: NameEntry
   /** From a set + number lookup. */
   hitId?: string
+  /** Everything in a set, not one card's printings. */
+  wholeSet: boolean
   /** The preferred set when the grid opened. */
   preferred: string | null
   filter: string
@@ -205,13 +208,28 @@ export function Workspace({
   const columnsRef = useRef(1)
   const [preloader] = useState(() => new ImagePreloader())
 
+  // The search box stays at the top of its column, and the grid's header sticks just below it.
+  // Its height changes with zoom and wrapping, so measure it into `--search-height` for them.
+  const searchAreaRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const area = searchAreaRef.current
+    if (!area) return
+    const measure = () => area.parentElement?.style.setProperty('--search-height', `${area.offsetHeight}px`)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [])
+
   const suggestions = useNameSearch(data, text)
 
   const sorted = grid ? sortedPrintings(grid.entry) : null
   const gridFilter = grid?.filter ?? ''
+  const wholeSet = !!grid?.wholeSet
   const visible = useMemo(
-    () => (sorted && data ? filterPrintings(sorted, gridFilter, data.sets) : []),
-    [sorted, gridFilter, data],
+    () => (sorted && data ? filterPrintings(sorted, gridFilter, data.sets, wholeSet) : []),
+    [sorted, gridFilter, data, wholeSet],
   )
 
   // What Enter will add (grid), or what the grid would highlight first (search).
@@ -276,7 +294,9 @@ export function Workspace({
     setGrid({
       entry: suggestion.entry,
       hitId: suggestion.type === 'lookup' ? suggestion.printing.id : undefined,
-      preferred,
+      wholeSet: suggestion.type === 'set',
+      // A grid already limited to one set has no use for the preferred one.
+      preferred: suggestion.type !== 'lookup' && suggestion.set ? null : preferred,
       filter: '',
       chosenId: null,
     })
@@ -387,14 +407,29 @@ export function Workspace({
   return (
     // Exactly one window tall, so the page never scrolls; the areas inside do.
     // `overflow-clip` also stops focus or `scrollIntoView` from shifting the page.
-    <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-3 pb-2">
-      <header className="mb-3 flex flex-col gap-y-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-xl font-bold">Card Collector MTG</h1>
-          <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
-          <div className="ml-auto flex items-center gap-x-4">
-            {connection && <AccountStatus connection={connection} />}
-            <SaveIndicator state={queueState} />
+    <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-5 pb-2">
+      {/*
+        One row; it only wraps when the window is too narrow to fit it. The text shares the logo's
+        baseline (the logo's bottom edge), and the round buttons centre on the text.
+      */}
+      <header className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <Logo />
+        <DataStatus sourceUpdatedAt={data?.sourceUpdatedAt ?? null} checkedAt={cards.checkedAt} />
+        <div className="ml-auto flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          {connection && <AccountStatus connection={connection} />}
+          <DeckPicker
+            decks={decks.decks}
+            deck={decks.deck}
+            syncing={syncing}
+            onSelect={selectDeck}
+            onNew={() => setNewDeckOpen(true)}
+            onSync={() => {
+              void syncDecks()
+              focusTyping()
+            }}
+          />
+          <SaveIndicator state={queueState} />
+          <div className="flex items-center gap-x-4 self-center">
             {connection && (
               <SheetMenu
                 connection={connection}
@@ -410,17 +445,6 @@ export function Workspace({
             />
           </div>
         </div>
-        <DeckPicker
-          decks={decks.decks}
-          deck={decks.deck}
-          syncing={syncing}
-          onSelect={selectDeck}
-          onNew={() => setNewDeckOpen(true)}
-          onSync={() => {
-            void syncDecks()
-            focusTyping()
-          }}
-        />
       </header>
       {cards.error && (
         <p role="alert" className="mb-2 rounded-md bg-red-100 px-3 py-2 text-red-900 dark:bg-red-950 dark:text-red-100">
@@ -442,7 +466,8 @@ export function Workspace({
         onRetrySheet={(id) => queue.retrySheet(id)}
         onAbandonSheet={(id) => queue.abandonSheet(id)}
       />
-      <p aria-live="polite" className="mb-1 min-h-6 text-sm text-muted">
+      {/* Exactly one line kept free, so the page doesn't move when a message appears. */}
+      <p aria-live="polite" className="min-h-lh text-sm text-muted">
         {message}
       </p>
 
@@ -451,41 +476,52 @@ export function Workspace({
         The scrolling areas are `relative` so that they contain screen-reader-only
         text, and padded so that focus rings and the panel's flash aren't cut off.
       */}
-      <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_24rem] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
+      <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_var(--sidebar-width)] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
         <main className="relative p-1 md:min-h-0 md:overflow-y-auto">
-          <SearchBar
-            data={data}
-            loading={!data && !cards.error}
-            inputRef={searchRef}
-            text={text}
-            qty={qty}
-            suggestions={suggestions}
-            active={active}
-            open={!grid}
-            onChange={(value) => {
-              const parsed = parseQuantity(value)
-              if (parsed.qty !== null) setQty(parsed.qty)
-              setText(parsed.text)
-              setActive(0)
-              setMessage('')
-              if (grid) setGrid(null)
-            }}
-            onActiveChange={setActive}
-            onAccept={accept}
-            onRemoveQty={() => setQty(null)}
-            onClear={() => {
-              setText('')
-              setQty(null)
-              setActive(0)
-            }}
-            onFocus={() => {
-              if (grid) backToSearch()
-            }}
-          />
+          {/*
+            `-top-1` covers the column's padding, so tiles can't show above the search box. The
+            shadow, in the page colour, covers the pixel that rounding can leave above it at some
+            zoom levels and screens.
+          */}
+          <div
+            ref={searchAreaRef}
+            className="sticky -top-1 z-10 -mt-1 bg-slate-50 pt-1 shadow-[0_-0.25rem_0_var(--color-slate-50)] dark:bg-slate-950 dark:shadow-[0_-0.25rem_0_var(--color-slate-950)]"
+          >
+            <SearchBar
+              data={data}
+              loading={!data && !cards.error}
+              inputRef={searchRef}
+              text={text}
+              qty={qty}
+              suggestions={suggestions}
+              active={active}
+              open={!grid}
+              onChange={(value) => {
+                const parsed = parseQuantity(value)
+                if (parsed.qty !== null) setQty(parsed.qty)
+                setText(parsed.text)
+                setActive(0)
+                setMessage('')
+                if (grid) setGrid(null)
+              }}
+              onActiveChange={setActive}
+              onAccept={accept}
+              onRemoveQty={() => setQty(null)}
+              onClear={() => {
+                setText('')
+                setQty(null)
+                setActive(0)
+              }}
+              onFocus={() => {
+                if (grid) backToSearch()
+              }}
+            />
+          </div>
           {data && grid && (
             <PrintingGrid
               key={grid.entry.key}
               title={grid.entry.name}
+              wholeSet={wholeSet}
               printings={visible}
               total={grid.entry.printings.length}
               sets={data.sets}

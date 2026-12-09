@@ -8,10 +8,12 @@ interface TileProps {
   printing: Printing
   set: SetInfo | undefined
   selected: boolean
+  /** For grids of different cards. */
+  showName: boolean
   onSelect: (id: string) => void
 }
 
-const Tile = memo(function Tile({ printing, set, selected, onSelect }: TileProps) {
+const Tile = memo(function Tile({ printing, set, selected, showName, onSelect }: TileProps) {
   const image = printing.images[0]
   const badges = variantBadges(printing)
   const details = tokenDetails(printing)
@@ -22,8 +24,8 @@ const Tile = memo(function Tile({ printing, set, selected, onSelect }: TileProps
       role="option"
       aria-selected={selected}
       aria-label={[printing.name, set?.name, code, ...badges].filter(Boolean).join(', ')}
-      // The top margin keeps a highlighted tile clear of the sticky header.
-      className="cursor-pointer scroll-mx-2 scroll-mt-[calc(var(--header-height,3rem)+0.5rem)] scroll-mb-2 rounded-lg border-2 border-transparent p-1 [contain-intrinsic-size:auto_240px] [content-visibility:auto] aria-selected:border-indigo-500 aria-selected:bg-indigo-500/15"
+      // The top margin keeps a highlighted tile clear of the sticky search box and header.
+      className="cursor-pointer scroll-mx-2 scroll-mt-[calc(var(--search-height,0px)+var(--header-height,3rem)+0.5rem)] scroll-mb-2 rounded-lg border-2 border-transparent p-1 [contain-intrinsic-size:auto_240px] [content-visibility:auto] aria-selected:border-indigo-500 aria-selected:bg-indigo-500/15"
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onSelect(printing.id)}
     >
@@ -38,6 +40,7 @@ const Tile = memo(function Tile({ printing, set, selected, onSelect }: TileProps
         )}
         <span className="truncate">{code}</span>
       </div>
+      {showName && <div className="truncate text-sm">{printing.name}</div>}
       {details.length > 0 && (
         <div className="text-xs text-muted">
           {details.length > 1 && <div className="font-semibold">Double-faced</div>}
@@ -80,6 +83,8 @@ interface Props {
   columnsRef: RefObject<number>
   preferred: string | null
   onFilterChange: (value: string) => void
+  /** Everything in one set, rather than one card's printings. */
+  wholeSet: boolean
   onHighlight: (id: string) => void
   onAdd: () => void
   onEditDetails: () => void
@@ -146,8 +151,9 @@ export function PrintingGrid(props: Props) {
 
   return (
     <section aria-label="Printings" className="mt-3">
-      {/* `-top-1` covers the column's padding, so tiles can't show above the header. */}
-      <div ref={headerRef} className="sticky -top-1 z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
+      {/* Sticks just below the search box (Workspace measures `--search-height`), which itself sits a
+          quarter rem above the column's top to cover its padding. */}
+      <div ref={headerRef} className="sticky top-[calc(var(--search-height,0px)-0.25rem)] z-10 flex flex-wrap items-center gap-2 bg-slate-50 py-2 dark:bg-slate-950">
         <h2 className="font-semibold">{props.title}</h2>
         <span className="text-sm text-muted">
           {printings.length === props.total
@@ -172,7 +178,7 @@ export function PrintingGrid(props: Props) {
           autoComplete="off"
           spellCheck={false}
           className="ml-auto w-56 rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
-          placeholder="Filter: set, number, 1/1, red"
+          placeholder={props.wholeSet ? 'Filter: name, number, 1/1' : 'Filter: set, number, 1/1, red'}
           value={filter}
           onChange={(e) => props.onFilterChange(e.target.value)}
           onKeyDown={onKeyDown}
@@ -192,6 +198,7 @@ export function PrintingGrid(props: Props) {
             printing={p}
             set={props.sets.get(p.set)}
             selected={p.id === highlightedId}
+            showName={props.wholeSet}
             onSelect={props.onHighlight}
           />
         ))}

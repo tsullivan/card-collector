@@ -16,7 +16,7 @@ interface Props {
 /** Which deck new cards go to, plus making a deck and syncing the list. */
 export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Props) {
   return (
-    <label className="flex items-center gap-1.5 text-sm">
+    <label className="flex items-baseline gap-1.5 text-sm">
       <span>Deck</span>
       <select
         className={`${CONTROL_CLASS} w-auto max-w-56`}

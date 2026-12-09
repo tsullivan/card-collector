@@ -1,11 +1,11 @@
 /** Fetches, checks and groups the card index. */
-import { buildSetNumberIndex } from './lookup.ts'
+import { buildSetIndex, buildSetNumberIndex } from './lookup.ts'
 import type { SetNumberIndex } from './lookup.ts'
 import { groupNames } from './rank.ts'
 import type { NameEntry } from './rank.ts'
 import type { SetMap } from './sets.ts'
 import { SCHEMA_VERSION } from './types.ts'
-import type { IndexFile, StatusFile } from './types.ts'
+import type { IndexFile, Printing, StatusFile } from './types.ts'
 
 export const DATA_ERROR_MESSAGE = 'Card data missing or invalid. Run `npm run data`, then reload.'
 
@@ -14,16 +14,20 @@ export interface CardData {
   namesByKey: ReadonlyMap<string, NameEntry>
   sets: SetMap
   bySetNumber: SetNumberIndex
+  /** What each set code lists: its printings, plus tokens from its token sets. */
+  bySet: ReadonlyMap<string, Printing[]>
   sourceUpdatedAt: string
 }
 
 export function prepareCardData(index: IndexFile): CardData {
   const names = groupNames(index.printings)
+  const sets = new Map(index.sets.map((s) => [s.code, s]))
   return {
     names,
     namesByKey: new Map(names.map((n) => [n.key, n])),
-    sets: new Map(index.sets.map((s) => [s.code, s])),
+    sets,
     bySetNumber: buildSetNumberIndex(index.printings),
+    bySet: buildSetIndex(index.printings, sets),
     sourceUpdatedAt: index.sourceUpdatedAt,
   }
 }

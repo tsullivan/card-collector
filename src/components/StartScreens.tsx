@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { Connection } from '../hooks/useConnection.ts'
+import { Logo } from './Logo.tsx'
 import { Modal } from './Modal.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 
@@ -11,7 +12,7 @@ const SECONDARY =
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto mt-16 max-w-xl px-4">
-      <h1 className="text-xl font-bold">Card Collector MTG</h1>
+      <Logo />
       {children}
     </main>
   )
