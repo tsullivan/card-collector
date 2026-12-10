@@ -1,0 +1,386 @@
+/** Search and build: search → grid → details, then add to the selected deck. */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
+import { Columns } from './components/Columns.tsx'
+import { ConfirmRepeat } from './components/ConfirmRepeat.tsx'
+import { EntryDetails } from './components/EntryDetails.tsx'
+import { EntryPanel } from './components/EntryPanel.tsx'
+import { PrintingGrid } from './components/PrintingGrid.tsx'
+import { RecentEntries } from './components/RecentEntries.tsx'
+import { SearchBar } from './components/SearchBar.tsx'
+import type { CardDataState } from './hooks/useCardData.ts'
+import { useHotkeys } from './hooks/useHotkeys.ts'
+import { useNameSearch } from './hooks/useNameSearch.ts'
+import { usePanelImage } from './hooks/usePanelImage.ts'
+import type { SheetRef } from './hooks/useSheets.ts'
+import {
+  CONDITIONS,
+  defaultFinish,
+  defaultLanguage,
+  initialHighlight,
+  nextFinish,
+} from './lib/cards.ts'
+import type { Condition } from './lib/cards.ts'
+import { findById } from './lib/data/lookup.ts'
+import { deckSuffix } from './lib/decks.ts'
+import type { NameEntry } from './lib/data/rank.ts'
+import { preferredSetFor } from './lib/data/sets.ts'
+import type { Finish, Printing } from './lib/data/types.ts'
+import { buildPayload } from './lib/entryPayload.ts'
+import type { EntrySettings } from './lib/entryPayload.ts'
+import { parseQuantity } from './lib/parseQuery.ts'
+import { ImagePreloader } from './lib/preload.ts'
+import { readPref, writePref } from './lib/prefs.ts'
+import { recentEntries } from './lib/sheets/queue.ts'
+import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
+import type { EntryPayload } from './lib/sheets/transport.ts'
+import { filterPrintings, firstPrinting, sortedPrintings } from './lib/suggestions.ts'
+import type { Suggestion } from './lib/suggestions.ts'
+
+interface GridStage {
+  entry: NameEntry
+  /** From a set + number lookup. */
+  hitId?: string
+  /** Everything in a set, not one card's printings. */
+  wholeSet: boolean
+  /** The preferred set when the grid opened. */
+  preferred: string | null
+  filter: string
+  /** Set once you move the highlight yourself. */
+  chosenId: string | null
+}
+
+interface Choice<T> {
+  printingId: string
+  value: T
+}
+
+function savedCondition(): Condition {
+  const saved = readPref('condition') as Condition | null
+  return saved && CONDITIONS.includes(saved) ? saved : 'NM'
+}
+
+export function BuildMode({
+  cards,
+  queue,
+  queueState,
+  sheet,
+  deck,
+  focusTypingRef,
+  dialogOpen,
+  onMessage,
+  onToggleHelp,
+}: {
+  cards: CardDataState
+  queue: SheetQueue
+  queueState: QueueState
+  /** The spreadsheet new cards go to. */
+  sheet: SheetRef
+  /** The deck new cards go to. */
+  deck: string
+  /** Set to this mode's way of sending typing back to its search box or filter. */
+  focusTypingRef: RefObject<() => void>
+  /** A dialog the workspace owns is open, so page shortcuts wait. */
+  dialogOpen: boolean
+  onMessage: (message: string) => void
+  onToggleHelp: () => void
+}) {
+  const { data } = cards
+
+  const [text, setText] = useState('')
+  const [qty, setQty] = useState<number | null>(null)
+  const [active, setActive] = useState(0)
+  const [grid, setGrid] = useState<GridStage | null>(null)
+  const [condition, setCondition] = useState(savedCondition)
+  const [language, setLanguage] = useState(() => readPref('language') ?? 'en')
+  const [preferred, setPreferred] = useState(() => readPref('preferredSet'))
+  const [finishChoice, setFinishChoice] = useState<Choice<Finish> | null>(null)
+  const [languageChoice, setLanguageChoice] = useState<Choice<string> | null>(null)
+  const [added, setAdded] = useState(0)
+  const [detailsId, setDetailsId] = useState<string | null>(null)
+  const [repeatId, setRepeatId] = useState<string | null>(null)
+
+  const searchRef = useRef<HTMLInputElement>(null)
+  const filterRef = useRef<HTMLInputElement>(null)
+  const quantityRef = useRef<HTMLInputElement>(null)
+  const columnsRef = useRef(1)
+  const [preloader] = useState(() => new ImagePreloader())
+
+  const suggestions = useNameSearch(data, text)
+
+  const sorted = grid ? sortedPrintings(grid.entry) : null
+  const gridFilter = grid?.filter ?? ''
+  const wholeSet = !!grid?.wholeSet
+  const visible = useMemo(
+    () => (sorted && data ? filterPrintings(sorted, gridFilter, data.sets, wholeSet) : []),
+    [sorted, gridFilter, data, wholeSet],
+  )
+
+  // What Enter will add (grid), or what the grid would highlight first (search).
+  let printing: Printing | null = null
+  if (data && grid) {
+    printing =
+      visible.find((p) => p.id === grid.chosenId) ??
+      visible[initialHighlight(visible, data.sets, { hitId: grid.hitId, preferred: grid.preferred })] ??
+      null
+  } else if (data && suggestions.items[active]) {
+    printing = firstPrinting(data, suggestions.items[active], preferred)
+  }
+  const printingId = printing?.id ?? null
+
+  const image = usePanelImage(printing)
+
+  const settings: EntrySettings | null = printing && {
+    qty: qty ?? 1,
+    finish:
+      finishChoice?.printingId === printing.id ? finishChoice.value : defaultFinish(printing),
+    condition,
+    language:
+      languageChoice?.printingId === printing.id
+        ? languageChoice.value
+        : defaultLanguage(printing, language),
+  }
+
+  useEffect(() => {
+    if (!grid) {
+      preloader.want([])
+      return
+    }
+    const index = visible.findIndex((p) => p.id === printingId)
+    if (index < 0) return
+    const cols = columnsRef.current
+    const offsets = cols > 1 ? [1, -1, cols, -cols] : [1, -1]
+    preloader.want(offsets.flatMap((o) => visible[index + o]?.images.map((i) => i.large) ?? []))
+  }, [grid, visible, printingId, preloader])
+
+  const focusSearch = () => searchRef.current?.focus()
+  /** Where typing goes: the grid's filter while it's open, otherwise search. */
+  const focusTyping = () => (grid ? filterRef : searchRef).current?.focus()
+  useLayoutEffect(() => {
+    focusTypingRef.current = focusTyping
+  })
+
+  // Focus search once the grid has gone.
+  const wantSearchFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!grid && wantSearchFocus.current) {
+      wantSearchFocus.current = false
+      focusSearch()
+    }
+  })
+
+  const backToSearch = () => {
+    wantSearchFocus.current = true
+    setGrid(null)
+    setFinishChoice(null)
+    setLanguageChoice(null)
+  }
+
+  const accept = (suggestion: Suggestion) => {
+    onMessage('')
+    setGrid({
+      entry: suggestion.entry,
+      hitId: suggestion.type === 'lookup' ? suggestion.printing.id : undefined,
+      wholeSet: suggestion.type === 'set',
+      // A grid already limited to one set has no use for the preferred one.
+      preferred: suggestion.type !== 'lookup' && suggestion.set ? null : preferred,
+      filter: '',
+      chosenId: null,
+    })
+  }
+
+  /** Queues an entry, however it was made. False if it couldn't be stored. */
+  const enqueue = (payload: EntryPayload, source: Printing | null): boolean => {
+    if (!queue.add(payload)) return false
+    if (data && source) {
+      const nextPreferred = preferredSetFor(source, data.sets)
+      setPreferred(nextPreferred)
+      writePref('preferredSet', nextPreferred)
+    }
+    setAdded((n) => n + 1)
+    onMessage(`Added ${payload.quantity}× ${payload.name}${deckSuffix(payload.deck, 'to')}`)
+    return true
+  }
+
+  const add = () => {
+    if (!data || !printing || !settings) return
+    if (!enqueue(buildPayload(printing, data.sets, settings, {
+          deck,
+          sheetId: sheet.id,
+          sheetName: sheet.name,
+        }), printing)) {
+      onMessage('Not added: the save queue couldn’t be stored.')
+      return
+    }
+    setText('')
+    setQty(null)
+    setActive(0)
+    backToSearch()
+  }
+
+  const describe = (p: EntryPayload) =>
+    `${p.quantity}× ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber})${deckSuffix(p.deck, 'from')}`
+
+  const undoLast = () => {
+    const item = queue.undoLast()
+    onMessage(item ? `Undoing ${describe(item.payload)}` : 'Nothing to undo')
+  }
+
+  const undo = (id: string) => {
+    const item = queueState.items.find((i) => i.id === id)
+    if (item && queue.undo(id)) onMessage(`Undoing ${describe(item.payload)}`)
+    focusTyping()
+  }
+
+  const chooseFinish = (value: Finish) => {
+    if (printing) setFinishChoice({ printingId: printing.id, value })
+  }
+
+  // Looked up on each render, so a dialog follows its entry's save status.
+  const entries = detailsId || repeatId ? recentEntries(queueState.items) : []
+  const detailsEntry = entries.find((e) => e.item.id === detailsId)
+  const repeatEntry = entries.find((e) => e.item.id === repeatId)
+  // Old entries are trimmed from history; don't keep pointing at one.
+  if (detailsId && !detailsEntry) setDetailsId(null)
+  if (repeatId && !repeatEntry) setRepeatId(null)
+
+  const printingOf = (p: EntryPayload): Printing | null =>
+    (data && findById(data.bySetNumber, p.set, p.collectorNumber, p.scryfallId)) || null
+
+  useHotkeys({
+    suspended: !!detailsEntry || !!repeatEntry || dialogOpen,
+    undo: undoLast,
+    focusSearch: () => {
+      if (grid) backToSearch()
+      else focusSearch()
+    },
+    toggleHelp: onToggleHelp,
+    cycleFinish: () => {
+      if (printing && settings) chooseFinish(nextFinish(printing, settings.finish))
+    },
+  })
+
+  return (
+    <>
+      <Columns
+        search={
+          <SearchBar
+            data={data}
+            loading={!data && !cards.error}
+            inputRef={searchRef}
+            text={text}
+            qty={qty}
+            suggestions={suggestions}
+            active={active}
+            open={!grid}
+            onChange={(value) => {
+              const parsed = parseQuantity(value)
+              if (parsed.qty !== null) setQty(parsed.qty)
+              setText(parsed.text)
+              setActive(0)
+              onMessage('')
+              if (grid) setGrid(null)
+            }}
+            onActiveChange={setActive}
+            onAccept={accept}
+            onRemoveQty={() => setQty(null)}
+            onClear={() => {
+              setText('')
+              setQty(null)
+              setActive(0)
+            }}
+            onFocus={() => {
+              if (grid) backToSearch()
+            }}
+          />
+        }
+        main={
+          data &&
+          grid && (
+            <PrintingGrid
+              key={grid.entry.key}
+              title={grid.entry.name}
+              wholeSet={wholeSet}
+              printings={visible}
+              total={grid.entry.printings.length}
+              sets={data.sets}
+              highlightedId={printingId}
+              filter={grid.filter}
+              filterRef={filterRef}
+              columnsRef={columnsRef}
+              preferred={grid.preferred}
+              onFilterChange={(filter) => setGrid((g) => g && { ...g, filter })}
+              onHighlight={(id) => setGrid((g) => g && { ...g, chosenId: id })}
+              onAdd={add}
+              onEditDetails={() => quantityRef.current?.focus()}
+              onBack={backToSearch}
+              onClearPreferred={() => {
+                setPreferred(null)
+                writePref('preferredSet', null)
+                setGrid((g) => g && { ...g, preferred: null })
+              }}
+            />
+          )
+        }
+        aside={
+          <>
+            <EntryPanel
+              printing={printing}
+              sets={data?.sets ?? null}
+              settings={settings}
+              imageStatus={image.status}
+              onImageLoad={image.onLoad}
+              onImageError={image.onError}
+              added={added}
+              quantityRef={quantityRef}
+              onQuantity={setQty}
+              onFinish={chooseFinish}
+              onCondition={(value) => {
+                setCondition(value)
+                writePref('condition', value)
+              }}
+              onLanguage={(value) => {
+                if (!printing) return
+                setLanguageChoice({ printingId: printing.id, value })
+                // A non-English printing doesn't change the saved preference.
+                if (printing.lang === 'en') {
+                  setLanguage(value)
+                  writePref('language', value)
+                }
+              }}
+              onAdd={add}
+              onBack={focusTyping}
+            />
+            <RecentEntries
+              items={queueState.items}
+              currentSheetId={sheet.id}
+              onOpen={setDetailsId}
+              onRepeat={setRepeatId}
+              onUndo={undo}
+              onRetry={(id) => queue.retry(id)}
+              onDismiss={(id) => queue.dismiss(id)}
+            />
+          </>
+        }
+      />
+      {detailsEntry && (
+        <EntryDetails
+          key={detailsEntry.item.id}
+          entry={detailsEntry}
+          printing={printingOf(detailsEntry.item.payload)}
+          onClose={() => setDetailsId(null)}
+        />
+      )}
+      {repeatEntry && (
+        <ConfirmRepeat
+          key={repeatEntry.item.id}
+          original={repeatEntry.item.payload}
+          data={data}
+          printing={printingOf(repeatEntry.item.payload)}
+          onAdd={enqueue}
+          onClose={() => setRepeatId(null)}
+        />
+      )}
+    </>
+  )
+}
