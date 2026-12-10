@@ -5,7 +5,7 @@ import { groupNames } from './rank.ts'
 import type { NameEntry } from './rank.ts'
 import type { SetMap } from './sets.ts'
 import { SCHEMA_VERSION } from './types.ts'
-import type { IndexFile, Printing, StatusFile } from './types.ts'
+import type { IndexFile, Printing, SetInfo, StatusFile } from './types.ts'
 
 export const DATA_ERROR_MESSAGE = 'Card data missing or invalid. Run `npm run data`, then reload.'
 
@@ -20,15 +20,24 @@ export interface CardData {
 }
 
 export function prepareCardData(index: IndexFile): CardData {
-  const names = groupNames(index.printings)
-  const sets = new Map(index.sets.map((s) => [s.code, s]))
+  return cardDataFrom(index.printings, index.sets, index.sourceUpdatedAt)
+}
+
+/** Card data for any list of printings, such as the ones in a deck. */
+export function cardDataFrom(
+  printings: Printing[],
+  setList: Iterable<SetInfo>,
+  sourceUpdatedAt: string,
+): CardData {
+  const names = groupNames(printings)
+  const sets: SetMap = new Map([...setList].map((s) => [s.code, s]))
   return {
     names,
     namesByKey: new Map(names.map((n) => [n.key, n])),
     sets,
-    bySetNumber: buildSetNumberIndex(index.printings),
-    bySet: buildSetIndex(index.printings, sets),
-    sourceUpdatedAt: index.sourceUpdatedAt,
+    bySetNumber: buildSetNumberIndex(printings),
+    bySet: buildSetIndex(printings, sets),
+    sourceUpdatedAt,
   }
 }
 

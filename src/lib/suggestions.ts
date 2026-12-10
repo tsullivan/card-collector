@@ -143,9 +143,34 @@ export function firstPrinting(
   return sorted[initialHighlight(sorted, data.sets, { preferred })]
 }
 
+/** The grid filter's words, lower case. */
+export function filterTerms(filter: string): string[] {
+  return filter.toLowerCase().split(/\s+/).filter(Boolean)
+}
+
 /**
- * The grid filter. Every term must match the set code, parent set code, set
- * name or collector number; for tokens, also power/toughness or a color.
+ * Whether a printing matches one grid filter word: the set code, parent set code, set name or
+ * collector number; for tokens, also power/toughness or a color. With `byName`, the card's name
+ * instead of the set's.
+ */
+export function printingMatches(p: Printing, term: string, sets: SetMap, byName = false): boolean {
+  const parent = parentCode(p.set, sets)
+  const label = ` ${normalize(byName ? p.name : (sets.get(p.set)?.name ?? ''))}`
+  const word = normalize(term)
+  // Every printing in a set grid has the same set code, so it can't narrow anything.
+  if (!byName && (p.set.startsWith(term) || parent?.startsWith(term))) return true
+  if (p.num.toLowerCase().startsWith(term)) return true
+  // "1/1" is power/toughness, not two words of a set name.
+  if (!term.includes('/') && word && label.includes(` ${word}`)) return true
+  return !!p.faces?.some(
+    (face) =>
+      powerToughness(face) === term ||
+      colorNames(face.colors).toLowerCase().split('/').some((c) => c.startsWith(term)),
+  )
+}
+
+/**
+ * The grid filter. Every word must match the printing (see `printingMatches`).
  * In a whole-set grid (`byName`), the card's name instead of the set's.
  */
 export function filterPrintings(
@@ -154,24 +179,7 @@ export function filterPrintings(
   sets: SetMap,
   byName = false,
 ): Printing[] {
-  const terms = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const terms = filterTerms(filter)
   if (!terms.length) return printings
-  return printings.filter((p) => {
-    const parent = parentCode(p.set, sets)
-    const label = ` ${normalize(byName ? p.name : (sets.get(p.set)?.name ?? ''))}`
-    const num = p.num.toLowerCase()
-    return terms.every((term) => {
-      const word = normalize(term)
-      // Every printing in a set grid has the same set code, so it can't narrow anything.
-      if (!byName && (p.set.startsWith(term) || parent?.startsWith(term))) return true
-      if (num.startsWith(term)) return true
-      // "1/1" is power/toughness, not two words of a set name.
-      if (!term.includes('/') && word && label.includes(` ${word}`)) return true
-      return !!p.faces?.some(
-        (face) =>
-          powerToughness(face) === term ||
-          colorNames(face.colors).toLowerCase().split('/').some((c) => c.startsWith(term)),
-      )
-    })
-  })
+  return printings.filter((p) => terms.every((term) => printingMatches(p, term, sets, byName)))
 }
