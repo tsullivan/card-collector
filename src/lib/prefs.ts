@@ -10,6 +10,7 @@ export type PrefName =
   | 'newDecks'
   | 'sheet'
   | 'sheets'
+  | 'mode'
 
 /** Deck settings belong to one spreadsheet, so Tim's decks don't show up in Henry's. */
 const key = (name: PrefName, sheetId?: string) =>

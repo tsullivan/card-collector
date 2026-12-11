@@ -72,6 +72,43 @@ export type DecksReply =
 /** Asks a spreadsheet which deck tabs it has. */
 export type DeckLister = (sheetId: string, signal: AbortSignal) => Promise<DecksReply>
 
+/** One row of a deck tab, as the sheet holds it. */
+export interface DeckRow {
+  /** The sheet's row number, from 2. */
+  row: number
+  /** The hidden Key column: Scryfall ID, finish, condition and language. */
+  key: string
+  name: string
+  kind: string
+  details: string
+  set: string
+  setName: string
+  collectorNumber: string
+  finish: Finish
+  condition: string
+  language: string
+  quantity: number
+  /** USD each when last added, or '' when unknown. */
+  priceUsd: string
+  scryfallId: string
+  scryfallUrl: string
+  imageUrl: string
+  /** Spreadsheet dates (days since 1899-12-30), or null if the cell is empty. */
+  firstAdded: number | null
+  lastUpdated: number | null
+}
+
+export type DeckRowsReply =
+  /** `deck` is the tab's own spelling. A deck without a tab yet has no rows. */
+  | { type: 'ok'; deck: string; rows: DeckRow[] }
+  /** The tab holds something other than the app's columns. */
+  | { type: 'not_a_deck'; message: string }
+  | { type: 'temporary'; message: string }
+  | { type: 'bad_token' }
+
+/** Reads the cards in one deck tab. */
+export type DeckReader = (sheetId: string, deck: string, signal: AbortSignal) => Promise<DeckRowsReply>
+
 const ACTIONS: SheetAction[] = ['appended', 'merged', 'adjusted', 'deleted']
 
 /** Apps Script can't set status codes, so its errors are classified by `code`. */

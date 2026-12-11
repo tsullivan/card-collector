@@ -8,6 +8,8 @@ interface RawImageUris {
 
 export interface RawFace {
   name?: string
+  /** An alternate name printed on some printings, e.g. Snap as "Kushala Daora's Fury". */
+  flavor_name?: string
   type_line?: string
   oracle_text?: string
   power?: string
@@ -47,6 +49,11 @@ const REQUIRED = [
 export function localDate(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+export function flavorNameOf(raw: RawCard): string {
+  if (raw.flavor_name) return raw.flavor_name
+  return (raw.card_faces ?? []).map((f) => f.flavor_name ?? '').filter(Boolean).join(' // ')
 }
 
 export function typeLineOf(raw: RawCard): string {
@@ -124,6 +131,7 @@ export function transform(raw: RawCard, today: string): Printing | null {
     released: raw.released_at!,
     lang: raw.lang!,
     layout: raw.layout!,
+    type: typeLineOf(raw),
     finishes: raw.finishes!.filter(
       (f): f is Finish => f === 'nonfoil' || f === 'foil' || f === 'etched',
     ),
@@ -132,6 +140,8 @@ export function transform(raw: RawCard, today: string): Printing | null {
     url: raw.scryfall_uri!,
     border: raw.border_color ?? '',
   }
+  const flavor = flavorNameOf(raw)
+  if (flavor) out.flavorName = flavor
   if (raw.edhrec_rank !== undefined) out.rank = raw.edhrec_rank
   if (raw.frame_effects?.length) out.effects = raw.frame_effects
   if (raw.full_art) out.fullArt = true

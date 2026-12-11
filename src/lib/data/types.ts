@@ -1,7 +1,7 @@
 /** Shape of public/data/index.json. Shared by the build script and the app. */
 
 /** Bump when the index shape changes: cached data is rebuilt and old indexes are rejected. */
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 3
 /**
  * Bump when eligibility rules change. The build script then skips the
  * "at least 90% of the previous counts" check once.
@@ -41,6 +41,10 @@ export interface Printing {
   released: string
   lang: string
   layout: string
+  /** The type line, e.g. "Legendary Creature — Human Wizard". Faces are joined with " // ". */
+  type: string
+  /** An alternate name printed on this printing, e.g. Snap as "Kushala Daora's Fury". */
+  flavorName?: string
   finishes: Finish[]
   prices: Prices
   /** One entry for the whole card, or one per face. May be empty. */

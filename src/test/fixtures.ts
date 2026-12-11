@@ -2,7 +2,7 @@
 import type { RawCard, RawSet } from '../lib/data/transform.ts'
 import type { IndexFile, Printing, SetInfo } from '../lib/data/types.ts'
 import { SCHEMA_VERSION } from '../lib/data/types.ts'
-import type { EntryPayload } from '../lib/sheets/transport.ts'
+import type { DeckRow, EntryPayload } from '../lib/sheets/transport.ts'
 
 export function rawCard(overrides: Partial<RawCard> = {}): RawCard {
   return {
@@ -46,6 +46,7 @@ export function printing(
     released: '2009-07-17',
     lang: 'en',
     layout: 'normal',
+    type: 'Instant',
     finishes: ['nonfoil', 'foil'],
     prices: { usd: '1.00', usd_foil: '3.00' },
     images: [{ normal: `https://img/${id}-n.jpg`, large: `https://img/${id}-l.jpg` }],
@@ -65,6 +66,7 @@ export function token(
   return printing(set, num, list.join(' // '), {
     kind: 'token',
     layout: list.length > 1 ? 'double_faced_token' : 'token',
+    type: list.map((name) => `Token Creature — ${name}`).join(' // '),
     finishes: ['nonfoil'],
     faces: list.map((name) => ({
       name,
@@ -120,6 +122,35 @@ export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
     deck: 'Collection',
     sheetId: 'sheet-1',
     sheetName: 'Tim MTG Collection',
+    ...overrides,
+  }
+}
+
+/** A deck tab row; the Key follows the ID, finish, condition and language. */
+export function deckRow(overrides: Partial<DeckRow> = {}): DeckRow {
+  const scryfallId = overrides.scryfallId ?? 'm10-146'
+  const finish = overrides.finish ?? 'nonfoil'
+  const condition = overrides.condition ?? 'NM'
+  const language = overrides.language ?? 'en'
+  return {
+    row: 2,
+    key: [scryfallId, finish, condition, language].join('|'),
+    name: 'Lightning Bolt',
+    kind: 'Card',
+    details: '',
+    set: 'm10',
+    setName: 'Magic 2010',
+    collectorNumber: '146',
+    finish,
+    condition,
+    language,
+    quantity: 1,
+    priceUsd: '1.00',
+    scryfallId,
+    scryfallUrl: 'https://scryfall.com/card/m10/146',
+    imageUrl: 'https://img/m10-146-n.jpg',
+    firstAdded: null,
+    lastUpdated: null,
     ...overrides,
   }
 }

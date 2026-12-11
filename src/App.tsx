@@ -29,7 +29,14 @@ export function Connected({
   }
   if (!current) return <ChooseSheetScreen connection={connection} />
   return (
-    <Workspace key={current.id} cards={cards} queue={queue} sheet={current} connection={connection} />
+    <Workspace
+      key={current.id}
+      cards={cards}
+      queue={queue}
+      sheet={current}
+      connection={connection}
+      readDeck={session.api.readDeck}
+    />
   )
 }
 

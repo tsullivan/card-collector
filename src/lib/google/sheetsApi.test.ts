@@ -449,6 +449,65 @@ describe('listing decks', () => {
   })
 })
 
+describe('reading a deck', () => {
+  const row = (name: string, quantity: number | string, key: string, extra: (string | number | null)[] = []) => [
+    name, 'Card', '', 'm10', 'Magic 2010', '146', 'foil', 'LP', 'ja', quantity, 2.5, 'abc',
+    'https://scryfall.com/card/m10/146', 'https://img/n.jpg', 46000.5, 46001.25, key, ...extra,
+  ]
+
+  test('lists the rows with cards, in sheet order, with their row numbers', async () => {
+    fake.addBook('deck', 'Deck', ['Collection', 'Log', 'Burn'])
+    fake.put('deck', 'Burn', [
+      COLLECTION_COLUMNS,
+      row('Lightning Bolt', 4, 'abc|foil|LP|ja'),
+      [],
+      row('Shock', 0, 'def|nonfoil|NM|en'),
+      row('No key', 2, ''),
+      row('Boltwave', 1, 'ghi|nonfoil|NM|en'),
+    ])
+    const reply = await make().readDeck('deck', 'burn', signal())
+    expect(reply.type === 'ok' && reply.deck).toBe('Burn')
+    expect(reply.type === 'ok' && reply.rows.map((r) => [r.row, r.name, r.quantity])).toEqual([
+      [2, 'Lightning Bolt', 4],
+      [6, 'Boltwave', 1],
+    ])
+    expect(reply.type === 'ok' && reply.rows[0]).toEqual({
+      row: 2, key: 'abc|foil|LP|ja', name: 'Lightning Bolt', kind: 'Card', details: '', set: 'm10',
+      setName: 'Magic 2010', collectorNumber: '146', finish: 'foil', condition: 'LP', language: 'ja',
+      quantity: 4, priceUsd: '2.5', scryfallId: 'abc', scryfallUrl: 'https://scryfall.com/card/m10/146',
+      imageUrl: 'https://img/n.jpg', firstAdded: 46000.5, lastUpdated: 46001.25,
+    })
+  })
+
+  test('a deck with no tab yet, or an empty tab, has no rows', async () => {
+    fake.addBook('deck', 'Deck', ['Collection', 'Log'])
+    expect(await make().readDeck('deck', 'New one', signal())).toEqual({ type: 'ok', deck: 'New one', rows: [] })
+    expect(await make().readDeck('deck', 'Collection', signal())).toEqual({ type: 'ok', deck: 'Collection', rows: [] })
+  })
+
+  test('a tab with other data is not a deck', async () => {
+    fake.addBook('deck', 'Deck', ['Collection', 'Budget'])
+    fake.put('deck', 'Budget', [['Month', 'Spent'], ['May', 20]])
+    expect(await make().readDeck('deck', 'Budget', signal())).toMatchObject({ type: 'not_a_deck' })
+  })
+
+  test('answers for a sheet that is signed out, gone, or unreachable', async () => {
+    token = null
+    expect(await make().readDeck(BOOK, 'Collection', signal())).toEqual({ type: 'bad_token' })
+    token = fake.token
+    expect(await make().readDeck('nope', 'Collection', signal())).toMatchObject({ type: 'temporary' })
+    fake.failNext = [503]
+    expect(await make().readDeck(BOOK, 'Collection', signal())).toMatchObject({ type: 'temporary', message: 'HTTP 503' })
+  })
+
+  test('only reads', async () => {
+    fake.addBook('deck', 'Deck', ['Collection'])
+    fake.put('deck', 'Collection', [COLLECTION_COLUMNS, row('Lightning Bolt', 4, 'abc|foil|LP|ja')])
+    await make().readDeck('deck', 'Collection', signal())
+    expect(fake.requests.every((r) => r.method === 'GET')).toBe(true)
+  })
+})
+
 describe('creating a sheet', () => {
   test('makes a spreadsheet with the Collection and Log tabs', async () => {
     const sheet = await make().createSpreadsheet('Family cards')
