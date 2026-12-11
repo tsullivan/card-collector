@@ -167,7 +167,8 @@ export class FakeSheetsApi {
       const c1 = letters(match[3])
       const c2 = match[5] ? letters(match[5]) : c1
       const r1 = match[4] ? Number(match[4]) - 1 : 0
-      const r2 = match[6] ? Number(match[6]) - 1 : match[4] ? r1 : tab.rows.length - 1
+      // `A1` is one row; `A1:Q` and `J:J` run to the last row, as at Google.
+      const r2 = match[6] ? Number(match[6]) - 1 : match[4] && !match[5] ? r1 : tab.rows.length - 1
       const empty = (c: Cell | undefined) => c === undefined || c === null || c === ''
       const trim = (list: (Cell | undefined)[]) => {
         const out = list.map((c) => (empty(c) ? '' : c)) as Cell[]

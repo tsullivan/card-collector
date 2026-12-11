@@ -13,7 +13,16 @@
  */
 import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
 import { classifyReply } from '../sheets/transport.ts'
-import type { DeckLister, DecksReply, EntryPayload, Reply, Transport } from '../sheets/transport.ts'
+import type { Finish } from '../data/types.ts'
+import type {
+  DeckLister,
+  DeckReader,
+  DeckRow,
+  DecksReply,
+  EntryPayload,
+  Reply,
+  Transport,
+} from '../sheets/transport.ts'
 import type { PickedSheet } from './picker.ts'
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -29,7 +38,7 @@ export const COLLECTION_COLUMNS = [
 ]
 const LOG_COLUMNS = ['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result']
 /** 0-based column numbers. */
-const COL = { quantity: 9, price: 10, updated: 15, key: 16 }
+const COL = { quantity: 9, price: 10, added: 14, updated: 15, key: 16 }
 /** Columns that hold numbers or dates; the rest are text, so `+2 Mace` can't become a formula. */
 const NUMBER_COLUMNS = [9, 10, 14, 15]
 
@@ -70,6 +79,7 @@ export interface SheetsApiDeps {
 export interface SheetsApi {
   transport: Transport
   listDecks: DeckLister
+  readDeck: DeckReader
   /** A new spreadsheet with the Collection and Log tabs. Throws with a message you can show. */
   createSpreadsheet(title: string): Promise<PickedSheet>
 }
@@ -552,7 +562,30 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
   }
 
-  function decksFailure(error: unknown): DecksReply {
+  const readDeck: DeckReader = async (sheetId, deck, signal) => {
+    try {
+      const { book } = await getBook(sheetId, signal, true)
+      const tab = findTab(book, deck)
+      // A new deck's tab is made with its first card.
+      if (!tab) return { type: 'ok', deck, rows: [] }
+      const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
+      if (values.length && !hasColumns(values[0], COLLECTION_COLUMNS, COL.key)) {
+        return {
+          type: 'not_a_deck',
+          message: `The tab “${tab.title}” holds something else, so it can’t be shown as a deck.`,
+        }
+      }
+      const rows = values
+        .slice(1)
+        .map((cells, i) => deckRow(cells, i + 2))
+        .filter((row): row is DeckRow => row !== null)
+      return { type: 'ok', deck: tab.title, rows }
+    } catch (error) {
+      return decksFailure(error)
+    }
+  }
+
+  function decksFailure(error: unknown): DecksReply & { type: 'temporary' | 'bad_token' } {
     if (error instanceof Failure) {
       if (error.reply.type === 'bad_token') return { type: 'bad_token' }
       return { type: 'temporary', message: error.message }
@@ -582,7 +615,37 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
   }
 
-  return { transport, listDecks, createSpreadsheet }
+  return { transport, listDecks, readDeck, createSpreadsheet }
+}
+
+/** A deck tab's row, or null for a blank row or one with no cards or no Key. */
+function deckRow(cells: unknown[], row: number): DeckRow | null {
+  const text = (i: number) => (cells[i] === undefined || cells[i] === null ? '' : String(cells[i]))
+  const numberAt = (i: number) => (typeof cells[i] === 'number' ? (cells[i] as number) : null)
+  const quantity = Number(cells[COL.quantity]) || 0
+  const key = text(COL.key)
+  if (!key || quantity <= 0) return null
+  const price = numberAt(COL.price)
+  return {
+    row,
+    key,
+    name: text(0),
+    kind: text(1),
+    details: text(2),
+    set: text(3),
+    setName: text(4),
+    collectorNumber: text(5),
+    finish: text(6) as Finish,
+    condition: text(7),
+    language: text(8),
+    quantity,
+    priceUsd: price === null ? text(COL.price) : String(price),
+    scryfallId: text(11),
+    scryfallUrl: text(12),
+    imageUrl: text(13),
+    firstAdded: numberAt(COL.added),
+    lastUpdated: numberAt(COL.updated),
+  }
 }
 
 /** Whether a header row is the app's: its first column and the given one match. */
