@@ -2,7 +2,8 @@ import { memo } from 'react'
 import type { RefObject } from 'react'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
-import { CardGrid, GridTile } from './CardGrid.tsx'
+import { CardGrid } from './CardGrid.tsx'
+import { CardTile } from './CardTile.tsx'
 import { TileBody } from './TileBody.tsx'
 import { tileLabel } from './tiles.ts'
 
@@ -17,15 +18,9 @@ interface TileProps {
 
 const Tile = memo(function Tile({ printing, set, selected, showName, onSelect }: TileProps) {
   return (
-    <GridTile
-      id={printing.id}
-      selected={selected}
-      label={tileLabel(printing, set)}
-      className="aria-selected:border-indigo-500 aria-selected:bg-indigo-500/15"
-      onClick={() => onSelect(printing.id)}
-    >
+    <CardTile id={printing.id} label={tileLabel(printing, set)} highlighted={selected} onHighlight={onSelect}>
       <TileBody printing={printing} set={set} showName={showName} />
-    </GridTile>
+    </CardTile>
   )
 })
 

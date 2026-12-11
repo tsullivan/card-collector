@@ -2,36 +2,6 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { tileId } from './tiles.ts'
 
-interface GridTileProps {
-  id: string
-  /** Single-select grids: the highlight. Multi-select grids: whether it's checked. */
-  selected: boolean
-  label: string
-  /** Extra classes, such as `group` or a highlight style. */
-  className?: string
-  onClick: () => void
-  children: ReactNode
-}
-
-/** One tile's list item. Its content comes from the grid that uses it. */
-export function GridTile({ id, selected, label, className = '', onClick, children }: GridTileProps) {
-  return (
-    <li
-      id={tileId(id)}
-      role="option"
-      aria-selected={selected}
-      aria-label={label}
-      // The top margin keeps a highlighted tile clear of the sticky search box and header.
-      className={`cursor-pointer scroll-mx-2 scroll-mt-[calc(var(--search-height,0px)+var(--header-height,3rem)+0.5rem)] scroll-mb-2 rounded-lg border-2 border-transparent p-1 [contain-intrinsic-size:auto_240px] [content-visibility:auto] ${className}`}
-      // Clicks leave focus in the filter, where the arrow keys work.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-    >
-      {children}
-    </li>
-  )
-}
-
 interface Props<T> {
   /** The list's element id. */
   listId: string
@@ -47,8 +17,9 @@ interface Props<T> {
   actions?: ReactNode
   items: T[]
   getId: (item: T) => string
+  /** A `CardTile`, or a memoized component around one. */
   renderTile: (item: T) => ReactNode
-  /** Checkboxes rather than one highlighted choice. */
+  /** Checkboxes rather than one highlighted choice (see `CardTile`). */
   multiselectable?: boolean
   highlightedId: string | null
   filter: string
@@ -60,10 +31,12 @@ interface Props<T> {
   emptyText: ReactNode
   onFilterChange: (value: string) => void
   onHighlight: (id: string) => void
-  /** Enter in the filter. */
-  onEnter: (event: KeyboardEvent<HTMLInputElement>) => void
+  /** Enter in the filter, or on a tile. */
+  onEnter: (event: KeyboardEvent<HTMLElement>) => void
   /** Esc with the filter already empty. */
   onBack: () => void
+  /** Focus the filter when the grid appears. On unless the grid is there from the start. */
+  autoFocus?: boolean
 }
 
 /**
@@ -71,14 +44,14 @@ interface Props<T> {
  * arrow keys move the highlight across the measured columns, and Esc clears, then goes back.
  */
 export function CardGrid<T>(props: Props<T>) {
-  const { items, getId, highlightedId, filter, filterRef, columnsRef } = props
+  const { items, getId, highlightedId, filter, filterRef, columnsRef, autoFocus = true } = props
   const gridRef = useRef<HTMLUListElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const index = items.findIndex((item) => getId(item) === highlightedId)
 
   useLayoutEffect(() => {
-    filterRef.current?.focus()
-  }, [filterRef])
+    if (autoFocus) filterRef.current?.focus()
+  }, [filterRef, autoFocus])
 
   const columns = () => {
     const template = gridRef.current ? getComputedStyle(gridRef.current).gridTemplateColumns : ''
@@ -90,12 +63,22 @@ export function CardGrid<T>(props: Props<T>) {
     if (highlightedId) {
       // The header wraps onto two lines in a narrow column, so measure it.
       gridRef.current?.style.setProperty('--header-height', `${headerRef.current?.offsetHeight}px`)
-      document.getElementById(tileId(highlightedId))?.scrollIntoView?.({ block: 'nearest' })
+      const tile = document.getElementById(tileId(highlightedId))
+      tile?.scrollIntoView?.({ block: 'nearest' })
+      // Moving with the arrow keys on a tile takes focus along.
+      if (tile && gridRef.current?.contains(document.activeElement)) {
+        const target = tile.matches('[data-tile-focus]') ? tile : tile.querySelector<HTMLElement>('[data-tile-focus]')
+        target?.focus()
+      }
     }
   }, [highlightedId, columnsRef])
 
   const move = (key: string) => {
-    if (index < 0) return
+    if (index < 0) {
+      // Nothing highlighted yet: any arrow starts at the first tile.
+      if (items[0]) props.onHighlight(getId(items[0]))
+      return
+    }
     const cols = columns()
     columnsRef.current = cols
     let next = index
@@ -111,18 +94,35 @@ export function CardGrid<T>(props: Props<T>) {
     if (target) props.onHighlight(getId(target))
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  /** Arrows and Enter, the same in the filter and on a tile. True if handled. */
+  const moveOrEnter = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key.startsWith('Arrow')) {
       event.preventDefault()
       move(event.key)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      if (event.repeat) return
-      props.onEnter(event)
-    } else if (event.key === 'Escape') {
+      if (!event.repeat) props.onEnter(event)
+    } else return false
+    return true
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (moveOrEnter(event)) return
+    if (event.key === 'Escape') {
       event.preventDefault()
       if (filter) props.onFilterChange('')
       else props.onBack()
+    }
+  }
+
+  const onTileKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+    if (moveOrEnter(event)) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      filterRef.current?.focus()
+    } else if (event.key === ' ' && !props.multiselectable) {
+      // A focused tile is already picked; don't scroll the column.
+      event.preventDefault()
     }
   }
 
@@ -134,29 +134,36 @@ export function CardGrid<T>(props: Props<T>) {
         <h2 className="font-semibold">{props.title}</h2>
         <span className="text-sm text-muted">{props.count}</span>
         {props.chips}
-        <input
-          ref={filterRef}
-          aria-label={props.filterLabel}
-          aria-controls={props.listId}
-          aria-activedescendant={index >= 0 && highlightedId ? tileId(highlightedId) : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          className="ml-auto w-56 rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
-          placeholder={props.filterPlaceholder}
-          value={filter}
-          onChange={(e) => props.onFilterChange(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        {props.actions}
+        {/* The filter and the actions stay together, at the end of the row. */}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <input
+            ref={filterRef}
+            aria-label={props.filterLabel}
+            aria-controls={props.listId}
+            // A multi-select grid's tiles are a list of checkboxes, not options.
+            aria-activedescendant={
+              !props.multiselectable && index >= 0 && highlightedId ? tileId(highlightedId) : undefined
+            }
+            autoComplete="off"
+            spellCheck={false}
+            className="w-56 rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
+            placeholder={props.filterPlaceholder}
+            value={filter}
+            onChange={(e) => props.onFilterChange(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          {props.actions}
+        </div>
       </div>
       {!items.length && <p className="text-sm text-muted">{props.emptyText}</p>}
+      {/* A listbox can't hold controls, so a multi-select grid is a list of tiles with checkboxes. */}
       <ul
         id={props.listId}
         ref={gridRef}
-        role="listbox"
+        role={props.multiselectable ? undefined : 'listbox'}
         aria-label={props.listLabel}
-        aria-multiselectable={props.multiselectable || undefined}
         className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1"
+        onKeyDown={onTileKeyDown}
       >
         {items.map(props.renderTile)}
       </ul>

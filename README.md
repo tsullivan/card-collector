@@ -207,10 +207,12 @@ Press `?` outside a text field, or use the header button, to see this in the app
 | `m10 146`, `tm10 1`, `plst CLB-187` | Find a printing by set and collector number |
 | Enter in search | Open the printings |
 | Arrows in the grid | Move the highlight |
+| Tab, Shift+Tab | Go through the printings one by one; the one with focus is highlighted |
 | Enter in the grid | Add |
 | Shift+Enter | Edit the details first; Enter there adds |
 | Option/Alt+F | Change finish |
-| Esc | Clear the filter, then go back to search |
+| Esc on a printing | Go back to the filter |
+| Esc in the filter | Clear the filter, then go back to search |
 | Cmd/Ctrl+Z in an empty field | Undo the last entry |
 | `/` | Focus search |
 

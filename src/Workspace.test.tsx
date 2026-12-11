@@ -123,6 +123,34 @@ describe('keyboard', () => {
     expect(t.search().value).toBe('')
   })
 
+  test('Tab goes through the printings; Enter adds the one with focus, Esc returns to the filter', async () => {
+    const t = setup()
+    await t.user.type(t.search(), 'bolt')
+    t.enter()
+    const tiles = [...document.querySelectorAll<HTMLElement>('#printing-grid [role="option"]')]
+    expect(tiles.length).toBeGreaterThan(1)
+    expect(tiles.every((tile) => tile.tabIndex === 0)).toBe(true)
+
+    // Past the grid header's controls, Tab lands on the first printing.
+    for (let i = 0; i < 5 && !tiles.includes(document.activeElement as HTMLElement); i++) await t.user.tab()
+    expect(document.activeElement).toBe(tiles[0])
+    await t.user.tab()
+    expect(document.activeElement).toBe(tiles[1])
+    // Focus picks the printing, as the arrow keys would.
+    expect(t.selectedTile()).toBe(tiles[1].id)
+    await t.user.tab({ shift: true })
+    expect(t.selectedTile()).toBe(tiles[0].id)
+
+    await t.user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(t.filter())
+    await t.user.tab()
+    for (let i = 0; i < 5 && !tiles.includes(document.activeElement as HTMLElement); i++) await t.user.tab()
+    await t.user.tab()
+    t.loadImages()
+    await t.user.keyboard('{Enter}')
+    expect(t.adds().map((i) => `tile-${i.payload.scryfallId}`)).toEqual([tiles[1].id])
+  })
+
   test('before data arrives, Enter is ignored and text is kept', async () => {
     const t = setup(null)
     await t.user.type(t.search(), 'bolt')
