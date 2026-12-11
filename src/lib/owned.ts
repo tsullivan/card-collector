@@ -1,0 +1,119 @@
+/** The cards in a deck, as View and manage shows them. */
+import { FINISH_LABELS } from './cards.ts'
+import { cardDataFrom } from './data/load.ts'
+import type { CardData } from './data/load.ts'
+import { compareNumbers, findById } from './data/lookup.ts'
+import { normalize } from './data/rank.ts'
+import type { SetMap } from './data/sets.ts'
+import type { Printing } from './data/types.ts'
+import type { DeckRow } from './sheets/transport.ts'
+import { filterTerms, printingMatches } from './suggestions.ts'
+import type { Suggestion } from './suggestions.ts'
+
+/** A deck row, with its printing when the loaded card data has it. */
+export interface OwnedCard extends DeckRow {
+  /** Stays the same across reloads: the Key, plus the row number for a second row with that Key. */
+  id: string
+  printing: Printing | null
+}
+
+/** By name, then set and collector number, then the row's order. */
+function compareOwned(a: OwnedCard, b: OwnedCard): number {
+  return (
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+    a.set.localeCompare(b.set) ||
+    compareNumbers(a.collectorNumber, b.collectorNumber) ||
+    a.row - b.row
+  )
+}
+
+export function ownedCards(rows: DeckRow[], data: CardData | null): OwnedCard[] {
+  const seen = new Set<string>()
+  return rows
+    .map((row) => {
+      const id = seen.has(row.key) ? `${row.key}@${row.row}` : row.key
+      seen.add(row.key)
+      const printing =
+        (data && findById(data.bySetNumber, row.set, row.collectorNumber, row.scryfallId)) || null
+      return { ...row, id, printing }
+    })
+    .sort(compareOwned)
+}
+
+/** Card data holding only the printings in the deck, so search only offers those. */
+export function ownedCardData(data: CardData, cards: OwnedCard[]): CardData {
+  const printings = new Map<string, Printing>()
+  for (const card of cards) if (card.printing) printings.set(card.printing.id, card.printing)
+  return cardDataFrom([...printings.values()], data.sets.values(), data.sourceUpdatedAt)
+}
+
+/** What an accepted search narrows the list to. */
+export interface Scope {
+  label: string
+  printingIds: ReadonlySet<string>
+}
+
+export function scopeOf(suggestion: Suggestion): Scope {
+  if (suggestion.type === 'lookup') {
+    const p = suggestion.printing
+    return { label: `${p.name} (${p.set.toUpperCase()} #${p.num})`, printingIds: new Set([p.id]) }
+  }
+  const label =
+    suggestion.type === 'name' && suggestion.set
+      ? `${suggestion.entry.name} (${suggestion.set.toUpperCase()})`
+      : suggestion.entry.name
+  return { label, printingIds: new Set(suggestion.entry.printings.map((p) => p.id)) }
+}
+
+/**
+ * Every word must match the start of a word in the name, flavor name or type line ("human", "legendary",
+ * "token"), the printing (as in the printing grid), or the row's finish, condition or language.
+ */
+export function filterOwned(cards: OwnedCard[], filter: string, sets: SetMap | null): OwnedCard[] {
+  const terms = filterTerms(filter)
+  if (!terms.length) return cards
+  return cards.filter((card) => {
+    // The flavor name too: Snap is printed as "Kushala Daora's Fury" in one Secret Lair.
+    const name = ` ${normalize(card.name)} ${normalize(card.printing?.flavorName ?? '')}`
+    // The sheet's Kind column too, for a row the card data lacks.
+    const types = ` ${normalize(card.printing?.type ?? '')} ${normalize(card.kind)}`
+    const setName = ` ${normalize(card.setName)}`
+    const finish = (FINISH_LABELS[card.finish] ?? card.finish).toLowerCase()
+    return terms.every((term) => {
+      const word = normalize(term)
+      if (word && (name.includes(` ${word}`) || types.includes(` ${word}`))) return true
+      if (finish.startsWith(term) || card.condition.toLowerCase() === term || card.language.toLowerCase() === term) {
+        return true
+      }
+      if (card.printing && sets) return printingMatches(card.printing, term, sets)
+      // Without card data: the row's own set and number.
+      return (
+        card.set.toLowerCase().startsWith(term) ||
+        card.collectorNumber.toLowerCase().startsWith(term) ||
+        (!!word && setName.includes(` ${word}`))
+      )
+    })
+  })
+}
+
+export function cardCount(cards: OwnedCard[]): number {
+  return cards.reduce((n, c) => n + c.quantity, 0)
+}
+
+/** "4× Lightning Bolt (M10 #146, Foil, LP, ja)", for labels and messages. */
+export function describeOwned(card: OwnedCard): string {
+  const details = [
+    `${card.set.toUpperCase()} #${card.collectorNumber}`,
+    FINISH_LABELS[card.finish] ?? card.finish,
+    card.condition,
+    card.language,
+  ]
+  return `${card.quantity}× ${card.name} (${details.join(', ')})`
+}
+
+/** A spreadsheet date as a local date, e.g. "12/5/2026". */
+export function sheetDateText(serial: number | null): string {
+  if (serial === null) return ''
+  const date = new Date(Math.round((serial - 25_569) * 86_400_000))
+  return date.toLocaleDateString(undefined, { timeZone: 'UTC' })
+}
