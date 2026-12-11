@@ -14,9 +14,17 @@ interface Props {
   onChange: (value: string) => void
   onActiveChange: (index: number) => void
   onAccept: (suggestion: Suggestion) => void
+  /**
+   * Enter with no suggestion chosen. With it, `active` may be -1: no suggestion is chosen until
+   * the arrow keys pick one.
+   */
+  onEnterText?: () => void
   onRemoveQty: () => void
   onClear: () => void
   onFocus: () => void
+  /** The box's accessible name. */
+  label?: string
+  placeholder?: string
 }
 
 function KindTag({ kind }: { kind: 'card' | 'token' | 'set' }) {
@@ -41,14 +49,16 @@ export function SearchBar(props: Props) {
     const input = event.currentTarget
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      if (!suggestions.items.length) return
+      const n = suggestions.items.length
+      if (!n) return
       const step = event.key === 'ArrowDown' ? 1 : -1
-      props.onActiveChange((active + step + suggestions.items.length) % suggestions.items.length)
+      props.onActiveChange(active < 0 ? (step > 0 ? 0 : n - 1) : (active + step + n) % n)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       if (event.repeat || !data || input.value !== text) return
       const suggestion = suggestions.items[active]
       if (suggestion) props.onAccept(suggestion)
+      else props.onEnterText?.()
     } else if (event.key === 'Escape') {
       event.preventDefault()
       props.onClear()
@@ -75,7 +85,7 @@ export function SearchBar(props: Props) {
           ref={inputRef}
           autoFocus
           role="combobox"
-          aria-label="Search cards and tokens"
+          aria-label={props.label ?? 'Search cards and tokens'}
           aria-expanded={items.length > 0}
           aria-controls="suggestions"
           aria-autocomplete="list"
@@ -83,7 +93,7 @@ export function SearchBar(props: Props) {
           autoComplete="off"
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent py-2.5 text-lg outline-none"
-          placeholder="Name, set code, or both. Also m10 146, or 3x bolt"
+          placeholder={props.placeholder ?? 'Name, set code, or both. Also m10 146, or 3x bolt'}
           value={text}
           onChange={(e) => props.onChange(e.target.value)}
           onKeyDown={onKeyDown}

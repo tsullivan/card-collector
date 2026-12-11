@@ -19,3 +19,20 @@ export const BUILD_SHORTCUTS: [string, string][] = [
   ['/', 'Focus search (outside text fields)'],
   ['?', 'Show these shortcuts (outside text fields)'],
 ]
+
+/** View and manage's keys. */
+export const VIEW_SHORTCUTS: [string, string][] = [
+  ['bolt, human, legendary, token, m10', 'Show only the cards that match, as you type'],
+  ['↓ ↑ in search', 'Choose a suggestion'],
+  ['Enter in search', 'Show only the chosen card, printing or set; with none chosen, go to the list'],
+  ['Esc in search', 'Clear the search'],
+  ['← → ↑ ↓ in the filter', 'Pick a card, then move to the next one'],
+  ['Enter in the filter', 'Select or unselect the picked card'],
+  ['Tab, Shift+Tab', 'Go through the cards, after the list’s buttons'],
+  ['← → ↑ ↓ on a card', 'Go to the next card'],
+  ['Space or Enter on a card', 'Select or unselect it'],
+  ['Esc on a card', 'Go back to the filter'],
+  ['Esc in the filter', 'Clear the filter, then show the whole deck, then go back to search'],
+  ['/', 'Focus search (outside text fields)'],
+  ['?', 'Show these shortcuts (outside text fields)'],
+]

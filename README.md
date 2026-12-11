@@ -171,6 +171,40 @@ deck you chose for each sheet.
 - Don't rename a deck tab while its entries are still saving. Those entries would create a new tab
   with the old name.
 
+### View and manage
+
+The button at the top left shows the current mode's icon, and opens a menu for switching between
+the two modes: a telescope for Search and build, and a pencil and a page for View and
+manage. The app remembers the last one.
+
+- **Search and build** is for entering cards, as described above.
+- **View and manage** reads the deck chosen in the **Deck** menu from the sheet and shows its
+  cards, with the number of copies on each.
+  - As you type in the search box, the list shows only the cards that match every word: name,
+    type line (`human`, `legendary`, `enchantment`, `token`), set code or number, such as
+    `goblin m10`. When nothing matches, the list is empty. Esc clears the search.
+  - The search box also suggests cards in the deck. Choose one with the arrow keys and Enter, or
+    click it, to show only that card, printing or set; the chip next to the deck name shows the
+    whole deck again. Enter with no suggestion chosen goes to the list and keeps the words.
+  - The filter matches the same things, and also the row's finish, condition and language, such
+    as `foil`, `lp` or `ja`.
+  - The type lines come from the card data, so after updating, `npm run data` (or `npm run dev`)
+    rebuilds it once.
+  - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
+    The panel can't change anything. No card is picked when the list opens.
+  - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep
+    their checkbox showing.
+  - With the keyboard, Tab past the list's buttons, then Tab and Shift+Tab go through the cards one
+    by one. Space or Enter checks the card with focus. The arrow keys also move between cards, and
+    Esc goes back to the filter. From the filter, the arrow keys pick a card and move
+    to the next one, and Enter checks the picked card.
+  - **Transfer…** opens a dialog for choosing the deck to move the checked cards to, and how many of
+    each. It starts with every copy.
+  - **Transfer doesn't change the sheet yet.** It only says what it would move. Writing the move is
+    the next step. It will use the request described below.
+  - The list doesn't update by itself after you add cards. Choose **Refresh**. While entries for the
+    deck are still saving, the list header says so.
+
 ### Moving cards between decks
 
 The script can move cards from one deck tab to another in a single request. The app doesn't use
@@ -232,6 +266,10 @@ queue stay separate from the real app's. Add `?fake=` with any of these, separat
 | `longname` | Long sheet and deck names |
 | `decks` | Twelve decks |
 | `expired` | The sign-in ends a few seconds after the page loads |
+
+Tim's Collection, Hit List and Night Shift decks hold sample cards from the loaded card data, for
+View and manage. One Collection row's printing isn't in the card data, to show how such a row
+looks.
 
 Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
 pretend "Henry MTG Collection". Fake mode is left out of production builds.

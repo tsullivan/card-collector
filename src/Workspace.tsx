@@ -2,6 +2,8 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BuildMode } from './BuildMode.tsx'
+import { Columns } from './components/Columns.tsx'
+import { ModeMenu } from './components/ModeMenu.tsx'
 import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { NewSheetDialog } from './components/StartScreens.tsx'
 import { WorkspaceHeader } from './components/WorkspaceHeader.tsx'
@@ -10,8 +12,14 @@ import type { Connection } from './hooks/useConnection.ts'
 import { useDecks } from './hooks/useDecks.ts'
 import { useQueueState } from './hooks/useQueue.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
+import { savedMode } from './lib/modes.ts'
+import type { Mode } from './lib/modes.ts'
+import { writePref } from './lib/prefs.ts'
+import { BUILD_SHORTCUTS, VIEW_SHORTCUTS } from './lib/shortcuts.ts'
 import { unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
+import type { DeckReader } from './lib/sheets/transport.ts'
+import { ViewMode } from './ViewMode.tsx'
 
 const BANNER_BUTTON = 'ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white'
 const BANNER_BUTTON_2 =
@@ -102,6 +110,7 @@ export function Workspace({
   queue,
   sheet,
   connection,
+  readDeck,
 }: {
   cards: CardDataState
   queue: SheetQueue
@@ -109,11 +118,14 @@ export function Workspace({
   sheet: SheetRef
   /** Sign-in and sheet controls. Without it, the header just doesn't offer them. */
   connection?: Connection
+  /** Reads a deck's cards, for View and manage. Without it, that mode says so. */
+  readDeck?: DeckReader
 }) {
   const { data } = cards
   const queueState = useQueueState(queue)
   const decks = useDecks(queue, queueState, sheet.id)
 
+  const [mode, setMode] = useState<Mode>(savedMode)
   const [message, setMessage] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
   const [newDeckOpen, setNewDeckOpen] = useState(false)
@@ -126,7 +138,7 @@ export function Workspace({
 
   const selectDeck = (deck: string) => {
     decks.select(deck)
-    setMessage(`Adding cards to ${deck}`)
+    setMessage(`${mode === 'view' ? 'Showing' : 'Adding cards to'} ${deck}`)
     // Otherwise the next keystrokes would pick a deck by name.
     focusTyping()
   }
@@ -160,6 +172,16 @@ export function Workspace({
     // `overflow-clip` also stops focus or `scrollIntoView` from shifting the page.
     <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-5 pb-2">
       <WorkspaceHeader
+        leading={
+          <ModeMenu
+            mode={mode}
+            onChange={(next) => {
+              setMode(next)
+              writePref('mode', next)
+              setMessage('')
+            }}
+          />
+        }
         sourceUpdatedAt={data?.sourceUpdatedAt ?? null}
         checkedAt={cards.checkedAt}
         connection={connection}
@@ -180,6 +202,7 @@ export function Workspace({
           open: helpOpen,
           onToggle: () => setHelpOpen((o) => !o),
           onClose: () => setHelpOpen(false),
+          shortcuts: mode === 'view' ? VIEW_SHORTCUTS : BUILD_SHORTCUTS,
         }}
       />
       {cards.error && (
@@ -207,17 +230,40 @@ export function Workspace({
         {message}
       </p>
 
-      <BuildMode
-        cards={cards}
-        queue={queue}
-        queueState={queueState}
-        sheet={sheet}
-        deck={decks.deck}
-        focusTypingRef={focusTypingRef}
-        dialogOpen={newDeckOpen || newSheetOpen}
-        onMessage={setMessage}
-        onToggleHelp={() => setHelpOpen((o) => !o)}
-      />
+      {mode === 'build' ? (
+        <BuildMode
+          cards={cards}
+          queue={queue}
+          queueState={queueState}
+          sheet={sheet}
+          deck={decks.deck}
+          focusTypingRef={focusTypingRef}
+          dialogOpen={newDeckOpen || newSheetOpen}
+          onMessage={setMessage}
+          onToggleHelp={() => setHelpOpen((o) => !o)}
+        />
+      ) : readDeck ? (
+        <ViewMode
+          // A deck of its own: search, filter and selection start over.
+          key={`${sheet.id}\n${decks.deck}`}
+          cards={cards}
+          sheet={sheet}
+          deck={decks.deck}
+          decks={decks.decks}
+          queueState={queueState}
+          readDeck={readDeck}
+          focusTypingRef={focusTypingRef}
+          dialogOpen={newDeckOpen || newSheetOpen}
+          onMessage={setMessage}
+          onToggleHelp={() => setHelpOpen((o) => !o)}
+        />
+      ) : (
+        <Columns
+          search={null}
+          main={<p className="mt-4 text-sm text-muted">Viewing a deck needs a Google connection.</p>}
+          aside={null}
+        />
+      )}
       <footer className="pt-2 text-xs text-muted">
         Card data and images from{' '}
         <a className="underline" href="https://scryfall.com" target="_blank" rel="noreferrer">
@@ -231,7 +277,7 @@ export function Workspace({
           decks={decks.decks}
           onCreate={(name) => {
             decks.create(name)
-            setMessage(`Adding cards to ${name.trim()}`)
+            setMessage(`${mode === 'view' ? 'Showing' : 'Adding cards to'} ${name.trim()}`)
           }}
           onClose={() => {
             setNewDeckOpen(false)

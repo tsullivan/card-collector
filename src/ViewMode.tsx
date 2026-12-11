@@ -1,0 +1,390 @@
+/** View and manage: one deck's cards, to look through, select and transfer. */
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
+import { CardGrid } from './components/CardGrid.tsx'
+import { CardTile } from './components/CardTile.tsx'
+import { Columns } from './components/Columns.tsx'
+import { EntryPanel } from './components/EntryPanel.tsx'
+import { SearchBar } from './components/SearchBar.tsx'
+import { TileBadge, TileBody } from './components/TileBody.tsx'
+import { TransferDialog } from './components/TransferDialog.tsx'
+import type { CardDataState } from './hooks/useCardData.ts'
+import { useDeckRows } from './hooks/useDeckRows.ts'
+import { useHotkeys } from './hooks/useHotkeys.ts'
+import { useNameSearch } from './hooks/useNameSearch.ts'
+import { usePanelImage } from './hooks/usePanelImage.ts'
+import type { SheetRef } from './hooks/useSheets.ts'
+import { FINISH_LABELS, finishesOf } from './lib/cards.ts'
+import type { SetInfo } from './lib/data/types.ts'
+import { sameDeck } from './lib/decks.ts'
+import {
+  cardCount,
+  describeOwned,
+  filterOwned,
+  ownedCardData,
+  ownedCards,
+  scopeOf,
+} from './lib/owned.ts'
+import type { OwnedCard, Scope } from './lib/owned.ts'
+import { needsAttention } from './lib/sheets/queue.ts'
+import type { QueueState } from './lib/sheets/queue.ts'
+import type { DeckReader, DeckRow } from './lib/sheets/transport.ts'
+import { transferText } from './lib/transfer.ts'
+
+const NO_ROWS: DeckRow[] = []
+
+const ACTION_BUTTON =
+  'cursor-pointer rounded-md border border-slate-400 px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-500'
+
+/**
+ * The row's own variant, as badges. Nonfoil, NM and English go without saying, and so does
+ * the finish of a printing that comes in only one ("Foil only" already says it).
+ */
+function rowBadges(card: OwnedCard): string[] {
+  const onlyFinish = !!card.printing && finishesOf(card.printing).length === 1
+  return [
+    card.finish !== 'nonfoil' && !onlyFinish ? (FINISH_LABELS[card.finish] ?? card.finish) : '',
+    card.condition !== 'NM' ? card.condition : '',
+    card.language !== 'en' ? card.language.toUpperCase() : '',
+  ].filter(Boolean)
+}
+
+/** A tile for a row the loaded card data doesn't have. */
+function RowTileBody({ card }: { card: OwnedCard }) {
+  return (
+    <>
+      <div className="aspect-[5/7] overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+        {card.imageUrl && <img src={card.imageUrl} alt="" loading="lazy" decoding="async" className="size-full" />}
+      </div>
+      <div className="mt-1 truncate text-xs font-medium">
+        {card.set.toUpperCase()} #{card.collectorNumber}
+      </div>
+      <div className="truncate text-sm">{card.name}</div>
+      {rowBadges(card).length > 0 && (
+        <div className="mt-0.5 flex flex-wrap gap-1">
+          {rowBadges(card).map((badge) => (
+            <TileBadge key={badge}>{badge}</TileBadge>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+interface TileProps {
+  card: OwnedCard
+  set: SetInfo | undefined
+  checked: boolean
+  /** Picked to show in the side panel: by a click, by focus, or with the arrow keys in the filter. */
+  highlighted: boolean
+  onHighlight: (id: string) => void
+  onToggle: (id: string) => void
+}
+
+const OwnedTile = memo(function OwnedTile({ card, set, checked, highlighted, onHighlight, onToggle }: TileProps) {
+  return (
+    <CardTile
+      id={card.id}
+      label={describeOwned(card)}
+      highlighted={highlighted}
+      checked={checked}
+      quantity={card.quantity}
+      onHighlight={onHighlight}
+      onToggle={onToggle}
+    >
+      {card.printing ? (
+        <TileBody printing={card.printing} set={set} showName extraBadges={rowBadges(card)} />
+      ) : (
+        <RowTileBody card={card} />
+      )}
+    </CardTile>
+  )
+})
+
+export function ViewMode({
+  cards: cardState,
+  sheet,
+  deck,
+  decks,
+  queueState,
+  readDeck,
+  focusTypingRef,
+  dialogOpen,
+  onMessage,
+  onToggleHelp,
+}: {
+  cards: CardDataState
+  sheet: SheetRef
+  /** The deck shown. */
+  deck: string
+  /** Every deck, for choosing where a transfer goes. */
+  decks: string[]
+  queueState: QueueState
+  readDeck: DeckReader
+  /** Set to this mode's way of sending typing back to its search box. */
+  focusTypingRef: RefObject<() => void>
+  /** A dialog the workspace owns is open, so page shortcuts wait. */
+  dialogOpen: boolean
+  onMessage: (message: string) => void
+  onToggleHelp: () => void
+}) {
+  const { data } = cardState
+  const { state, reload } = useDeckRows(readDeck, sheet.id, deck)
+  const rows = state.status === 'ok' ? state.rows : NO_ROWS
+  const owned = useMemo(() => ownedCards(rows, data), [rows, data])
+  const ownedData = useMemo(() => (data && state.status === 'ok' ? ownedCardData(data, owned) : null), [data, owned, state.status])
+
+  const [text, setText] = useState('')
+  // No suggestion is chosen until the arrow keys pick one, so Enter keeps what the words show.
+  const [active, setActive] = useState(-1)
+  const [scope, setScope] = useState<Scope | null>(null)
+  const [filter, setFilter] = useState('')
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [transferOpen, setTransferOpen] = useState(false)
+
+  const searchRef = useRef<HTMLInputElement>(null)
+  const filterRef = useRef<HTMLInputElement>(null)
+  const columnsRef = useRef(1)
+
+  const suggestions = useNameSearch(ownedData, text)
+  const scoped = useMemo(
+    () => (scope ? owned.filter((c) => c.printing && scope.printingIds.has(c.printing.id)) : owned),
+    [owned, scope],
+  )
+  // The search's words narrow the list as you type, as the filter's do.
+  const searched = useMemo(() => filterOwned(scoped, text, data?.sets ?? null), [scoped, text, data])
+  const visible = useMemo(() => filterOwned(searched, filter, data?.sets ?? null), [searched, filter, data])
+  // Nothing is highlighted until you pick a card.
+  const highlighted = visible.find((c) => c.id === highlightedId) ?? null
+  // Rows gone after a refresh drop out of the selection by themselves.
+  const selectedCards = owned.filter((c) => selected.has(c.id))
+  const image = usePanelImage(highlighted?.printing ?? null)
+
+  const saving = queueState.items.filter(
+    (i) => needsAttention(i) && i.payload.sheetId === sheet.id && sameDeck(i.payload.deck, deck),
+  ).length
+
+  const focusSearch = () => searchRef.current?.focus()
+  useLayoutEffect(() => {
+    focusTypingRef.current = focusSearch
+  })
+
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+
+  const clearScope = () => {
+    setScope(null)
+    setHighlightedId(null)
+  }
+
+  useHotkeys({
+    suspended: transferOpen || dialogOpen,
+    // Undo is for entries, in Search and build.
+    undo: () => {},
+    focusSearch,
+    toggleHelp: onToggleHelp,
+    cycleFinish: () => {},
+  })
+
+  const rowsText = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`
+  const cardsText = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`
+  const count = [
+    visible.length === scoped.length
+      ? `${rowsText(scoped.length)} · ${cardsText(cardCount(scoped))}`
+      : `${visible.length} of ${rowsText(scoped.length)}`,
+    saving ? `${saving} still saving: Refresh when they’re done` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  let main
+  if (state.status === 'loading') {
+    main = <p className="mt-4 text-sm text-muted" role="status">Reading {deck}…</p>
+  } else if (state.status === 'error') {
+    main = (
+      <p role="alert" className="mt-4 rounded-md bg-red-100 px-3 py-2 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
+        {state.message}
+        <button
+          type="button"
+          className="ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white"
+          onClick={reload}
+        >
+          Try again
+        </button>
+      </p>
+    )
+  } else {
+    main = (
+      <CardGrid
+        listId="owned-grid"
+        sectionLabel="Cards in deck"
+        listLabel={`Cards in ${deck}`}
+        title={deck}
+        count={count}
+        chips={
+          scope && (
+            <button
+              type="button"
+              aria-label={`Showing only ${scope.label}. Show all of ${deck}`}
+              className="cursor-pointer rounded-full border border-indigo-400 px-2 py-0.5 text-sm"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={clearScope}
+            >
+              Only {scope.label} ✕
+            </button>
+          )
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedCards.length ? (
+              <button
+                type="button"
+                className={ACTION_BUTTON}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setSelected(new Set())}
+              >
+                Clear selection
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={ACTION_BUTTON}
+                disabled={!visible.length}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setSelected(new Set(visible.map((c) => c.id)))}
+              >
+                Select shown
+              </button>
+            )}
+            <button
+              type="button"
+              className={ACTION_BUTTON}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={reload}
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              className="cursor-pointer rounded-md bg-indigo-600 px-3 py-1 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-400 dark:disabled:bg-slate-600"
+              disabled={!selectedCards.length}
+              onClick={() => setTransferOpen(true)}
+            >
+              Transfer{selectedCards.length ? ` (${selectedCards.length})` : ''}…
+            </button>
+          </div>
+        }
+        items={visible}
+        getId={(c) => c.id}
+        renderTile={(c) => (
+          <OwnedTile
+            key={c.id}
+            card={c}
+            set={c.printing ? data?.sets.get(c.printing.set) : undefined}
+            checked={selected.has(c.id)}
+            highlighted={c.id === highlighted?.id}
+            onHighlight={setHighlightedId}
+            onToggle={toggle}
+          />
+        )}
+        multiselectable
+        highlightedId={highlighted?.id ?? null}
+        filter={filter}
+        filterLabel="Filter cards"
+        filterPlaceholder="Filter: set, number, foil, LP"
+        filterRef={filterRef}
+        columnsRef={columnsRef}
+        emptyText={owned.length ? `No cards in ${deck} match.` : `${deck} has no cards yet.`}
+        onFilterChange={setFilter}
+        onHighlight={setHighlightedId}
+        onEnter={() => {
+          if (highlighted) toggle(highlighted.id)
+        }}
+        onBack={() => {
+          if (scope) clearScope()
+          else focusSearch()
+        }}
+        autoFocus={false}
+      />
+    )
+  }
+
+  return (
+    <>
+      <Columns
+        search={
+          <SearchBar
+            data={ownedData}
+            loading={state.status === 'loading' || (!data && !cardState.error)}
+            inputRef={searchRef}
+            text={text}
+            qty={null}
+            // An empty list already says nothing matches.
+            suggestions={{ ...suggestions, noLookupMatch: false }}
+            active={active}
+            open
+            label="Search this deck"
+            placeholder={`Find in ${deck}: name, type, set code. Also m10 146`}
+            onChange={(value) => {
+              setText(value)
+              setActive(-1)
+            }}
+            onActiveChange={setActive}
+            onAccept={(suggestion) => {
+              setScope(scopeOf(suggestion))
+              setText('')
+              setActive(-1)
+              setFilter('')
+              setHighlightedId(null)
+              // The arrow keys and Enter work from the filter.
+              filterRef.current?.focus()
+            }}
+            // The words stay, narrowing the list; the arrow keys and Tab work from the filter.
+            onEnterText={() => filterRef.current?.focus()}
+            onRemoveQty={() => {}}
+            onClear={() => {
+              setText('')
+              setActive(-1)
+            }}
+            onFocus={() => {}}
+          />
+        }
+        main={main}
+        aside={
+          <EntryPanel
+            mode="readonly"
+            card={highlighted}
+            sets={data?.sets ?? null}
+            imageStatus={image.status}
+            onImageLoad={image.onLoad}
+            onImageError={image.onError}
+            emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
+          />
+        }
+      />
+      {transferOpen && (
+        <TransferDialog
+          from={deck}
+          decks={decks}
+          cards={selectedCards}
+          onTransfer={({ cards, to }) => {
+            // TODO: send the moves through the Sheets API transfer, then refresh.
+            onMessage(`Transfer isn’t connected to the sheet yet. It would move ${transferText(cards, deck, to)}.`)
+            setSelected(new Set())
+          }}
+          onClose={() => {
+            setTransferOpen(false)
+            // The Transfer button is disabled now, so typing goes back to the filter.
+            filterRef.current?.focus()
+          }}
+        />
+      )}
+    </>
+  )
+}

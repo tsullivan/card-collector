@@ -8,6 +8,9 @@
  *   longname   long sheet and deck names
  *   decks      many decks
  *   expired    the sign-in ends a few seconds after the page loads
+ *
+ * Tim's Collection, Hit List and Night Shift hold sample cards from the loaded card data,
+ * for View and manage. One row's printing isn't in the card data.
  */
 import { FakeSheetsApi } from '../test/fakeSheetsApi.ts'
 import { GoogleAuth } from '../lib/google/auth.ts'
@@ -15,13 +18,80 @@ import type { GisApi } from '../lib/google/auth.ts'
 import type { GoogleSession } from '../lib/google/session.ts'
 import { SheetPicker } from '../lib/google/picker.ts'
 import type { PickerApi } from '../lib/google/picker.ts'
-import { COLLECTION_COLUMNS, createSheetsApi } from '../lib/google/sheetsApi.ts'
+import { COLLECTION_COLUMNS, createSheetsApi, sheetSerial } from '../lib/google/sheetsApi.ts'
+import { loadCardData } from '../lib/data/load.ts'
+import type { CardData } from '../lib/data/load.ts'
+import type { Finish } from '../lib/data/types.ts'
+import { buildPayload } from '../lib/entryPayload.ts'
+import type { Condition } from '../lib/cards.ts'
 import { writePref } from '../lib/prefs.ts'
+import { sortedPrintings } from '../lib/suggestions.ts'
 
 const EMAIL = 'tim@example.com'
 const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email'
 const TIM = 'fake-tim'
 const HENRY = 'fake-henry'
+
+type Cell = string | number | null
+
+interface Sample {
+  name: string
+  qty: number
+  finish?: Finish
+  condition?: Condition
+  language?: string
+  token?: boolean
+}
+
+const SAMPLES: Record<string, Sample[]> = {
+  Collection: [
+    { name: 'Lightning Bolt', qty: 4 },
+    { name: 'Lightning Bolt', qty: 1, finish: 'foil', condition: 'LP' },
+    { name: 'Counterspell', qty: 2 },
+    { name: 'Llanowar Elves', qty: 3, condition: 'MP' },
+    { name: 'Sol Ring', qty: 1, finish: 'foil' },
+    { name: 'Brainstorm', qty: 4, language: 'ja' },
+    { name: 'Delver of Secrets', qty: 2 },
+    { name: 'Swords to Plowshares', qty: 1 },
+    { name: 'Dark Ritual', qty: 3 },
+    { name: 'Giant Growth', qty: 6, condition: 'HP' },
+    { name: 'Goblin', qty: 5, token: true },
+    { name: 'Treasure', qty: 8, token: true },
+  ],
+  'Hit List': [
+    { name: 'Thoughtseize', qty: 1 },
+    { name: 'Fatal Push', qty: 2, finish: 'foil' },
+  ],
+  'Night Shift': [
+    { name: 'Kor Skyfisher', qty: 4 },
+    { name: 'Ninja of the Deep Hours', qty: 3 },
+    { name: 'Snap', qty: 2 },
+  ],
+}
+
+/** Sheet rows for the samples the card data has, in the app's column order. */
+function sampleRows(data: CardData, samples: Sample[], clock: number): Cell[][] {
+  const rows: Cell[][] = []
+  for (const sample of samples) {
+    const entry = data.namesByKey.get(`${sample.token ? 'token' : 'card'}|${sample.name}`)
+    const finish = sample.finish ?? 'nonfoil'
+    const printing = entry && sortedPrintings(entry).find((p) => p.finishes.includes(finish) && p.lang === 'en')
+    if (!printing) continue
+    const p = buildPayload(
+      printing,
+      data.sets,
+      { qty: sample.qty, finish, condition: sample.condition ?? 'NM', language: sample.language ?? 'en' },
+      { deck: '', sheetId: '', sheetName: '' },
+    )
+    const key = [p.scryfallId, p.finish, p.condition, p.language].join('|')
+    rows.push([
+      p.name, p.kind, p.details, p.set, p.setName, p.collectorNumber, p.finish, p.condition,
+      p.language, p.quantity, p.priceUsd === '' ? null : Number(p.priceUsd), p.scryfallId,
+      p.scryfallUrl, p.imageUrl, clock - rows.length, clock, key,
+    ])
+  }
+  return rows
+}
 
 export function createFakeSession(search: string): GoogleSession {
   const flags = new Set((new URLSearchParams(search).get('fake') ?? '').split(',').map((f) => f.trim()))
@@ -38,6 +108,28 @@ export function createFakeSession(search: string): GoogleSession {
   sheets.addBook(TIM, timName, ['Collection', 'Log', ...decks])
   for (const deck of decks) sheets.put(TIM, deck, [COLLECTION_COLUMNS])
   sheets.addBook(HENRY, 'Henry MTG Collection')
+
+  // Reads wait for the sample cards, which need the card data.
+  const seeded = loadCardData()
+    .then((data) => {
+      const clock = sheetSerial(new Date(), 'America/Phoenix')
+      for (const [deck, samples] of Object.entries(SAMPLES)) {
+        if (!sheets.tab(TIM, deck)) continue
+        const rows = sampleRows(data, samples, clock)
+        if (deck === 'Collection') {
+          rows.push([
+            'Mystery Promo', 'Card', '', 'pxyz', 'Unknown Promos', '7', 'nonfoil', 'NM', 'en', 1, null,
+            'not-in-card-data', '', '', clock, clock, 'not-in-card-data|nonfoil|NM|en',
+          ])
+        }
+        sheets.put(TIM, deck, [COLLECTION_COLUMNS, ...rows])
+      }
+    })
+    .catch(() => {})
+  const fetchWhenSeeded: typeof fetch = async (input, init) => {
+    await seeded
+    return sheets.fetch(input, init)
+  }
 
   const gis: GisApi = {
     initTokenClient: (config) => ({
@@ -90,7 +182,7 @@ export function createFakeSession(search: string): GoogleSession {
   const api = createSheetsApi({
     getToken: () => auth.getToken(),
     onUnauthorized: () => auth.invalidate(),
-    fetch: sheets.fetch,
+    fetch: fetchWhenSeeded,
   })
 
   if (flags.has('signedin')) {

@@ -1,18 +1,22 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
-import { finishesOf, languageChoices, priceFor, tokenDetails, variantBadges } from '../lib/cards.ts'
+import { FINISH_LABELS, finishesOf, languageChoices, priceFor, tokenDetails, variantBadges } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
+import { conditionText, languageText } from '../lib/entryText.ts'
+import { sheetDateText } from '../lib/owned.ts'
+import type { OwnedCard } from '../lib/owned.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
 import { VariantFields } from './VariantFields.tsx'
 
-interface Props {
+interface EntryProps {
+  mode?: 'entry'
   printing: Printing | null
   sets: SetMap | null
   settings: EntrySettings | null
@@ -30,10 +34,165 @@ interface Props {
   onBack: () => void
 }
 
+/** Shows a card you have, with nothing to change. */
+interface ReadonlyProps {
+  mode: 'readonly'
+  card: OwnedCard | null
+  sets: SetMap | null
+  imageStatus: ImageStatus
+  onImageLoad: (url: string) => void
+  onImageError: () => void
+  /** Shown when there's no card. */
+  emptyText: string
+}
+
+type Props = EntryProps | ReadonlyProps
+
+/** The printing's picture, name, set, badges and token details. */
+function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageError }: {
+  printing: Printing
+  sets: SetMap | null
+  imageStatus: ImageStatus
+  onImageLoad: (url: string) => void
+  onImageError: () => void
+}) {
+  const set = sets?.get(printing.set)
+  const details = tokenDetails(printing)
+  return (
+    <>
+      <PrintingImage
+        printing={printing}
+        setName={set?.name}
+        status={imageStatus}
+        onLoad={onImageLoad}
+        onError={onImageError}
+      />
+
+      <h2 className="mt-3 text-lg font-bold">{printing.name}</h2>
+      <p className="text-sm text-muted">
+        {set?.name ?? printing.set} · {printing.set.toUpperCase()} #{printing.num}
+      </p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {printing.kind === 'token' && (
+          <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
+            Token
+          </span>
+        )}
+        {variantBadges(printing).map((badge) => (
+          <span key={badge} className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">
+            {badge}
+          </span>
+        ))}
+      </div>
+      {details.map((face, i) => (
+        <div key={i} className="mt-2 text-sm">
+          <p className="font-medium">
+            {details.length > 1 && `${face.name}: `}
+            {[face.pt, face.colors].filter(Boolean).join(' · ')}
+          </p>
+          {face.text && (
+            <p className="whitespace-pre-line text-muted">{face.text}</p>
+          )}
+        </div>
+      ))}
+    </>
+  )
+}
+
+/** A card the loaded card data doesn't have: what its sheet row says. */
+function RowSummary({ card }: { card: OwnedCard }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <>
+      <div className="flex justify-center">
+        {card.imageUrl && !failed ? (
+          <img
+            src={card.imageUrl}
+            alt={card.name}
+            className="aspect-[5/7] w-4/5 max-w-64 rounded-xl bg-slate-200 dark:bg-slate-800"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <p className="flex aspect-[5/7] w-4/5 items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-sm text-muted">
+            Image unavailable
+          </p>
+        )}
+      </div>
+      <h2 className="mt-3 text-lg font-bold">{card.name}</h2>
+      <p className="text-sm text-muted">
+        {card.setName || card.set} · {card.set.toUpperCase()} #{card.collectorNumber}
+      </p>
+      {card.details && <p className="mt-2 text-sm">{card.details}</p>}
+      <p className="mt-2 text-sm text-muted">This printing isn’t in the loaded card data.</p>
+    </>
+  )
+}
+
+/** What the sheet row holds, as text. */
+function ReadonlyPanel(props: ReadonlyProps) {
+  const { card } = props
+  if (!card) return <p className="py-16 text-center text-sm text-muted">{props.emptyText}</p>
+  const rows: [string, string][] = [
+    ['Quantity', String(card.quantity)],
+    ['Finish', FINISH_LABELS[card.finish] ?? card.finish],
+    ['Condition', conditionText(card.condition)],
+    ['Language', languageText(card.language)],
+    ['Price each, when added', card.priceUsd ? `$${card.priceUsd}` : 'Not recorded'],
+  ]
+  if (card.firstAdded !== null) rows.push(['First added', sheetDateText(card.firstAdded)])
+  return (
+    <>
+      {card.printing ? (
+        <PrintingSummary
+          printing={card.printing}
+          sets={props.sets}
+          imageStatus={props.imageStatus}
+          onImageLoad={props.onImageLoad}
+          onImageError={props.onImageError}
+        />
+      ) : (
+        <RowSummary card={card} />
+      )}
+      <dl aria-label="In this deck" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted">{label}</dt>
+            <dd className="font-medium break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-center text-sm text-muted">
+        Select cards, then Transfer to move them.{' '}
+        {card.scryfallUrl && (
+          <a className="underline" href={card.scryfallUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
+            Scryfall page
+          </a>
+        )}
+      </p>
+    </>
+  )
+}
+
+/**
+ * The side panel. In entry mode it shows what Enter will add, with its settings. Read-only, it
+ * shows a card you have, from its sheet row.
+ */
 export function EntryPanel(props: Props) {
-  const { printing, sets, settings, imageStatus } = props
   const panelRef = useRef<HTMLElement>(null)
-  useReplay(panelRef, props.added, 'animate-flash')
+  useReplay(panelRef, props.mode === 'readonly' ? 0 : props.added, 'animate-flash')
+  return (
+    <section
+      ref={panelRef}
+      aria-label={props.mode === 'readonly' ? 'Card panel' : 'Entry panel'}
+      className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+    >
+      {props.mode === 'readonly' ? <ReadonlyPanel {...props} /> : <EntryForm {...props} />}
+    </section>
+  )
+}
+
+function EntryForm(props: EntryProps) {
+  const { printing, sets, settings, imageStatus } = props
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter') {
@@ -45,106 +204,70 @@ export function EntryPanel(props: Props) {
     }
   }
 
-  const set = printing ? sets?.get(printing.set) : undefined
-  const details = printing ? tokenDetails(printing) : []
-
+  if (!printing || !settings) {
+    return (
+      <p className="py-16 text-center text-sm text-muted">
+        Search for a card or token to see what Enter will add.
+      </p>
+    )
+  }
   return (
-    <section
-      ref={panelRef}
-      aria-label="Entry panel"
-      className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
-      onKeyDown={onKeyDown}
-    >
-      {!printing || !settings ? (
-        <p className="py-16 text-center text-sm text-muted">
-          Search for a card or token to see what Enter will add.
-        </p>
-      ) : (
-        <>
-          <PrintingImage
-            printing={printing}
-            setName={set?.name}
-            status={imageStatus}
-            onLoad={props.onImageLoad}
-            onError={props.onImageError}
+    // Keys from the fields inside bubble up to here.
+    <div onKeyDown={onKeyDown}>
+      <PrintingSummary
+        printing={printing}
+        sets={sets}
+        imageStatus={imageStatus}
+        onImageLoad={props.onImageLoad}
+        onImageError={props.onImageError}
+      />
+      <p className="mt-2 text-sm">
+        Price:{' '}
+        <span className="font-semibold">
+          {priceFor(printing, settings.finish)
+            ? `$${priceFor(printing, settings.finish)}`
+            : '—'}
+        </span>
+      </p>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Field label="Quantity" hint="3x …">
+          <input
+            ref={props.quantityRef}
+            inputMode="numeric"
+            className={CONTROL_CLASS}
+            value={settings.qty}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) =>
+              props.onQuantity(Number(e.target.value.replace(/\D/g, '').slice(-2)) || null)
+            }
           />
-
-          <h2 className="mt-3 text-lg font-bold">{printing.name}</h2>
-          <p className="text-sm text-muted">
-            {set?.name ?? printing.set} · {printing.set.toUpperCase()} #{printing.num}
-          </p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {printing.kind === 'token' && (
-              <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-                Token
-              </span>
-            )}
-            {variantBadges(printing).map((badge) => (
-              <span key={badge} className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">
-                {badge}
-              </span>
-            ))}
-          </div>
-          {details.map((face, i) => (
-            <div key={i} className="mt-2 text-sm">
-              <p className="font-medium">
-                {details.length > 1 && `${face.name}: `}
-                {[face.pt, face.colors].filter(Boolean).join(' · ')}
-              </p>
-              {face.text && (
-                <p className="whitespace-pre-line text-muted">{face.text}</p>
-              )}
-            </div>
-          ))}
-          <p className="mt-2 text-sm">
-            Price:{' '}
-            <span className="font-semibold">
-              {priceFor(printing, settings.finish)
-                ? `$${priceFor(printing, settings.finish)}`
-                : '—'}
-            </span>
-          </p>
-
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Field label="Quantity" hint="3x …">
-              <input
-                ref={props.quantityRef}
-                inputMode="numeric"
-                className={CONTROL_CLASS}
-                value={settings.qty}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) =>
-                  props.onQuantity(Number(e.target.value.replace(/\D/g, '').slice(-2)) || null)
-                }
-              />
-            </Field>
-            <VariantFields
-              finishes={finishesOf(printing)}
-              finish={settings.finish}
-              finishHint="⌥F"
-              condition={settings.condition}
-              languages={languageChoices(printing)}
-              language={settings.language}
-              onFinish={props.onFinish}
-              onCondition={props.onCondition}
-              onLanguage={props.onLanguage}
-            />
-          </div>
-          <button
-            type="button"
-            className="mt-3 w-full rounded-md bg-indigo-600 py-2 font-semibold text-white"
-            onClick={props.onAdd}
-          >
-            Add <kbd className="ml-1 text-xs opacity-90">Enter</kbd>
-          </button>
-          <p className="mt-1 text-center text-sm text-muted">
-            Shift+Enter in the grid edits these first.{' '}
-            <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
-              Scryfall page
-            </a>
-          </p>
-        </>
-      )}
-    </section>
+        </Field>
+        <VariantFields
+          finishes={finishesOf(printing)}
+          finish={settings.finish}
+          finishHint="⌥F"
+          condition={settings.condition}
+          languages={languageChoices(printing)}
+          language={settings.language}
+          onFinish={props.onFinish}
+          onCondition={props.onCondition}
+          onLanguage={props.onLanguage}
+        />
+      </div>
+      <button
+        type="button"
+        className="mt-3 w-full rounded-md bg-indigo-600 py-2 font-semibold text-white"
+        onClick={props.onAdd}
+      >
+        Add <kbd className="ml-1 text-xs opacity-90">Enter</kbd>
+      </button>
+      <p className="mt-1 text-center text-sm text-muted">
+        Shift+Enter in the grid edits these first.{' '}
+        <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
+          Scryfall page
+        </a>
+      </p>
+    </div>
   )
 }
