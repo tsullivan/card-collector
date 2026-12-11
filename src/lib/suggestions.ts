@@ -149,9 +149,9 @@ export function filterTerms(filter: string): string[] {
 }
 
 /**
- * Whether a printing matches one grid filter word: the set code, parent set code, set name or
- * collector number; for tokens, also power/toughness or a color. With `byName`, the card's name
- * instead of the set's.
+ * Whether a printing matches one grid filter word: the set code, parent set code, set name,
+ * collector number or flavor name; for tokens, also power/toughness or a color. With `byName`,
+ * the card's name instead of the set's.
  */
 export function printingMatches(p: Printing, term: string, sets: SetMap, byName = false): boolean {
   const parent = parentCode(p.set, sets)
@@ -162,6 +162,8 @@ export function printingMatches(p: Printing, term: string, sets: SetMap, byName 
   if (p.num.toLowerCase().startsWith(term)) return true
   // "1/1" is power/toughness, not two words of a set name.
   if (!term.includes('/') && word && label.includes(` ${word}`)) return true
+  // A printed alternate name, such as Snap's "Kushala Daora's Fury".
+  if (word && p.flavorName && ` ${normalize(p.flavorName)}`.includes(` ${word}`)) return true
   return !!p.faces?.some(
     (face) =>
       powerToughness(face) === term ||

@@ -46,6 +46,7 @@ export function printing(
     released: '2009-07-17',
     lang: 'en',
     layout: 'normal',
+    type: 'Instant',
     finishes: ['nonfoil', 'foil'],
     prices: { usd: '1.00', usd_foil: '3.00' },
     images: [{ normal: `https://img/${id}-n.jpg`, large: `https://img/${id}-l.jpg` }],
@@ -65,6 +66,7 @@ export function token(
   return printing(set, num, list.join(' // '), {
     kind: 'token',
     layout: list.length > 1 ? 'double_faced_token' : 'token',
+    type: list.map((name) => `Token Creature — ${name}`).join(' // '),
     finishes: ['nonfoil'],
     faces: list.map((name) => ({
       name,

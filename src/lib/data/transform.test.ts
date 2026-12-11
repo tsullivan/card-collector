@@ -28,6 +28,27 @@ describe('transform', () => {
     expect(classify(rawCard({ type_line: 'Tokens Matter' }), TODAY)).toBe('card')
   })
 
+  test('keeps the type line, joining the faces when there is no top-level one', () => {
+    expect(transform(rawCard({ type_line: 'Legendary Creature — Human Wizard' }), TODAY)!.type).toBe(
+      'Legendary Creature — Human Wizard',
+    )
+    const faces = rawCard({
+      layout: 'transform',
+      type_line: undefined,
+      card_faces: [{ type_line: 'Creature — Human Werewolf' }, { type_line: 'Creature — Werewolf' }],
+    })
+    expect(transform(faces, TODAY)!.type).toBe('Creature — Human Werewolf // Creature — Werewolf')
+  })
+
+  test('keeps a flavor name, from the card or its faces', () => {
+    expect(transform(rawCard(), TODAY)!.flavorName).toBeUndefined()
+    expect(transform(rawCard({ name: 'Snap', flavor_name: 'Kushala Daora’s Fury' }), TODAY)!.flavorName).toBe(
+      'Kushala Daora’s Fury',
+    )
+    const faces = rawCard({ card_faces: [{ name: 'A', flavor_name: 'Front' }, { name: 'B' }] })
+    expect(transform(faces, TODAY)!.flavorName).toBe('Front')
+  })
+
   test('keeps compact prices and finishes', () => {
     const p = transform(rawCard(), TODAY)!
     expect(p.prices).toEqual({ usd: '2.08', usd_foil: '12.50' })
