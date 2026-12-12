@@ -3,6 +3,7 @@
  * transport, which is no longer used by the app. It goes when apps-script/ does.
  */
 import type { Finish } from '../data/types.ts'
+import type { TransferMove } from '../transfer.ts'
 
 export type Op = 'add' | 'adjust'
 export type SheetAction = 'appended' | 'merged' | 'adjusted' | 'deleted'
@@ -108,6 +109,36 @@ export type DeckRowsReply =
 
 /** Reads the cards in one deck tab. */
 export type DeckReader = (sheetId: string, deck: string, signal: AbortSignal) => Promise<DeckRowsReply>
+
+/** Moves cards from one deck tab to another, in one all-or-nothing write. */
+export interface TransferRequest {
+  /** Reused on a retry. Each moved card's Log row is `<id>#<n>`, counting from 1. */
+  id: string
+  sheetId: string
+  from: string
+  to: string
+  moves: TransferMove[]
+  /** On an undo: the Log id of the moved card it moves back. */
+  undoOf?: string
+  /** An earlier attempt got no answer, so it may have been applied. */
+  retry?: boolean
+}
+
+/** One moved card: its Log id, and both rows' quantities before and after. */
+export interface MoveResult {
+  logId: string
+  key: string
+  from: { before: number; after: number }
+  to: { before: number; after: number }
+}
+
+/**
+ * A refusal is `rejected`, and nothing was written: `missing_row`, `changed` (a row has
+ * fewer cards than when the move was planned) or `not_a_deck`.
+ */
+export type TransferReply = { type: 'ok'; moves: MoveResult[] } | Exclude<Reply, { type: 'ok' }>
+
+export type Transferer = (request: TransferRequest, signal: AbortSignal) => Promise<TransferReply>
 
 const ACTIONS: SheetAction[] = ['appended', 'merged', 'adjusted', 'deleted']
 

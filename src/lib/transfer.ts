@@ -1,6 +1,6 @@
 /**
- * Moving cards between decks. A move has the same shape as the Apps Script `transfer`
- * request (see the README), so sending it to the sheet can use this as it is.
+ * Moving cards between decks: checking what the dialog asks for, before anything is sent.
+ * The Sheets API writes the moves (see `transferRequests.ts`).
  */
 import { sameDeck } from './decks.ts'
 import type { OwnedCard } from './owned.ts'
@@ -11,9 +11,11 @@ export interface TransferMove {
   /** The row's Key column. */
   key: string
   quantity: number
+  /** How many the source row had when the move was planned. Fewer by the time it's written, and it's refused. */
+  seen: number
 }
 
-export const MAX_MOVES = 100
+export const MAX_MOVES = 200
 export const MAX_PER_MOVE = 999
 
 export interface TransferLine {
@@ -44,7 +46,7 @@ export function planTransfer(from: string, to: string, lines: TransferLine[]): T
     if (quantity > MAX_PER_MOVE) {
       return { ok: false, problem: `Move at most ${MAX_PER_MOVE} of one card at a time.` }
     }
-    moves.push({ from, to, key: card.key, quantity })
+    moves.push({ from, to, key: card.key, quantity, seen: card.quantity })
     cards += quantity
   }
   return { ok: true, moves, cards }
