@@ -17,8 +17,8 @@ describe('planning a transfer', () => {
       ok: true,
       cards: 4,
       moves: [
-        { from: 'Box', to: 'Hit List', key: 'm10-146|nonfoil|NM|en', quantity: 3 },
-        { from: 'Box', to: 'Hit List', key: 'm10-50|nonfoil|NM|en', quantity: 1 },
+        { from: 'Box', to: 'Hit List', key: 'm10-146|nonfoil|NM|en', quantity: 3, seen: 4 },
+        { from: 'Box', to: 'Hit List', key: 'm10-50|nonfoil|NM|en', quantity: 1, seen: 1 },
       ],
     })
   })
@@ -35,9 +35,9 @@ describe('planning a transfer', () => {
     expect(planTransfer(from, to, lines)).toEqual({ ok: false, problem })
   })
 
-  test('refuses more than 100 rows, and more than 999 of one card', () => {
-    const lines = Array.from({ length: 101 }, () => ({ card: bolt, quantity: 1 }))
-    expect(planTransfer('Box', 'Burn', lines)).toEqual({ ok: false, problem: 'Move at most 100 rows at a time.' })
+  test('refuses more than 200 rows, and more than 999 of one card', () => {
+    const lines = Array.from({ length: 201 }, () => ({ card: bolt, quantity: 1 }))
+    expect(planTransfer('Box', 'Burn', lines)).toEqual({ ok: false, problem: 'Move at most 200 rows at a time.' })
     const big = { ...bolt, quantity: 2000 }
     expect(planTransfer('Box', 'Burn', [{ card: big, quantity: 1000 }])).toEqual({
       ok: false,

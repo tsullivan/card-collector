@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeSheetsApi } from '../../test/fakeSheetsApi.ts'
 import { payload } from '../../test/fixtures.ts'
-import type { EntryPayload, Reply } from '../sheets/transport.ts'
+import type { EntryPayload, Reply, TransferRequest } from '../sheets/transport.ts'
 import { COLLECTION_COLUMNS, createSheetsApi, sheetSerial } from './sheetsApi.ts'
 
 const BOOK = 'sheet-1'
@@ -521,5 +521,173 @@ describe('creating a sheet', () => {
     token = fake.token
     fake.failNext = [403]
     await expect(make().createSpreadsheet('x')).rejects.toThrow(/can’t open/)
+  })
+})
+
+describe('transferring', () => {
+  const MOVES = 'moves'
+  const card = (name: string, id: string, quantity: number, num = '1') => [
+    name, 'Card', '', 'm10', 'Magic 2010', num, 'nonfoil', 'NM', 'en', quantity, 1.5, id,
+    `https://scryfall.com/card/m10/${num}`, `https://img/${id}.jpg`, 46000, 46001, `${id}|nonfoil|NM|en`,
+  ]
+  const key = (id: string) => `${id}|nonfoil|NM|en`
+  const transfer = (
+    moves: { key: string; quantity: number; seen: number }[],
+    extra: Partial<TransferRequest> = {},
+    api = make(),
+  ) =>
+    api.transfer(
+      {
+        id: 't1',
+        sheetId: MOVES,
+        from: 'Box',
+        to: 'Hit List',
+        moves: moves.map((m) => ({ from: 'Box', to: 'Hit List', ...m })),
+        ...extra,
+      },
+      signal(),
+    )
+  const quantities = (tab: string) => Object.fromEntries(fake.rows(MOVES, tab).map((r) => [r[0], r[QTY]]))
+
+  beforeEach(() => {
+    fake.addBook(MOVES, 'Tim MTG Collection', ['Box', 'Hit List', 'Log'])
+    fake.put(MOVES, 'Box', [
+      COLLECTION_COLUMNS,
+      card('Bolt', 'bolt', 4, '146'),
+      card('Shock', 'shock', 1, '50'),
+      card('Opt', 'opt', 3, '60'),
+    ])
+    fake.put(MOVES, 'Hit List', [COLLECTION_COLUMNS, card('Shock', 'shock', 2, '50')])
+  })
+
+  test('moves cards in one batch: adds to a row, copies a new one, deletes an emptied one', async () => {
+    expect(
+      await transfer([
+        { key: key('bolt'), quantity: 3, seen: 4 },
+        { key: key('shock'), quantity: 1, seen: 1 },
+      ]),
+    ).toEqual({
+      type: 'ok',
+      moves: [
+        { logId: 't1#1', key: key('bolt'), from: { before: 4, after: 1 }, to: { before: 0, after: 3 } },
+        { logId: 't1#2', key: key('shock'), from: { before: 1, after: 0 }, to: { before: 2, after: 3 } },
+      ],
+    })
+    expect(fake.count('POST', /:batchUpdate$/)).toBe(1)
+    expect(quantities('Box')).toEqual({ Bolt: 1, Opt: 3 })
+    expect(quantities('Hit List')).toEqual({ Shock: 3, Bolt: 3 })
+    // The new row is a copy of the source row, with its own quantity and time.
+    const bolt = fake.rows(MOVES, 'Hit List')[1]
+    expect(bolt.slice(0, 9)).toEqual(['Bolt', 'Card', '', 'm10', 'Magic 2010', '146', 'nonfoil', 'NM', 'en'])
+    expect([bolt[PRICE], bolt[14], bolt[KEY]]).toEqual([1.5, 46000, key('bolt')])
+    expect(bolt[UPDATED]).toBeCloseTo(sheetSerial(NOW, 'America/Phoenix'))
+  })
+
+  test('writes one Log row per moved card, with the source deck’s quantities', async () => {
+    await transfer([
+      { key: key('bolt'), quantity: 3, seen: 4 },
+      { key: key('opt'), quantity: 1, seen: 3 },
+    ])
+    const log = fake.logRows(MOVES)
+    expect(log).toHaveLength(2)
+    expect(log.map((r) => [r[0], r[2], r[4], r[5], r[6], r[7]])).toEqual([
+      ['t1#1', 'transfer', key('bolt'), 4, 1, 'done'],
+      ['t1#2', 'transfer', key('opt'), 3, 2, 'done'],
+    ])
+    expect(JSON.parse(log[0][3] as string)).toEqual({
+      from: 'Box', to: 'Hit List', quantity: 3, name: 'Bolt', set: 'm10', collectorNumber: '146',
+      finish: 'nonfoil', condition: 'NM', language: 'en',
+    })
+    expect(JSON.parse(log[0][8] as string)).toEqual({
+      ok: true, action: 'transferred', from: { before: 4, after: 1 }, to: { before: 0, after: 3 },
+    })
+  })
+
+  test('an undo says which move it undoes', async () => {
+    await transfer([{ key: key('bolt'), quantity: 1, seen: 4 }], { id: 'u1', undoOf: 't0#2' })
+    expect(JSON.parse(fake.logRows(MOVES)[0][3] as string)).toMatchObject({ undoOf: 't0#2' })
+  })
+
+  test('several moves of one card add up', async () => {
+    const reply = await transfer([
+      { key: key('bolt'), quantity: 1, seen: 4 },
+      { key: key('bolt'), quantity: 2, seen: 4 },
+    ])
+    expect(reply).toMatchObject({
+      moves: [
+        { from: { before: 4, after: 3 }, to: { before: 0, after: 1 } },
+        { from: { before: 3, after: 1 }, to: { before: 1, after: 3 } },
+      ],
+    })
+    expect(quantities('Box')).toMatchObject({ Bolt: 1 })
+    expect(quantities('Hit List')).toMatchObject({ Bolt: 3 })
+  })
+
+  test('deleting rows above an updated one isn’t mistaken for a moved row', async () => {
+    expect(
+      await transfer([
+        { key: key('bolt'), quantity: 4, seen: 4 },
+        { key: key('opt'), quantity: 1, seen: 3 },
+      ]),
+    ).toMatchObject({ type: 'ok' })
+    expect(quantities('Box')).toEqual({ Shock: 1, Opt: 2 })
+  })
+
+  test.each([
+    ['fewer cards than the dialog showed', { key: key('bolt'), quantity: 1, seen: 5 }, 'changed', /now has 4 of Bolt \(M10 #146\), not 5/],
+    ['more than the row has', { key: key('bolt'), quantity: 5, seen: 4 }, 'changed', /now has 4/],
+    ['a row that isn’t there', { key: key('nope'), quantity: 1, seen: 1 }, 'missing_row', /has no row/],
+  ])('refuses %s, and writes nothing', async (_, move, code, message) => {
+    expect(await transfer([move])).toEqual({ type: 'rejected', code, message: expect.stringMatching(message) })
+    expect(fake.count('POST', /:batchUpdate$/)).toBe(0)
+  })
+
+  test('refuses a source deck that isn’t there, or a tab that isn’t a deck', async () => {
+    expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 4 }], { from: 'Gone' })).toMatchObject({
+      type: 'rejected', code: 'not_a_deck',
+    })
+    fake.put(MOVES, 'Hit List', [['Month', 'Spent']])
+    expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 4 }])).toMatchObject({
+      type: 'rejected', code: 'not_a_deck',
+    })
+    expect(fake.count('POST', /:batchUpdate$/)).toBe(0)
+  })
+
+  test('a deck with no tab yet gets one, with the header', async () => {
+    const reply = await transfer([{ key: key('bolt'), quantity: 1, seen: 4 }], { to: 'Collection' })
+    expect(reply).toMatchObject({ type: 'ok' })
+    expect(fake.tab(MOVES, 'Collection')!.rows[0]).toEqual(COLLECTION_COLUMNS)
+    expect(quantities('Collection')).toEqual({ Bolt: 1 })
+  })
+
+  test('a retry after a lost reply returns the first result and moves nothing twice', async () => {
+    const api = make()
+    fake.loseNextBatchReply = true
+    expect(await transfer([{ key: key('bolt'), quantity: 3, seen: 4 }], {}, api)).toMatchObject({
+      type: 'temporary', unanswered: true,
+    })
+    expect(await transfer([{ key: key('bolt'), quantity: 3, seen: 4 }], { retry: true }, api)).toEqual({
+      type: 'ok',
+      moves: [{ logId: 't1#1', key: key('bolt'), from: { before: 4, after: 1 }, to: { before: 0, after: 3 } }],
+    })
+    expect(quantities('Box')).toMatchObject({ Bolt: 1 })
+    expect(fake.logRows(MOVES)).toHaveLength(1)
+  })
+
+  test('rows sorted while the transfer saves need a check', async () => {
+    fake.beforeNextBatch = () => {
+      const tab = fake.tab(MOVES, 'Box')!
+      tab.rows = [tab.rows[0], ...tab.rows.slice(1).reverse()]
+    }
+    expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 4 }])).toMatchObject({
+      type: 'needs_check', message: expect.stringMatching(/Rows in “Box” moved/),
+    })
+  })
+
+  test('a failure before writing says nothing was written', async () => {
+    fake.failNext = [503]
+    expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 4 }])).toMatchObject({
+      type: 'temporary', notWritten: true,
+    })
   })
 })

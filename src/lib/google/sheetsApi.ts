@@ -20,40 +20,46 @@ import type {
   DeckRow,
   DecksReply,
   EntryPayload,
+  MoveResult,
   Reply,
+  Transferer,
+  TransferReply,
+  TransferRequest,
   Transport,
 } from '../sheets/transport.ts'
 import type { PickedSheet } from './picker.ts'
+import { transferRequests } from './transferRequests.ts'
+import type { WrittenRow } from './transferRequests.ts'
+import {
+  blank,
+  CELL_FIELDS,
+  cellAt,
+  COL,
+  COLLECTION_COLUMNS,
+  date,
+  deleteRow,
+  hasColumns,
+  headerRequests,
+  LOG_COLUMNS,
+  LOG_SHEET,
+  number,
+  NUMBER_COLUMNS,
+  text,
+} from './sheetLayout.ts'
+import type { Json, Tab } from './sheetLayout.ts'
+
+export { COLLECTION_COLUMNS } from './sheetLayout.ts'
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets'
-const LOG_SHEET = 'Log'
 const BOOK_TTL_MS = 60_000
 /** Ranges per request when checking tab headers, to keep the address short. */
 const HEADER_CHUNK = 20
-
-export const COLLECTION_COLUMNS = [
-  'Name', 'Kind', 'Details', 'Set', 'Set Name', 'Collector #', 'Finish', 'Condition',
-  'Language', 'Quantity', 'Price USD (each)', 'Scryfall ID', 'Scryfall URL', 'Image URL',
-  'First Added', 'Last Updated', 'Key',
-]
-const LOG_COLUMNS = ['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result']
-/** 0-based column numbers. */
-const COL = { quantity: 9, price: 10, added: 14, updated: 15, key: 16 }
-/** Columns that hold numbers or dates; the rest are text, so `+2 Mace` can't become a formula. */
-const NUMBER_COLUMNS = [9, 10, 14, 15]
-
-interface Tab {
-  sheetId: number
-  title: string
-}
 
 interface Book {
   title: string
   timeZone: string
   tabs: Tab[]
 }
-
-type Json = Record<string, unknown>
 
 /** Thrown inside, and turned into a reply at the edge. */
 class Failure extends Error {
@@ -78,6 +84,8 @@ export interface SheetsApiDeps {
 
 export interface SheetsApi {
   transport: Transport
+  /** Moves cards between two deck tabs, with one Log row per moved card. */
+  transfer: Transferer
   listDecks: DeckLister
   readDeck: DeckReader
   /** A new spreadsheet with the Collection and Log tabs. Throws with a message you can show. */
@@ -119,17 +127,6 @@ export function sheetSerial(date: Date, timeZone: string): number {
   const ms = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
   return ms / 86_400_000 + 25_569
 }
-
-const text = (value: string): Json => ({
-  userEnteredValue: { stringValue: value },
-  userEnteredFormat: { numberFormat: { type: 'TEXT' } },
-})
-const number = (value: number): Json => ({ userEnteredValue: { numberValue: value } })
-const date = (serial: number): Json => ({
-  userEnteredValue: { numberValue: serial },
-  userEnteredFormat: { numberFormat: { type: 'DATE_TIME' } },
-})
-const CELL_FIELDS = 'userEnteredValue,userEnteredFormat.numberFormat'
 
 export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
   const doFetch = deps.fetch ?? ((input, init) => fetch(input, init))
@@ -273,50 +270,183 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     })
   }
 
-  const headerRequests = (tab: Tab, columns: string[], hiddenColumn: number | null): Json[] => [
-    {
-      updateCells: {
-        range: { sheetId: tab.sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: columns.length },
-        rows: [{ values: columns.map(text) }],
-        fields: CELL_FIELDS,
-      },
-    },
-    {
-      updateSheetProperties: {
-        properties: { sheetId: tab.sheetId, gridProperties: { frozenRowCount: 1 } },
-        fields: 'gridProperties.frozenRowCount',
-      },
-    },
-    ...(hiddenColumn === null
-      ? []
-      : [
-          {
-            updateDimensionProperties: {
-              range: { sheetId: tab.sheetId, dimension: 'COLUMNS', startIndex: hiddenColumn, endIndex: hiddenColumn + 1 },
-              properties: { hiddenByUser: true },
-              fields: 'hiddenByUser',
-            },
-          },
-        ]),
-  ]
+  /** Turns anything a write threw into a reply. */
+  function caught(error: unknown, sheetId: string, progress: { writing: boolean }): Reply {
+    if (error instanceof Failure) {
+      // The next try reads the tab list again.
+      if (error.stale) books.delete(sheetId)
+      return error.reply
+    }
+    // No answer. Before the write, nothing can have changed. During it, the write
+    // may still be running at Google, so the queue waits before trying again.
+    const unknown = progress.writing ? { unanswered: true } : { notWritten: true }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      return { type: 'temporary', message: 'Timed out', ...unknown }
+    }
+    return { type: 'temporary', message: `Network error: ${(error as Error).message}`, ...unknown }
+  }
 
   const transport: Transport = async ({ id, op, entry, retry }, signal) => {
     const progress = { writing: false }
     try {
       return await save(id, op, entry, !!retry, signal, progress)
     } catch (error) {
-      if (error instanceof Failure) {
-        // The next try reads the tab list again.
-        if (error.stale) books.delete(entry.sheetId)
-        return error.reply
+      return caught(error, entry.sheetId, progress)
+    }
+  }
+
+  const transfer: Transferer = async (request, signal) => {
+    const progress = { writing: false }
+    try {
+      return await move(request, signal, progress)
+    } catch (error) {
+      const reply = caught(error, request.sheetId, progress)
+      // A transfer never answers with an entry's `ok`.
+      return reply.type === 'ok' ? { type: 'temporary', message: 'Unexpected reply' } : reply
+    }
+  }
+
+  async function move(
+    request: TransferRequest,
+    signal: AbortSignal,
+    progress: { writing: boolean },
+  ): Promise<TransferReply> {
+    const { id, sheetId } = request
+    if (same(request.from, request.to)) {
+      return { type: 'rejected', code: 'invalid', message: 'The cards are already in that deck.' }
+    }
+    let { book, fresh } = await getBook(sheetId, signal)
+    // A tab made since the list was read isn't in it yet.
+    if (!fresh && !findTab(book, request.from)) ({ book, fresh } = await getBook(sheetId, signal, true))
+    const from = findTab(book, request.from)
+    if (!from) return { type: 'rejected', code: 'not_a_deck', message: `There is no deck “${request.from}” in the sheet.` }
+    let to = findTab(book, request.to)
+    let log = findTab(book, LOG_SHEET)
+    const missing = [...(to ? [] : [request.to]), ...(log ? [] : [LOG_SHEET])]
+    if (missing.length) {
+      await addTabs(sheetId, book, missing, signal, fresh)
+      to = findTab(book, request.to)
+      log = findTab(book, LOG_SHEET)
+    }
+    if (!to || !log) throw new Failure({ type: 'temporary', message: 'The tabs aren’t there yet' })
+
+    const refs = new Map([from, to, log].map((t) => [t.sheetId, quote(t.title)]))
+    const ref = (tab: Tab) => refs.get(tab.sheetId)!
+    const [fromRows, toRows, logHead, logIdRows] = await batchGet(
+      sheetId,
+      [`${ref(from)}!A1:Q`, `${ref(to)}!A1:Q`, `${ref(log)}!A1:I1`, `${ref(log)}!A:A`],
+      'ROWS',
+      signal,
+      fresh,
+    )
+    const ids = logIdRows.map((r) => String(r[0] ?? ''))
+    const logHeader = logHead[0] ?? []
+    if (!(blank(logHeader) && ids.length === 0) && !hasColumns(logHeader, LOG_COLUMNS, LOG_COLUMNS.length - 1)) {
+      return { type: 'blocked', message: logTaken(log.title) }
+    }
+
+    // The whole transfer is one batch, so finding its first Log row means all of it happened.
+    const first = ids.indexOf(`${id}#1`)
+    if (first > 0) return await loggedTransfer(sheetId, ref(log), first + 1, request, signal, fresh)
+
+    for (const [tab, rows] of [[from, fromRows], [to, toRows]] as const) {
+      if (rows.length && !hasColumns(rows[0], COLLECTION_COLUMNS, COL.key)) {
+        return {
+          type: 'rejected',
+          code: 'not_a_deck',
+          message: `The tab “${tab.title}” holds something else, so cards aren’t moved into or out of it.`,
+        }
       }
-      // No answer. Before the write, nothing can have changed. During it, the write
-      // may still be running at Google, so the queue waits before trying again.
-      const unknown = progress.writing ? { unanswered: true } : { notWritten: true }
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        return { type: 'temporary', message: 'Timed out', ...unknown }
+    }
+    const clock = sheetSerial(now(), book.timeZone)
+    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock })
+    if (!plan.ok) return plan.reply
+    const requests = [
+      ...(toRows.length ? [] : headerRequests(to, COLLECTION_COLUMNS, COL.key)),
+      ...(ids.length ? [] : headerRequests(log, LOG_COLUMNS, null)),
+      ...plan.requests,
+    ]
+    progress.writing = true
+    await batchUpdate(sheetId, requests, signal, fresh)
+    progress.writing = false
+    const problem = await checkTransfer(sheetId, ref, log, plan.written, request, signal)
+    return problem ?? { type: 'ok', moves: plan.results }
+  }
+
+  /** The reply a transfer got the first time, from its Log rows. */
+  async function loggedTransfer(
+    sheetId: string,
+    logRef: string,
+    firstRow: number,
+    request: TransferRequest,
+    signal: AbortSignal,
+    fresh: boolean,
+  ): Promise<TransferReply> {
+    const last = firstRow + request.moves.length - 1
+    const [rows] = await batchGet(sheetId, [`${logRef}!A${firstRow}:I${last}`], 'ROWS', signal, fresh)
+    const results: MoveResult[] = []
+    for (let i = 0; i < request.moves.length; i++) {
+      const [logId, , , , key, , , status, result] = rows[i] ?? []
+      if (logId !== `${request.id}#${i + 1}` || status !== 'done' || typeof result !== 'string') {
+        return { type: 'needs_check', message: 'This transfer’s Log rows aren’t as expected. Check both decks.' }
       }
-      return { type: 'temporary', message: `Network error: ${(error as Error).message}`, ...unknown }
+      try {
+        const parsed = JSON.parse(result) as Pick<MoveResult, 'from' | 'to'>
+        results.push({ logId, key: String(key), from: parsed.from, to: parsed.to })
+      } catch {
+        return { type: 'needs_check', message: 'This transfer’s Log rows aren’t as expected. Check both decks.' }
+      }
+    }
+    return { type: 'ok', moves: results }
+  }
+
+  /**
+   * Looks for signs that rows moved while the transfer was written, or that a retry wrote it
+   * twice. Null when all is well, or when the check itself couldn't be made.
+   */
+  async function checkTransfer(
+    sheetId: string,
+    ref: (tab: Tab) => string,
+    log: Tab,
+    written: WrittenRow[],
+    request: TransferRequest,
+    signal: AbortSignal,
+  ): Promise<TransferReply | null> {
+    const tabs = [...new Map(written.map((w) => [w.tab.sheetId, w.tab])).values()]
+    if (!tabs.length && !request.retry) return null
+    let keysByTab: Map<number, string[]>
+    let ids: string[]
+    try {
+      const got = await batchGet(
+        sheetId,
+        [...tabs.map((t) => `${ref(t)}!Q:Q`), `${ref(log)}!A:A`],
+        'COLUMNS',
+        signal,
+        true,
+      )
+      keysByTab = new Map(tabs.map((t, i) => [t.sheetId, (got[i][0] ?? []).map(String)]))
+      ids = (got[tabs.length][0] ?? []).map(String)
+    } catch {
+      return null
+    }
+    if (request.retry && ids.filter((i) => i === `${request.id}#1`).length > 1) {
+      return {
+        type: 'needs_check',
+        message: `This transfer may have been made twice. Check “${request.from}” and “${request.to}”.`,
+      }
+    }
+    const moved = written.filter((w) => {
+      const keys = keysByTab.get(w.tab.sheetId) ?? []
+      // Rows deleted above this one move it up.
+      const above = written.filter((d) => d.deleted && d.tab.sheetId === w.tab.sheetId && d.row < w.row).length
+      if (!w.deleted) return keys[w.row - 1 - above] !== w.key
+      return keys.filter((k, i) => i > 0 && k === w.key).length >= w.copies
+    })
+    if (!moved.length) return null
+    const decks = [...new Set(moved.map((w) => `“${w.tab.title}”`))].join(' and ')
+    return {
+      type: 'needs_check',
+      message: `Rows in ${decks} moved while this transfer was saving, so another card’s row may have been changed. Check the moved cards and the rows near them.`,
     }
   }
 
@@ -356,7 +486,6 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const column = (values: unknown[][]) => values[0] ?? []
     // Read by column, so each column's first cell is the header.
     const headerRow = (values: unknown[][]) => values.map((c) => c[0] ?? '')
-    const blank = (cells: unknown[]) => cells.every((c) => c === '' || c === null || c === undefined)
     const keyColumn = column(keys).map(String)
     const idColumn = column(logIds).map(String)
 
@@ -506,24 +635,13 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     op: 'add' | 'adjust',
     clock: number,
   ): Json[] {
-    const cellAt = (column: number, cell: Json): Json => ({
-      updateCells: {
-        range: { sheetId: deck.sheetId, startRowIndex: row - 1, endRowIndex: row, startColumnIndex: column, endColumnIndex: column + 1 },
-        rows: [{ values: [cell] }],
-        fields: CELL_FIELDS,
-      },
-    })
-    if (after === 0) {
-      return row
-        ? [{ deleteDimension: { range: { sheetId: deck.sheetId, dimension: 'ROWS', startIndex: row - 1, endIndex: row } } }]
-        : []
-    }
+    if (after === 0) return row ? [deleteRow(deck, row)] : []
     const price = entry.priceUsd === '' ? null : Number(entry.priceUsd)
     if (row) {
       return [
-        cellAt(COL.quantity, number(after)),
-        ...(op === 'add' && price !== null ? [cellAt(COL.price, number(price))] : []),
-        cellAt(COL.updated, date(clock)),
+        cellAt(deck, row, COL.quantity, number(after)),
+        ...(op === 'add' && price !== null ? [cellAt(deck, row, COL.price, number(price))] : []),
+        cellAt(deck, row, COL.updated, date(clock)),
       ]
     }
     const values = [
@@ -615,7 +733,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
   }
 
-  return { transport, listDecks, readDeck, createSpreadsheet }
+  return { transport, transfer, listDecks, readDeck, createSpreadsheet }
 }
 
 /** A deck tab's row, or null for a blank row or one with no cards or no Key. */
@@ -646,11 +764,6 @@ function deckRow(cells: unknown[], row: number): DeckRow | null {
     firstAdded: numberAt(COL.added),
     lastUpdated: numberAt(COL.updated),
   }
-}
-
-/** Whether a header row is the app's: its first column and the given one match. */
-function hasColumns(header: unknown[], columns: string[], other: number): boolean {
-  return header[0] === columns[0] && header[other] === columns[other]
 }
 
 const NO_ACCESS =

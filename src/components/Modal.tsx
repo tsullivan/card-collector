@@ -10,6 +10,8 @@ interface Props {
   /** Width and other layout classes. */
   className: string
   onClose: () => void
+  /** Esc and the backdrop don't close it, such as while something is being saved. */
+  locked?: boolean
   children: ReactNode
 }
 
@@ -63,6 +65,9 @@ export function Modal(props: Props) {
       ref={dialogRef}
       aria-labelledby={props.labelledBy}
       className={`m-auto max-w-none overflow-hidden rounded-xl border border-slate-300 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${props.className}`}
+      onCancel={(e) => {
+        if (props.locked) e.preventDefault()
+      }}
       // The event arrives late, so ignore it if the dialog has been reopened since.
       onClose={() => {
         if (dialogRef.current?.open) return
@@ -79,6 +84,7 @@ export function Modal(props: Props) {
       onClick={(e) => {
         // The second click of a double-click is left over from opening the dialog.
         if (e.detail > 1) return
+        if (props.locked) return
         if (pressedBackdrop.current && e.target === e.currentTarget) dialogRef.current?.close()
       }}
     >

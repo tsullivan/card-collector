@@ -8,16 +8,20 @@ import { getSession } from './lib/google/session.ts'
 import type { GoogleSession } from './lib/google/session.ts'
 import { unsavedCount } from './lib/sheets/queue.ts'
 import type { SheetQueue } from './lib/sheets/queue.ts'
+import type { TransferHistory } from './lib/transferHistory.ts'
 import { Workspace } from './Workspace.tsx'
 
 /** Sign-in first, then the sheet, then entering cards. */
 export function Connected({
   cards,
   queue,
+  transfers,
   session,
 }: {
   cards: CardDataState
   queue: SheetQueue
+  /** Recent transfers. Without it, View and manage can't move cards. */
+  transfers?: TransferHistory
   session: GoogleSession
 }) {
   const connection = useConnection(queue, session)
@@ -36,6 +40,7 @@ export function Connected({
       sheet={current}
       connection={connection}
       readDeck={session.api.readDeck}
+      transfers={transfers}
     />
   )
 }
@@ -46,7 +51,7 @@ export default function App() {
   const [session] = useState(getSession)
   if (tab.status === 'active') {
     if (!session) return <SetupNeeded />
-    return <Connected cards={cards} queue={tab.queue} session={session} />
+    return <Connected cards={cards} queue={tab.queue} transfers={tab.transfers} session={session} />
   }
   if (tab.status === 'blocked') {
     return (
