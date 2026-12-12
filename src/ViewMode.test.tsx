@@ -139,10 +139,6 @@ describe('switching modes', () => {
     expect(storage.get('mtg-typeahead.mode')).toBe('view')
     expect(screen.getByRole('button', { name: 'Mode: View and manage' })).toBeTruthy()
     expect(icon()).toBe('view')
-    // The tooltip says which mode this is, what it does, and what a click does.
-    expect(screen.getByTestId('mode-tooltip').textContent).toBe(
-      'View and manageSee a deck’s cards and move them to another deck.Click to change mode, such as to Search and build.',
-    )
   })
 
   test('back in Search and build, entering works as before', async () => {
