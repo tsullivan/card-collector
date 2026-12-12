@@ -24,36 +24,36 @@ import type {
   Transport,
 } from '../sheets/transport.ts'
 import type { PickedSheet } from './picker.ts'
+import {
+  blank,
+  CELL_FIELDS,
+  cellAt,
+  COL,
+  COLLECTION_COLUMNS,
+  date,
+  deleteRow,
+  hasColumns,
+  headerRequests,
+  LOG_COLUMNS,
+  LOG_SHEET,
+  number,
+  NUMBER_COLUMNS,
+  text,
+} from './sheetLayout.ts'
+import type { Json, Tab } from './sheetLayout.ts'
+
+export { COLLECTION_COLUMNS } from './sheetLayout.ts'
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets'
-const LOG_SHEET = 'Log'
 const BOOK_TTL_MS = 60_000
 /** Ranges per request when checking tab headers, to keep the address short. */
 const HEADER_CHUNK = 20
-
-export const COLLECTION_COLUMNS = [
-  'Name', 'Kind', 'Details', 'Set', 'Set Name', 'Collector #', 'Finish', 'Condition',
-  'Language', 'Quantity', 'Price USD (each)', 'Scryfall ID', 'Scryfall URL', 'Image URL',
-  'First Added', 'Last Updated', 'Key',
-]
-const LOG_COLUMNS = ['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result']
-/** 0-based column numbers. */
-const COL = { quantity: 9, price: 10, added: 14, updated: 15, key: 16 }
-/** Columns that hold numbers or dates; the rest are text, so `+2 Mace` can't become a formula. */
-const NUMBER_COLUMNS = [9, 10, 14, 15]
-
-interface Tab {
-  sheetId: number
-  title: string
-}
 
 interface Book {
   title: string
   timeZone: string
   tabs: Tab[]
 }
-
-type Json = Record<string, unknown>
 
 /** Thrown inside, and turned into a reply at the edge. */
 class Failure extends Error {
@@ -119,17 +119,6 @@ export function sheetSerial(date: Date, timeZone: string): number {
   const ms = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
   return ms / 86_400_000 + 25_569
 }
-
-const text = (value: string): Json => ({
-  userEnteredValue: { stringValue: value },
-  userEnteredFormat: { numberFormat: { type: 'TEXT' } },
-})
-const number = (value: number): Json => ({ userEnteredValue: { numberValue: value } })
-const date = (serial: number): Json => ({
-  userEnteredValue: { numberValue: serial },
-  userEnteredFormat: { numberFormat: { type: 'DATE_TIME' } },
-})
-const CELL_FIELDS = 'userEnteredValue,userEnteredFormat.numberFormat'
 
 export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
   const doFetch = deps.fetch ?? ((input, init) => fetch(input, init))
@@ -273,33 +262,6 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     })
   }
 
-  const headerRequests = (tab: Tab, columns: string[], hiddenColumn: number | null): Json[] => [
-    {
-      updateCells: {
-        range: { sheetId: tab.sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: columns.length },
-        rows: [{ values: columns.map(text) }],
-        fields: CELL_FIELDS,
-      },
-    },
-    {
-      updateSheetProperties: {
-        properties: { sheetId: tab.sheetId, gridProperties: { frozenRowCount: 1 } },
-        fields: 'gridProperties.frozenRowCount',
-      },
-    },
-    ...(hiddenColumn === null
-      ? []
-      : [
-          {
-            updateDimensionProperties: {
-              range: { sheetId: tab.sheetId, dimension: 'COLUMNS', startIndex: hiddenColumn, endIndex: hiddenColumn + 1 },
-              properties: { hiddenByUser: true },
-              fields: 'hiddenByUser',
-            },
-          },
-        ]),
-  ]
-
   const transport: Transport = async ({ id, op, entry, retry }, signal) => {
     const progress = { writing: false }
     try {
@@ -356,7 +318,6 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const column = (values: unknown[][]) => values[0] ?? []
     // Read by column, so each column's first cell is the header.
     const headerRow = (values: unknown[][]) => values.map((c) => c[0] ?? '')
-    const blank = (cells: unknown[]) => cells.every((c) => c === '' || c === null || c === undefined)
     const keyColumn = column(keys).map(String)
     const idColumn = column(logIds).map(String)
 
@@ -506,24 +467,13 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     op: 'add' | 'adjust',
     clock: number,
   ): Json[] {
-    const cellAt = (column: number, cell: Json): Json => ({
-      updateCells: {
-        range: { sheetId: deck.sheetId, startRowIndex: row - 1, endRowIndex: row, startColumnIndex: column, endColumnIndex: column + 1 },
-        rows: [{ values: [cell] }],
-        fields: CELL_FIELDS,
-      },
-    })
-    if (after === 0) {
-      return row
-        ? [{ deleteDimension: { range: { sheetId: deck.sheetId, dimension: 'ROWS', startIndex: row - 1, endIndex: row } } }]
-        : []
-    }
+    if (after === 0) return row ? [deleteRow(deck, row)] : []
     const price = entry.priceUsd === '' ? null : Number(entry.priceUsd)
     if (row) {
       return [
-        cellAt(COL.quantity, number(after)),
-        ...(op === 'add' && price !== null ? [cellAt(COL.price, number(price))] : []),
-        cellAt(COL.updated, date(clock)),
+        cellAt(deck, row, COL.quantity, number(after)),
+        ...(op === 'add' && price !== null ? [cellAt(deck, row, COL.price, number(price))] : []),
+        cellAt(deck, row, COL.updated, date(clock)),
       ]
     }
     const values = [
@@ -646,11 +596,6 @@ function deckRow(cells: unknown[], row: number): DeckRow | null {
     firstAdded: numberAt(COL.added),
     lastUpdated: numberAt(COL.updated),
   }
-}
-
-/** Whether a header row is the app's: its first column and the given one match. */
-function hasColumns(header: unknown[], columns: string[], other: number): boolean {
-  return header[0] === columns[0] && header[other] === columns[other]
 }
 
 const NO_ACCESS =
