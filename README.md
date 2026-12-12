@@ -199,35 +199,39 @@ manage. The app remembers the last one.
     Esc goes back to the filter. From the filter, the arrow keys pick a card and move
     to the next one, and Enter checks the picked card.
   - **Transfer…** opens a dialog for choosing the deck to move the checked cards to, and how many of
-    each. It starts with every copy.
-  - **Transfer doesn't change the sheet yet.** It only says what it would move. Writing the move is
-    the next step. It will use the request described below.
+    each. It starts with every copy. See [Moving cards between decks](#moving-cards-between-decks).
   - The list doesn't update by itself after you add cards. Choose **Refresh**. While entries for the
     deck are still saving, the list header says so.
 
 ### Moving cards between decks
 
-The script can move cards from one deck tab to another in a single request. The app doesn't use
-this yet; it's the base for moving and trading cards between decks later.
+In **View and manage**, check the cards, choose **Transfer…**, pick the deck to move them to and
+change any quantities. **Transfer** writes the move straight away, and the dialog says **Moving…**
+until the sheet answers.
 
-```json
-{ "token": "…", "id": "move-2026-12-05-1", "op": "transfer",
-  "moves": [{ "from": "Henry - Box", "to": "Henry - Night Shift Deck",
-              "key": "<scryfall id>|nonfoil|NM|en", "quantity": 2 }] }
-```
-
-- `key` is the row's hidden **Key** column. Up to 100 moves per request, 1–999 cards each. Moves
-  can go both ways, so a trade is one request.
-- Everything is checked before anything is written. If a row is missing or has too few cards, the
-  reply is `missing_row` or `not_enough` and nothing changes.
-- A new row is a copy of the source row (set, links, price, First Added), with its own quantity.
-  A row the other tab already has gets the cards added. A source row that reaches 0 is deleted.
-  The tab is created if needed.
-- A success reply is `{ok: true, action: "transferred", cards, changes}`. `changes` lists each
-  row's quantity before and after.
-- The whole move is one Log row. If the script stops partway, the next request finishes it. A row
-  someone changed by hand in the meantime gives `needs_check`. As with other requests, sending the
-  same `id` again returns the first reply without moving anything twice.
+- **Limits:** one source deck and one destination deck per transfer, up to 200 rows and 999 copies
+  of one card. The destination must be a deck in the **Deck** menu; make a new one with
+  **New deck…** first.
+- **Checked first:** the app reads both decks again just before writing. If a row is gone, or has
+  fewer cards than the dialog showed, nothing changes and the dialog says why. The deck is read
+  again so you can see what changed.
+- **What changes:** a row the destination already has gets the cards added. Otherwise the new row
+  is a copy of the source row (set, links, price, First Added), with its own quantity. A source row
+  that reaches 0 is deleted. Everything, including the Log rows, is one write that happens
+  completely or not at all.
+- **The Log:** each moved card gets its own row, with Operation `transfer` and ID
+  `<transfer id>#<n>`. Before and After are the source deck's quantities. Entry says where the card
+  went, and Result has both decks' quantities before and after. An undo's Entry names the row it
+  undoes in `undoOf`.
+- **Recent transfers**, beside the deck, lists each transfer and its cards. **Undo** on a card moves
+  just that card back. The list is kept in this browser, for the latest 50 transfers.
+- **When the answer is unclear** (no reply, or a network error), the transfer shows as not
+  confirmed. **Retry** sends it again with the same ID: if the Log already has it, nothing moves
+  twice. After a lost reply, Retry waits a minute or two, because Google may still be saving it.
+  If rows were moved in the sheet while the transfer saved, it says to check the sheet by hand;
+  **Dismiss** clears that once you have.
+- **Agents** (Claude with the Sheets MCP) plan transfers but don't make them. See
+  `skills/transfer/SKILL.md`.
 
 ## Keyboard
 

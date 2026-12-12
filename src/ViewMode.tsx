@@ -5,6 +5,7 @@ import { CardGrid } from './components/CardGrid.tsx'
 import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
+import { RecentTransfers } from './components/RecentTransfers.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
 import { TileBadge, TileBody } from './components/TileBody.tsx'
 import { TransferDialog } from './components/TransferDialog.tsx'
@@ -12,6 +13,7 @@ import type { CardDataState } from './hooks/useCardData.ts'
 import { useDeckRows } from './hooks/useDeckRows.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
+import { useTransferState } from './hooks/useTransfers.ts'
 import { usePanelImage } from './hooks/usePanelImage.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
 import { FINISH_LABELS, finishesOf } from './lib/cards.ts'
@@ -28,8 +30,10 @@ import {
 import type { OwnedCard, Scope } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
-import type { DeckReader, DeckRow } from './lib/sheets/transport.ts'
+import type { DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
 import { transferText } from './lib/transfer.ts'
+import type { TransferMove } from './lib/transfer.ts'
+import type { TransferHistory } from './lib/transferHistory.ts'
 
 const NO_ROWS: DeckRow[] = []
 
@@ -108,6 +112,7 @@ export function ViewMode({
   decks,
   queueState,
   readDeck,
+  transfers,
   focusTypingRef,
   dialogOpen,
   onMessage,
@@ -121,6 +126,8 @@ export function ViewMode({
   decks: string[]
   queueState: QueueState
   readDeck: DeckReader
+  /** Recent transfers, which also sends them. Null when moving cards isn't available. */
+  transfers: TransferHistory | null
   /** Set to this mode's way of sending typing back to its search box. */
   focusTypingRef: RefObject<() => void>
   /** A dialog the workspace owns is open, so page shortcuts wait. */
@@ -142,6 +149,7 @@ export function ViewMode({
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [transferOpen, setTransferOpen] = useState(false)
+  const transferState = useTransferState(transfers)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -164,6 +172,64 @@ export function ViewMode({
   const saving = queueState.items.filter(
     (i) => needsAttention(i) && i.payload.sheetId === sheet.id && sameDeck(i.payload.deck, deck),
   ).length
+
+  const transfer = async ({ moves, cards, to }: { moves: TransferMove[]; cards: number; to: string }): Promise<TransferReply> => {
+    if (!transfers) {
+      return { type: 'rejected', code: 'not_configured', message: 'Moving cards needs a Google connection.' }
+    }
+    // The dialog makes one move per selected card, in the same order.
+    const reply = await transfers.send({
+      sheetId: sheet.id,
+      sheetName: sheet.name,
+      from: deck,
+      to,
+      moves,
+      cards: selectedCards.map((c) => ({
+        name: c.name,
+        set: c.set,
+        collectorNumber: c.collectorNumber,
+        finish: c.finish,
+        condition: c.condition,
+        language: c.language,
+      })),
+    })
+    if (reply.type === 'ok') {
+      onMessage(`Moved ${transferText(cards, deck, to)}.`)
+      setSelected(new Set())
+    } else if (reply.type !== 'rejected') {
+      onMessage(`The move from ${deck} to ${to} isn’t confirmed. See Recent transfers.`)
+      setSelected(new Set())
+    }
+    // Refused because a row changed: show the deck as it is now. Otherwise show the move.
+    if (reply.type !== 'rejected' || reply.code === 'changed' || reply.code === 'missing_row') reload()
+    return reply
+  }
+
+  /** After an undo or retry: says how it went, and shows the deck again if it changed. */
+  const settled = (record: { from: string; to: string }, done: string, reply: TransferReply | null) => {
+    if (!reply) return
+    if (reply.type === 'ok') onMessage(done)
+    else if (reply.type === 'rejected') onMessage(`Not moved: ${reply.message}`)
+    else onMessage('Not confirmed. See Recent transfers.')
+    if (sameDeck(record.from, deck) || sameDeck(record.to, deck)) reload()
+  }
+
+  const undoMove = (id: string, logId: string, again = false) => {
+    const record = transferState.records.find((r) => r.id === id)
+    const item = record?.items.find((i) => i.logId === logId)
+    if (!transfers || !record || !item) return
+    const send = again ? transfers.retryUndo(id, logId) : transfers.undo(id, logId)
+    void send?.then((reply) =>
+      settled(record, `Moved ${item.quantity}× ${item.name} back to ${record.from}.`, reply),
+    )
+  }
+
+  const retryTransfer = (id: string) => {
+    const record = transferState.records.find((r) => r.id === id)
+    if (!transfers || !record) return
+    const cards = record.items.reduce((n, i) => n + i.quantity, 0)
+    void transfers.retry(id)?.then((reply) => settled(record, `Moved ${transferText(cards, record.from, record.to)}.`, reply))
+  }
 
   const focusSearch = () => searchRef.current?.focus()
   useLayoutEffect(() => {
@@ -357,15 +423,25 @@ export function ViewMode({
         }
         main={main}
         aside={
-          <EntryPanel
-            mode="readonly"
-            card={highlighted}
-            sets={data?.sets ?? null}
-            imageStatus={image.status}
-            onImageLoad={image.onLoad}
-            onImageError={image.onError}
-            emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
-          />
+          <>
+            <EntryPanel
+              mode="readonly"
+              card={highlighted}
+              sets={data?.sets ?? null}
+              imageStatus={image.status}
+              onImageLoad={image.onLoad}
+              onImageError={image.onError}
+              emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
+            />
+            <RecentTransfers
+              records={transferState.records}
+              sheetId={sheet.id}
+              onRetry={retryTransfer}
+              onUndo={(id, logId) => undoMove(id, logId)}
+              onRetryUndo={(id, logId) => undoMove(id, logId, true)}
+              onDismiss={(id, logId) => transfers?.dismiss(id, logId)}
+            />
+          </>
         }
       />
       {transferOpen && (
@@ -373,11 +449,7 @@ export function ViewMode({
           from={deck}
           decks={decks}
           cards={selectedCards}
-          onTransfer={({ cards, to }) => {
-            // TODO: send the moves through the Sheets API transfer, then refresh.
-            onMessage(`Transfer isn’t connected to the sheet yet. It would move ${transferText(cards, deck, to)}.`)
-            setSelected(new Set())
-          }}
+          onTransfer={transfer}
           onClose={() => {
             setTransferOpen(false)
             // The Transfer button is disabled now, so typing goes back to the filter.

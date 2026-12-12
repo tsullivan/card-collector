@@ -19,6 +19,7 @@ import { BUILD_SHORTCUTS, VIEW_SHORTCUTS } from './lib/shortcuts.ts'
 import { unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
 import type { DeckReader } from './lib/sheets/transport.ts'
+import type { TransferHistory } from './lib/transferHistory.ts'
 import { ViewMode } from './ViewMode.tsx'
 
 const BANNER_BUTTON = 'ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white'
@@ -111,6 +112,7 @@ export function Workspace({
   sheet,
   connection,
   readDeck,
+  transfers,
 }: {
   cards: CardDataState
   queue: SheetQueue
@@ -120,6 +122,8 @@ export function Workspace({
   connection?: Connection
   /** Reads a deck's cards, for View and manage. Without it, that mode says so. */
   readDeck?: DeckReader
+  /** Recent transfers, for moving cards in View and manage. Without it, that mode says so. */
+  transfers?: TransferHistory
 }) {
   const { data } = cards
   const queueState = useQueueState(queue)
@@ -252,6 +256,7 @@ export function Workspace({
           decks={decks.decks}
           queueState={queueState}
           readDeck={readDeck}
+          transfers={transfers ?? null}
           focusTypingRef={focusTypingRef}
           dialogOpen={newDeckOpen || newSheetOpen}
           onMessage={setMessage}

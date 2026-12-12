@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prepareCardData } from './lib/data/load.ts'
 import { SheetQueue } from './lib/sheets/queue.ts'
-import type { DeckReader, DeckRow, DeckRowsReply } from './lib/sheets/transport.ts'
+import type { DeckReader, DeckRow, DeckRowsReply, Transferer, TransferReply } from './lib/sheets/transport.ts'
+import { TransferHistory } from './lib/transferHistory.ts'
 import { deckRow, indexFile, printing, token } from './test/fixtures.ts'
 import { Workspace } from './Workspace.tsx'
 
@@ -62,12 +63,15 @@ function setup({
   decks = { Collection: COLLECTION } as Record<string, DeckRow[]>,
   reply,
   withReader = true,
+  transfer = async () => ({ type: 'ok', moves: [] }),
 }: {
   mode?: 'view' | 'build'
   decks?: Record<string, DeckRow[]>
   /** Answers instead of `decks`. */
   reply?: () => DeckRowsReply
   withReader?: boolean
+  /** Null: no transfer history, as without Google. */
+  transfer?: Transferer | null
 } = {}) {
   storage.set('mtg-typeahead.mode', mode)
   // Burn is a deck in the menu, so transfers have somewhere to go.
@@ -79,6 +83,16 @@ function setup({
     listDecks: null,
   })
   queue.setSheet('sheet-1')
+  const transferFn = vi.fn<Transferer>(transfer ?? (async () => ({ type: 'ok', moves: [] })))
+  let n = 0
+  const transfers =
+    transfer === null
+      ? undefined
+      : new TransferHistory({
+          storage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) },
+          transfer: transferFn,
+          uuid: () => `t${++n}`,
+        })
   const readDeck = vi.fn<DeckReader>(async (_sheet, deck) => reply?.() ?? { type: 'ok', deck, rows: decks[deck] ?? [] })
   render(
     <Workspace
@@ -86,6 +100,7 @@ function setup({
       queue={queue}
       sheet={{ id: 'sheet-1', name: 'Tim MTG Collection' }}
       readDeck={withReader ? readDeck : undefined}
+      transfers={transfers}
     />,
   )
   const user = userEvent.setup()
@@ -103,7 +118,7 @@ function setup({
   const highlightedTiles = () => tiles().filter((el) => el.className.split(' ').includes('border-indigo-500')).map(cardOf)
   const panel = () => screen.getByRole('region', { name: 'Card panel' })
   const loaded = () => screen.findByRole('list', { name: /^Cards in/ })
-  return { queue, readDeck, user, search, filter, tiles, tileNames, tile, cardOf, transferButton, checkboxOf, shown, highlightedTiles, panel, loaded }
+  return { queue, readDeck, transferFn, transfers, user, search, filter, tiles, tileNames, tile, cardOf, transferButton, checkboxOf, shown, highlightedTiles, panel, loaded }
 }
 
 describe('switching modes', () => {
@@ -407,8 +422,8 @@ describe('selecting', () => {
 })
 
 describe('transferring', () => {
-  async function openTransfer() {
-    const t = setup()
+  async function openTransfer(options: Parameters<typeof setup>[0] = {}) {
+    const t = setup(options)
     await t.loaded()
     await t.user.click(t.checkboxOf(t.tile(/^4× Lightning Bolt/)))
     await t.user.click(t.checkboxOf(t.tile(/Shock/)))
@@ -447,17 +462,111 @@ describe('transferring', () => {
     expect(t.submit.disabled).toBe(false)
   })
 
-  test('confirming says it isn’t connected yet, writes nothing, and clears the selection', async () => {
-    const t = await openTransfer()
-    await t.user.selectOptions(within(t.dialog).getByRole('combobox', { name: 'Move to' }), 'Burn')
+  const chooseBurn = (t: Awaited<ReturnType<typeof openTransfer>>) =>
+    t.user.selectOptions(within(t.dialog).getByRole('combobox', { name: 'Move to' }), 'Burn')
+
+  test('moving: the dialog waits, then closes, the deck is read again and the cards are listed', async () => {
+    let answer!: (reply: TransferReply) => void
+    const t = await openTransfer({ transfer: () => new Promise((resolve) => (answer = resolve)) })
+    await chooseBurn(t)
+    await t.user.click(t.submit)
+
+    expect(t.status.textContent).toBe('Moving 6 cards from Collection to Burn…')
+    expect(t.submit.disabled).toBe(true)
+    expect((within(t.dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(t.transferFn).toHaveBeenCalledWith(
+      {
+        id: 't1',
+        sheetId: 'sheet-1',
+        from: 'Collection',
+        to: 'Burn',
+        moves: [
+          { from: 'Collection', to: 'Burn', key: 'm10-146|nonfoil|NM|en', quantity: 4, seen: 4 },
+          { from: 'Collection', to: 'Burn', key: 'm10-50|nonfoil|NM|en', quantity: 2, seen: 2 },
+        ],
+        retry: false,
+      },
+      expect.any(AbortSignal),
+    )
+    const reads = t.readDeck.mock.calls.length
+    await act(async () => answer({ type: 'ok', moves: [] }))
+
+    expect(screen.queryByRole('dialog', { name: 'Transfer from Collection' })).toBeNull()
+    expect(screen.getByText('Moved 6 cards from Collection to Burn.')).toBeTruthy()
+    expect(t.readDeck.mock.calls.length).toBe(reads + 1)
+    expect(t.transferButton().disabled).toBe(true)
+    const recent = screen.getByRole('region', { name: 'Recent transfers' })
+    expect(within(recent).getByText('Collection → Burn')).toBeTruthy()
+    expect(within(recent).getAllByRole('button', { name: /^Undo:/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Undo: move 4× Lightning Bolt back to Collection',
+      'Undo: move 2× Shock back to Collection',
+    ])
+    expect(t.queue.getSnapshot().items).toEqual([])
+  })
+
+  test('a refusal keeps the dialog open, says why, and shows the deck as it is now', async () => {
+    const t = await openTransfer({
+      transfer: async () => ({ type: 'rejected', code: 'changed', message: '“Collection” now has 3 of Shock, not 2. Refresh and try again.' }),
+    })
+    await chooseBurn(t)
+    const reads = t.readDeck.mock.calls.length
+    await t.user.click(t.submit)
+    await act(async () => {})
+
+    expect(screen.getByRole('dialog', { name: 'Transfer from Collection' })).toBeTruthy()
+    expect(t.status.textContent).toBe('Not moved: “Collection” now has 3 of Shock, not 2. Refresh and try again.')
+    expect(t.readDeck.mock.calls.length).toBe(reads + 1)
+    expect(screen.queryByRole('region', { name: 'Recent transfers' })).toBeNull()
+  })
+
+  test('an unconfirmed move closes the dialog and shows in Recent transfers with Retry', async () => {
+    const t = await openTransfer({ transfer: async () => ({ type: 'temporary', message: 'HTTP 503', notWritten: true }) })
+    await chooseBurn(t)
     await t.user.click(t.submit)
     await act(async () => {})
 
     expect(screen.queryByRole('dialog', { name: 'Transfer from Collection' })).toBeNull()
-    expect(screen.getByText('Transfer isn’t connected to the sheet yet. It would move 6 cards from Collection to Burn.')).toBeTruthy()
-    expect(t.queue.getSnapshot().items).toEqual([])
-    expect(t.transferButton().disabled).toBe(true)
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Filter cards' }))
+    expect(screen.getByText('The move from Collection to Burn isn’t confirmed. See Recent transfers.')).toBeTruthy()
+    const recent = screen.getByRole('region', { name: 'Recent transfers' })
+    expect(within(recent).getByText('not confirmed: HTTP 503')).toBeTruthy()
+    expect(within(recent).queryByRole('button', { name: /^Undo/ })).toBeNull()
+
+    t.transferFn.mockResolvedValueOnce({ type: 'ok', moves: [] })
+    await t.user.click(within(recent).getByRole('button', { name: 'Retry' }))
+    await act(async () => {})
+    expect(t.transferFn).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1' }), expect.any(AbortSignal))
+    expect(within(recent).getByText('moved')).toBeTruthy()
+  })
+
+  test('Undo moves one card back', async () => {
+    const t = await openTransfer()
+    await chooseBurn(t)
+    await t.user.click(t.submit)
+    await act(async () => {})
+    const recent = screen.getByRole('region', { name: 'Recent transfers' })
+    await t.user.click(within(recent).getByRole('button', { name: 'Undo: move 2× Shock back to Collection' }))
+    await act(async () => {})
+
+    expect(t.transferFn).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: 'Burn',
+        to: 'Collection',
+        moves: [{ from: 'Burn', to: 'Collection', key: 'm10-50|nonfoil|NM|en', quantity: 2, seen: 2 }],
+        undoOf: 't1#2',
+      }),
+      expect.any(AbortSignal),
+    )
+    expect(screen.getByText('Moved 2× Shock back to Collection.')).toBeTruthy()
+    expect(within(recent).getByText('moved back to Collection')).toBeTruthy()
+    expect(within(recent).getAllByRole('button', { name: /^Undo:/ })).toHaveLength(1)
+  })
+
+  test('without Google, the dialog says moving cards isn’t available', async () => {
+    const t = await openTransfer({ transfer: null })
+    await chooseBurn(t)
+    await t.user.click(t.submit)
+    await act(async () => {})
+    expect(t.status.textContent).toBe('Not moved: Moving cards needs a Google connection.')
   })
 
   test('Cancel changes nothing, and page shortcuts wait while it’s open', async () => {
