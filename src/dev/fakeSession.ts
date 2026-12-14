@@ -10,7 +10,7 @@
  *   expired    the sign-in ends a few seconds after the page loads
  *
  * Tim's Collection, Hit List and Night Shift hold sample cards from the loaded card data,
- * for View and manage. One row's printing isn't in the card data.
+ * for Trade. One row's printing isn't in the card data.
  */
 import { FakeSheetsApi } from '../test/fakeSheetsApi.ts'
 import { GoogleAuth } from '../lib/google/auth.ts'

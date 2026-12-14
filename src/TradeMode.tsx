@@ -1,4 +1,4 @@
-/** View and manage: one deck's cards, to look through, select and transfer. */
+/** Trade: one deck's cards, to look through, select and transfer. */
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { CardGrid } from './components/CardGrid.tsx'
@@ -106,7 +106,7 @@ const OwnedTile = memo(function OwnedTile({ card, set, checked, highlighted, onH
   )
 })
 
-export function ViewMode({
+export function TradeMode({
   cards: cardState,
   sheet,
   deck,
@@ -462,7 +462,7 @@ export function ViewMode({
               onRetry={retryTransfer}
               onUndo={(id, logId) => {
                 undoMove(id, logId)
-                // As in Search and build, typing goes back where it was.
+                // As in Search, typing goes back where it was.
                 focusTyping()
               }}
               onRetryUndo={(id, logId) => undoMove(id, logId, true)}

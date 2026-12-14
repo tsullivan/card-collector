@@ -51,7 +51,7 @@ someone asks you to just do it, explain this and give them the move list instead
 
 ## How Tim carries it out
 
-1. In the app, switch to **View and manage** and choose the source deck.
+1. In the app, switch to **Trade** and choose the source deck.
 2. Check the cards to move. The filter and search narrow the list.
 3. Choose **Transfer…**, pick the destination deck and change any quantities that aren't moving
    every copy.

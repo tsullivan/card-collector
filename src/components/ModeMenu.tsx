@@ -38,7 +38,7 @@ function ModeChoices({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) =>
 }
 
 /**
- * The button at the start of the header, showing the current mode's icon, for switching modes.
+ * The button at the start of the header, showing the current mode's icon in purple, for switching modes.
  */
 export function ModeMenu({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
   const [open, setOpen] = useState(false)
@@ -48,7 +48,7 @@ export function ModeMenu({ mode, onChange }: { mode: Mode; onChange: (mode: Mode
       open={open}
       onOpenChange={setOpen}
       buttonLabel={`Mode: ${current.label}`}
-      button={<ModeIcon mode={mode} className="size-6" />}
+      button={<ModeIcon mode={mode} className="size-6" colored />}
       panelLabel="Mode"
       panelClassName="w-80"
       align="left"

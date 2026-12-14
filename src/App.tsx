@@ -20,7 +20,7 @@ export function Connected({
 }: {
   cards: CardDataState
   queue: SheetQueue
-  /** Recent transfers. Without it, View and manage can't move cards. */
+  /** Recent transfers. Without it, Trade can't move cards. */
   transfers?: TransferHistory
   session: GoogleSession
 }) {

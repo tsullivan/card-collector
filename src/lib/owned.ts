@@ -1,4 +1,4 @@
-/** The cards in a deck, as View and manage shows them. */
+/** The cards in a deck, as Trade shows them. */
 import { FINISH_LABELS } from './cards.ts'
 import { cardDataFrom } from './data/load.ts'
 import type { CardData } from './data/load.ts'

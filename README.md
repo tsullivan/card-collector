@@ -171,14 +171,13 @@ deck you chose for each sheet.
 - Don't rename a deck tab while its entries are still saving. Those entries would create a new tab
   with the old name.
 
-### View and manage
+### Search and Trade
 
-The button at the top left shows the current mode's icon, and opens a menu for switching between
-the two modes: a telescope for Search and build, and a pencil and a page for View and
-manage. The app remembers the last one.
+The button at the top left shows the current mode's icon in purple, and opens a menu for switching between
+the two modes: an eye for Search, and a hand offering a card for Trade. The app remembers the last one.
 
-- **Search and build** is for entering cards, as described above.
-- **View and manage** reads the deck chosen in the **Deck** menu from the sheet and shows its
+- **Search** is for entering cards, as described above.
+- **Trade** reads the deck chosen in the **Deck** menu from the sheet and shows its
   cards, with the number of copies on each.
   - As you type in the search box, the list shows only the cards that match every word: name,
     type line (`human`, `legendary`, `enchantment`, `token`), set code or number, such as
@@ -205,7 +204,7 @@ manage. The app remembers the last one.
 
 ### Moving cards between decks
 
-In **View and manage**, check the cards, choose **Transfer…**, pick the deck to move them to and
+In **Trade**, check the cards, choose **Transfer…**, pick the deck to move them to and
 change any quantities. **Transfer** writes the move straight away, and the dialog says **Moving…**
 until the sheet answers.
 
@@ -272,7 +271,7 @@ queue stay separate from the real app's. Add `?fake=` with any of these, separat
 | `expired` | The sign-in ends a few seconds after the page loads |
 
 Tim's Collection, Hit List and Night Shift decks hold sample cards from the loaded card data, for
-View and manage. One Collection row's printing isn't in the card data, to show how such a row
+Trade. One Collection row's printing isn't in the card data, to show how such a row
 looks.
 
 Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
