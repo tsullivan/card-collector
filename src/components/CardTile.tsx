@@ -21,13 +21,6 @@ interface Props {
 }
 
 /**
- * Keyboard focus: a thick dashed ring in the text colour, set apart from the tile. The picked
- * tile has a solid indigo border instead, so the two look different in shape and colour.
- */
-const FOCUS_RING =
-  'focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-dashed focus-visible:outline-slate-900 dark:focus-visible:outline-white'
-
-/**
  * One card in a grid, in every mode: an option of the grid's listbox. Every tile is a Tab stop:
  * Tab goes through the cards in order, and focusing one picks it, as does a click. It has
  * `data-tile-focus`, so the grid's arrow keys can move focus along.
@@ -55,9 +48,11 @@ export function CardTile({
       data-tile-focus
       // The top margin keeps a highlighted tile clear of the sticky search box and header.
       className={`group relative cursor-pointer scroll-mx-2 scroll-mt-[calc(var(--search-height,0px)+var(--header-height,3rem)+0.5rem)] scroll-mb-2 rounded-lg border-2 p-1 [contain-intrinsic-size:auto_240px] [content-visibility:auto] ${
-        // With checkboxes, the tint means checked; otherwise it's part of the highlight.
-        highlighted ? `border-indigo-500 ${multi ? '' : 'bg-indigo-500/15'}` : 'border-transparent'
-      } ${multi ? 'has-checked:bg-indigo-500/15' : ''} ${FOCUS_RING}`}
+        // With checkboxes, the tint means checked; otherwise it's part of the highlight. Keyboard
+        // focus, which always comes with the highlight, gets the page's focus ring, as a text box
+        // does; the ring takes the place of the highlight's border, so the two don't double up.
+        highlighted ? `border-indigo-500 focus-visible:border-transparent ${multi ? '' : 'bg-indigo-500/15'}` : 'border-transparent'
+      } ${multi ? 'has-checked:bg-indigo-500/15' : ''}`}
       // A click focuses the tile, which picks it, and takes focus out of the filter.
       onClick={() => onHighlight(id)}
       onFocus={() => onHighlight(id)}

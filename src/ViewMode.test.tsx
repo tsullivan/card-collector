@@ -421,6 +421,14 @@ describe('selecting', () => {
     expect(document.activeElement).toBe(t.tiles()[1])
     expect(t.checkboxOf(t.tiles()[1]).checked).toBe(true)
 
+    // At an edge, the arrow still takes the focus to the card.
+    ;(document.activeElement as HTMLElement).blur()
+    await t.user.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(document.activeElement).toBe(t.tiles()[0])
+    ;(document.activeElement as HTMLElement).blur()
+    await t.user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(t.tiles()[0])
+
     // From a button too.
     const refresh = screen.getByRole('button', { name: 'Refresh' })
     refresh.focus()

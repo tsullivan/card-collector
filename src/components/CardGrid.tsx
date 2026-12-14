@@ -86,7 +86,7 @@ export function CardGrid<T>(props: Props<T>) {
     }
   }, [highlightedId, columnsRef])
 
-  /** Moves the highlight, and returns the tile it's on, or null with no tiles. */
+  /** Moves the highlight, and returns the tile it's on (the same one at an edge), or null with no tiles. */
   const move = (key: string): string | null => {
     if (index < 0) {
       // Nothing highlighted yet: any arrow starts at the first tile.
@@ -106,7 +106,7 @@ export function CardGrid<T>(props: Props<T>) {
       if (Math.floor(index / cols) < lastRow) next = Math.min(index + cols, items.length - 1)
     }
     const target = items[next]
-    if (!target) return null
+    if (!target) return getId(items[index])
     props.onHighlight(getId(target))
     return getId(target)
   }
@@ -207,7 +207,8 @@ export function CardGrid<T>(props: Props<T>) {
         role="listbox"
         aria-multiselectable={props.multiselectable || undefined}
         aria-label={props.listLabel}
-        className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1"
+        // Room above the first row for a tile's focus ring, which the sticky header would cover.
+        className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1 pt-1.5"
         onKeyDown={onTileKeyDown}
       >
         {items.map(props.renderTile)}
