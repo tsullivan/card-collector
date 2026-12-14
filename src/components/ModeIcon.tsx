@@ -1,14 +1,27 @@
 import type { Mode } from '../lib/modes.ts'
 
+/** The same purple as the tick beside the active mode in the mode menu. */
+const ACTIVE_COLOR = 'text-indigo-700 dark:text-indigo-300'
+
 /**
  * Each mode's icon, a solid shape in `currentColor` on a 32×32 grid. Both use tapered, pointed
  * strokes, to sit with the logo's serif lettering and the mana symbols behind the page.
  * - Search: an eye with a four-point spark in the iris.
  * - Trade: an open hand offering a card.
+ *
+ * With `colored`, it's purple, to mark the mode that's active.
  */
-export function ModeIcon({ mode, className = 'size-5' }: { mode: Mode; className?: string }) {
+export function ModeIcon({
+  mode,
+  className = 'size-5',
+  colored = false,
+}: {
+  mode: Mode
+  className?: string
+  colored?: boolean
+}) {
   return (
-    <svg aria-hidden="true" data-mode-icon={mode} viewBox="0 0 32 32" className={className} fill="currentColor">
+    <svg aria-hidden="true" data-mode-icon={mode} viewBox="0 0 32 32" className={colored ? `${className} ${ACTIVE_COLOR}` : className} fill="currentColor">
       {mode === 'search' ? (
         <>
           {/* The upper and lower lids. */}

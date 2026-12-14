@@ -173,7 +173,7 @@ deck you chose for each sheet.
 
 ### Search and Trade
 
-The button at the top left shows the current mode's icon, and opens a menu for switching between
+The button at the top left shows the current mode's icon in purple, and opens a menu for switching between
 the two modes: an eye for Search, and a hand offering a card for Trade. The app remembers the last one.
 
 - **Search** is for entering cards, as described above.
