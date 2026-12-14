@@ -295,6 +295,37 @@ describe('keyboard', () => {
     expect(t.search().value).toBe('bolt')
   })
 
+  test('focusing search keeps the printings; Enter goes back to them, ↓ and Esc close them', async () => {
+    const t = setup()
+    await t.user.type(t.search(), 'bolt')
+    t.enter()
+    await t.user.keyboard('{ArrowRight}')
+    const chosen = t.selectedTile()
+    // A click in search leaves the grid, its highlight and its filter as they were.
+    await t.user.click(t.search())
+    expect(t.filter()).not.toBeNull()
+    expect(t.selectedTile()).toBe(chosen)
+    t.enter()
+    expect(document.activeElement).toBe(t.filter())
+    expect(t.selectedTile()).toBe(chosen)
+
+    // ↓ in search goes back to the suggestions.
+    await t.user.click(t.search())
+    await t.user.keyboard('{ArrowDown}')
+    expect(t.filter()).toBeNull()
+    expect(document.activeElement).toBe(t.search())
+    expect(screen.getByRole('listbox', { name: 'Suggestions' }).children.length).toBeGreaterThan(0)
+
+    // Esc closes the printings and keeps the words; a second Esc clears them.
+    t.enter()
+    await t.user.click(t.search())
+    await t.user.keyboard('{Escape}')
+    expect(t.filter()).toBeNull()
+    expect(t.search().value).toBe('bolt')
+    await t.user.keyboard('{Escape}')
+    expect(t.search().value).toBe('')
+  })
+
   test('Shift+Enter edits details, and Enter there adds', async () => {
     const t = setup()
     await t.user.type(t.search(), 'bolt')

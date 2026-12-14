@@ -19,7 +19,7 @@ interface Props<T> {
   getId: (item: T) => string
   /** A `CardTile`, or a memoized component around one. */
   renderTile: (item: T) => ReactNode
-  /** Checkboxes rather than one highlighted choice (see `CardTile`). */
+  /** Several cards can be checked, not just one picked (see `CardTile`). */
   multiselectable?: boolean
   highlightedId: string | null
   filter: string
@@ -31,7 +31,7 @@ interface Props<T> {
   emptyText: ReactNode
   onFilterChange: (value: string) => void
   onHighlight: (id: string) => void
-  /** Enter in the filter, or on a tile. */
+  /** Enter in the filter, or on a tile. In a multi-select grid, also Space on a tile. */
   onEnter: (event: KeyboardEvent<HTMLElement>) => void
   /** Esc with the filter already empty. */
   onBack: () => void
@@ -39,15 +39,22 @@ interface Props<T> {
   autoFocus?: boolean
 }
 
+/** Where the arrow keys already mean something, so the grid leaves them alone. */
+const OWNS_ARROWS =
+  'input, select, textarea, [contenteditable], dialog, [role="dialog"], [role="combobox"], [role="listbox"], [role="menu"], [role="radiogroup"], [role="slider"], [role="tablist"]'
+
 /**
- * A grid of card tiles under a sticky header with a filter. Typing stays in the filter; the
- * arrow keys move the highlight across the measured columns, and Esc clears, then goes back.
+ * A grid of card tiles under a sticky header with a filter. The arrow keys move the highlight
+ * across the measured columns, from the filter, a tile, or anywhere else on the page that
+ * doesn't use them itself. Typing on a tile goes to the filter, and Esc clears, then goes back.
  */
 export function CardGrid<T>(props: Props<T>) {
   const { items, getId, highlightedId, filter, filterRef, columnsRef, autoFocus = true } = props
   const gridRef = useRef<HTMLUListElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const index = items.findIndex((item) => getId(item) === highlightedId)
+  // Set when an arrow key pressed outside the grid should take focus to the new highlight.
+  const focusNextRef = useRef(false)
 
   useLayoutEffect(() => {
     if (autoFocus) filterRef.current?.focus()
@@ -58,26 +65,34 @@ export function CardGrid<T>(props: Props<T>) {
     return Math.max(1, template.split(' ').filter((c) => c.endsWith('px')).length)
   }
 
+  /** Focus a tile's focusable element: the tile itself. */
+  const focusTile = (id: string) => {
+    const tile = document.getElementById(tileId(id))
+    const target = tile?.matches('[data-tile-focus]') ? tile : tile?.querySelector<HTMLElement>('[data-tile-focus]')
+    target?.focus()
+  }
+
   useEffect(() => {
     columnsRef.current = columns()
+    const takeFocus = focusNextRef.current
+    focusNextRef.current = false
     if (highlightedId) {
       // The header wraps onto two lines in a narrow column, so measure it.
       gridRef.current?.style.setProperty('--header-height', `${headerRef.current?.offsetHeight}px`)
       const tile = document.getElementById(tileId(highlightedId))
       tile?.scrollIntoView?.({ block: 'nearest' })
-      // Moving with the arrow keys on a tile takes focus along.
-      if (tile && gridRef.current?.contains(document.activeElement)) {
-        const target = tile.matches('[data-tile-focus]') ? tile : tile.querySelector<HTMLElement>('[data-tile-focus]')
-        target?.focus()
-      }
+      // Moving with the arrow keys on a tile, or from outside the grid, takes focus along.
+      if (takeFocus || gridRef.current?.contains(document.activeElement)) focusTile(highlightedId)
     }
   }, [highlightedId, columnsRef])
 
-  const move = (key: string) => {
+  /** Moves the highlight, and returns the tile it's on, or null with no tiles. */
+  const move = (key: string): string | null => {
     if (index < 0) {
       // Nothing highlighted yet: any arrow starts at the first tile.
-      if (items[0]) props.onHighlight(getId(items[0]))
-      return
+      const first = items[0] ? getId(items[0]) : null
+      if (first) props.onHighlight(first)
+      return first
     }
     const cols = columns()
     columnsRef.current = cols
@@ -91,8 +106,35 @@ export function CardGrid<T>(props: Props<T>) {
       if (Math.floor(index / cols) < lastRow) next = Math.min(index + cols, items.length - 1)
     }
     const target = items[next]
-    if (target) props.onHighlight(getId(target))
+    if (!target) return null
+    props.onHighlight(getId(target))
+    return getId(target)
   }
+
+  // The arrow keys work wherever the focus is, such as after a click on the page, unless it's
+  // somewhere that uses them itself. They take the focus to the highlighted tile, so Tab, Enter
+  // and Space go on from there.
+  const pageArrowRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {})
+  useLayoutEffect(() => {
+    pageArrowRef.current = (event) => {
+      if (!event.key.startsWith('Arrow') || event.defaultPrevented) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      const target = event.target
+      if (target instanceof Element && (target.closest(OWNS_ARROWS) || gridRef.current?.contains(target))) return
+      // Not while a modal dialog is open, wherever the focus has got to.
+      if (document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      const id = move(event.key)
+      if (!id) return
+      if (id === highlightedId) focusTile(id)
+      else focusNextRef.current = true
+    }
+  })
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => pageArrowRef.current(event)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   /** Arrows and Enter, the same in the filter and on a tile. True if handled. */
   const moveOrEnter = (event: KeyboardEvent<HTMLElement>) => {
@@ -116,13 +158,18 @@ export function CardGrid<T>(props: Props<T>) {
   }
 
   const onTileKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (moveOrEnter(event)) return
+    if (event.defaultPrevented || moveOrEnter(event)) return
     if (event.key === 'Escape') {
       event.preventDefault()
       filterRef.current?.focus()
-    } else if (event.key === ' ' && !props.multiselectable) {
-      // A focused tile is already picked; don't scroll the column.
+    } else if (event.key === ' ') {
+      // Space checks a tile in a multi-select grid. Either way, it mustn't scroll the column.
       event.preventDefault()
+      if (props.multiselectable && !event.repeat) props.onEnter(event)
+    } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      // Typing goes to the filter. With the focus moved during the key press, the browser
+      // types the character there.
+      filterRef.current?.focus()
     }
   }
 
@@ -140,10 +187,7 @@ export function CardGrid<T>(props: Props<T>) {
             ref={filterRef}
             aria-label={props.filterLabel}
             aria-controls={props.listId}
-            // A multi-select grid's tiles are a list of checkboxes, not options.
-            aria-activedescendant={
-              !props.multiselectable && index >= 0 && highlightedId ? tileId(highlightedId) : undefined
-            }
+            aria-activedescendant={index >= 0 && highlightedId ? tileId(highlightedId) : undefined}
             autoComplete="off"
             spellCheck={false}
             className="w-56 rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
@@ -156,11 +200,12 @@ export function CardGrid<T>(props: Props<T>) {
         </div>
       </div>
       {!items.length && <p className="text-sm text-muted">{props.emptyText}</p>}
-      {/* A listbox can't hold controls, so a multi-select grid is a list of tiles with checkboxes. */}
+      {/* In a multi-select grid, an option's selected state is its check, and focus is the highlight. */}
       <ul
         id={props.listId}
         ref={gridRef}
-        role={props.multiselectable ? undefined : 'listbox'}
+        role="listbox"
+        aria-multiselectable={props.multiselectable || undefined}
         aria-label={props.listLabel}
         className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1"
         onKeyDown={onTileKeyDown}

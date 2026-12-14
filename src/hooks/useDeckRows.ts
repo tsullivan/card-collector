@@ -4,7 +4,8 @@ import type { DeckReader, DeckRow, DeckRowsReply } from '../lib/sheets/transport
 
 export type DeckRowsState =
   | { status: 'loading' }
-  | { status: 'ok'; rows: DeckRow[] }
+  /** `refreshing`: these are the rows from before a reload, until it answers. */
+  | { status: 'ok'; rows: DeckRow[]; refreshing?: boolean }
   | { status: 'error'; message: string }
 
 function stateOf(reply: DeckRowsReply): DeckRowsState {
@@ -22,12 +23,13 @@ function stateOf(reply: DeckRowsReply): DeckRowsState {
 
 /**
  * The rows of one deck tab, read when the deck changes and on `reload`. A read that's
- * out of date by the time it answers is dropped.
+ * out of date by the time it answers is dropped. While a reload is out, the deck's rows stay,
+ * so the list, and the focus in it, don't go away.
  */
 export function useDeckRows(read: DeckReader, sheetId: string, deck: string) {
   const [version, setVersion] = useState(0)
   const request = `${sheetId}\n${deck}\n${version}`
-  // Keyed by the request it answers, so a new request shows as loading at once.
+  // Keyed by the request it answers, so another deck shows as loading at once.
   const [result, setResult] = useState<{ request: string; state: DeckRowsState } | null>(null)
 
   useEffect(() => {
@@ -49,6 +51,10 @@ export function useDeckRows(read: DeckReader, sheetId: string, deck: string) {
     }
   }, [read, sheetId, deck, request])
 
-  const state: DeckRowsState = result?.request === request ? result.state : { status: 'loading' }
+  let state: DeckRowsState = { status: 'loading' }
+  if (result?.request === request) state = result.state
+  else if (result?.state.status === 'ok' && result.request.startsWith(`${sheetId}\n${deck}\n`)) {
+    state = { ...result.state, refreshing: true }
+  }
   return { state, reload: () => setVersion((v) => v + 1) }
 }
