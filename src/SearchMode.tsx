@@ -1,4 +1,4 @@
-/** Search and build: search → grid → details, then add to the selected deck. */
+/** Search: search → grid → details, then add to the selected deck. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { Columns } from './components/Columns.tsx'
@@ -60,7 +60,7 @@ function savedCondition(): Condition {
   return saved && CONDITIONS.includes(saved) ? saved : 'NM'
 }
 
-export function BuildMode({
+export function SearchMode({
   cards,
   queue,
   queueState,

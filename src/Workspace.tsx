@@ -1,7 +1,7 @@
 /** The workspace: header, messages and footer around the current mode. */
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BuildMode } from './BuildMode.tsx'
+import { SearchMode } from './SearchMode.tsx'
 import { Columns } from './components/Columns.tsx'
 import { ModeMenu } from './components/ModeMenu.tsx'
 import { NewDeckDialog } from './components/NewDeckDialog.tsx'
@@ -15,12 +15,12 @@ import type { SheetRef } from './hooks/useSheets.ts'
 import { savedMode } from './lib/modes.ts'
 import type { Mode } from './lib/modes.ts'
 import { writePref } from './lib/prefs.ts'
-import { BUILD_SHORTCUTS, VIEW_SHORTCUTS } from './lib/shortcuts.ts'
+import { SEARCH_SHORTCUTS, TRADE_SHORTCUTS } from './lib/shortcuts.ts'
 import { unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
 import type { DeckReader } from './lib/sheets/transport.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
-import { ViewMode } from './ViewMode.tsx'
+import { TradeMode } from './TradeMode.tsx'
 
 const BANNER_BUTTON = 'ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white'
 const BANNER_BUTTON_2 =
@@ -120,9 +120,9 @@ export function Workspace({
   sheet: SheetRef
   /** Sign-in and sheet controls. Without it, the header just doesn't offer them. */
   connection?: Connection
-  /** Reads a deck's cards, for View and manage. Without it, that mode says so. */
+  /** Reads a deck's cards, for Trade. Without it, that mode says so. */
   readDeck?: DeckReader
-  /** Recent transfers, for moving cards in View and manage. Without it, that mode says so. */
+  /** Recent transfers, for moving cards in Trade. Without it, that mode says so. */
   transfers?: TransferHistory
 }) {
   const { data } = cards
@@ -142,7 +142,7 @@ export function Workspace({
 
   const selectDeck = (deck: string) => {
     decks.select(deck)
-    setMessage(`${mode === 'view' ? 'Showing' : 'Adding cards to'} ${deck}`)
+    setMessage(`${mode === 'trade' ? 'Showing' : 'Adding cards to'} ${deck}`)
     // Otherwise the next keystrokes would pick a deck by name.
     focusTyping()
   }
@@ -206,7 +206,7 @@ export function Workspace({
           open: helpOpen,
           onToggle: () => setHelpOpen((o) => !o),
           onClose: () => setHelpOpen(false),
-          shortcuts: mode === 'view' ? VIEW_SHORTCUTS : BUILD_SHORTCUTS,
+          shortcuts: mode === 'trade' ? TRADE_SHORTCUTS : SEARCH_SHORTCUTS,
         }}
       />
       {cards.error && (
@@ -234,8 +234,8 @@ export function Workspace({
         {message}
       </p>
 
-      {mode === 'build' ? (
-        <BuildMode
+      {mode === 'search' ? (
+        <SearchMode
           cards={cards}
           queue={queue}
           queueState={queueState}
@@ -247,7 +247,7 @@ export function Workspace({
           onToggleHelp={() => setHelpOpen((o) => !o)}
         />
       ) : readDeck ? (
-        <ViewMode
+        <TradeMode
           // A deck of its own: search, filter and selection start over.
           key={`${sheet.id}\n${decks.deck}`}
           cards={cards}
@@ -282,7 +282,7 @@ export function Workspace({
           decks={decks.decks}
           onCreate={(name) => {
             decks.create(name)
-            setMessage(`${mode === 'view' ? 'Showing' : 'Adding cards to'} ${name.trim()}`)
+            setMessage(`${mode === 'trade' ? 'Showing' : 'Adding cards to'} ${name.trim()}`)
           }}
           onClose={() => {
             setNewDeckOpen(false)

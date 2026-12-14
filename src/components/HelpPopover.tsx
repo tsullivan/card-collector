@@ -1,4 +1,4 @@
-import { BUILD_SHORTCUTS } from '../lib/shortcuts.ts'
+import { SEARCH_SHORTCUTS } from '../lib/shortcuts.ts'
 import { Popover } from './Popover.tsx'
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
   shortcuts?: [string, string][]
 }
 
-export function HelpPopover({ open, onToggle, onClose, shortcuts = BUILD_SHORTCUTS }: Props) {
+export function HelpPopover({ open, onToggle, onClose, shortcuts = SEARCH_SHORTCUTS }: Props) {
   return (
     <Popover
       open={open}

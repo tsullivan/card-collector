@@ -59,13 +59,13 @@ afterEach(() => {
 })
 
 function setup({
-  mode = 'view',
+  mode = 'trade',
   decks = { Collection: COLLECTION } as Record<string, DeckRow[]>,
   reply,
   withReader = true,
   transfer = async () => ({ type: 'ok', moves: [] }),
 }: {
-  mode?: 'view' | 'build'
+  mode?: 'trade' | 'search'
   decks?: Record<string, DeckRow[]>
   /** Answers instead of `decks`. */
   reply?: () => DeckRowsReply
@@ -123,30 +123,30 @@ function setup({
 }
 
 describe('switching modes', () => {
-  test('the mode menu switches to View and manage, and the choice is remembered', async () => {
-    const t = setup({ mode: 'build' })
+  test('the mode menu switches to Trade, and the choice is remembered', async () => {
+    const t = setup({ mode: 'search' })
     expect(screen.getByRole('combobox', { name: 'Search cards and tokens' })).toBeTruthy()
     const icon = () => screen.getByRole('button', { name: /^Mode:/ }).querySelector('[data-mode-icon]')?.getAttribute('data-mode-icon')
     // The button shows the current mode's icon.
-    expect(icon()).toBe('build')
-    await t.user.click(screen.getByRole('button', { name: 'Mode: Search and build' }))
+    expect(icon()).toBe('search')
+    await t.user.click(screen.getByRole('button', { name: 'Mode: Search' }))
     const menu = screen.getByRole('dialog', { name: 'Mode' })
-    expect(within(menu).getByRole('button', { name: /^Search and build/ }).getAttribute('aria-pressed')).toBe('true')
-    await t.user.click(within(menu).getByRole('button', { name: /^View and manage/ }))
+    expect(within(menu).getByRole('button', { name: /^Search/ }).getAttribute('aria-pressed')).toBe('true')
+    await t.user.click(within(menu).getByRole('button', { name: /^Trade/ }))
 
     expect(screen.queryByRole('dialog', { name: 'Mode' })).toBeNull()
     await t.loaded()
     expect(document.activeElement).toBe(t.search())
-    expect(storage.get('mtg-typeahead.mode')).toBe('view')
-    expect(screen.getByRole('button', { name: 'Mode: View and manage' })).toBeTruthy()
-    expect(icon()).toBe('view')
+    expect(storage.get('mtg-typeahead.mode')).toBe('trade')
+    expect(screen.getByRole('button', { name: 'Mode: Trade' })).toBeTruthy()
+    expect(icon()).toBe('trade')
   })
 
-  test('back in Search and build, entering works as before', async () => {
+  test('back in Search, entering works as before', async () => {
     const t = setup()
     await t.loaded()
-    await t.user.click(screen.getByRole('button', { name: 'Mode: View and manage' }))
-    await t.user.click(screen.getByRole('button', { name: /^Search and build/ }))
+    await t.user.click(screen.getByRole('button', { name: 'Mode: Trade' }))
+    await t.user.click(screen.getByRole('button', { name: /^Search/ }))
     const search = screen.getByRole('combobox', { name: 'Search cards and tokens' })
     expect(document.activeElement).toBe(search)
     await t.user.type(search, 'shock{Enter}{Enter}')

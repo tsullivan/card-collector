@@ -1,14 +1,16 @@
 /** The workspace's modes. */
 import { readPref } from './prefs.ts'
 
-export type Mode = 'build' | 'view'
+export type Mode = 'search' | 'trade'
 
 export const MODES: { mode: Mode; label: string; description: string }[] = [
-  { mode: 'build', label: 'Search and build', description: 'Find printings and add them to a deck.' },
-  { mode: 'view', label: 'View and manage', description: 'See a deck’s cards and move them to another deck.' },
+  { mode: 'search', label: 'Search', description: 'Find printings and add them to a deck.' },
+  { mode: 'trade', label: 'Trade', description: 'See a deck’s cards and move them to another deck.' },
 ]
 
-/** The mode used last, or Search and build. */
+/** The mode used last, or Search. */
 export function savedMode(): Mode {
-  return readPref('mode') === 'view' ? 'view' : 'build'
+  const saved = readPref('mode')
+  // `view` is what Trade was saved as before it was renamed.
+  return saved === 'trade' || saved === 'view' ? 'trade' : 'search'
 }

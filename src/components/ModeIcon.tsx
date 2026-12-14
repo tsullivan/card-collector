@@ -2,8 +2,8 @@ import type { Mode } from '../lib/modes.ts'
 
 /**
  * Each mode's icon, drawn with `currentColor` on a 24×24 grid.
- * - Search and build: a telescope on a tripod: look for a printing.
- * - View and manage: a pencil over a page: go over a deck's list and change it.
+ * - Search: a telescope on a tripod: look for a printing.
+ * - Trade: a pencil over a page: go over a deck's list and change it.
  */
 export function ModeIcon({ mode, className = 'size-5' }: { mode: Mode; className?: string }) {
   return (
@@ -18,7 +18,7 @@ export function ModeIcon({ mode, className = 'size-5' }: { mode: Mode; className
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {mode === 'build' ? (
+      {mode === 'search' ? (
         <>
           {/* The tube tilts up to the right: eyepiece, body, then the wider lens end. */}
           <g transform="translate(0 -2) rotate(-25 12 10)">

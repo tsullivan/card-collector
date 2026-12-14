@@ -1,7 +1,7 @@
 /** Keyboard shortcuts for the help popover, by mode. */
 
-/** Search and build's keys. */
-export const BUILD_SHORTCUTS: [string, string][] = [
+/** Search mode's keys. */
+export const SEARCH_SHORTCUTS: [string, string][] = [
   ['3x or 3, then a space', 'Set the quantity (1–99). Backspace at the start removes it'],
   ['soi', 'List everything in a set'],
   ['bolt m10', 'Only that name’s printings in that set'],
@@ -22,8 +22,8 @@ export const BUILD_SHORTCUTS: [string, string][] = [
   ['?', 'Show these shortcuts (outside text fields)'],
 ]
 
-/** View and manage's keys. */
-export const VIEW_SHORTCUTS: [string, string][] = [
+/** Trade mode's keys. */
+export const TRADE_SHORTCUTS: [string, string][] = [
   ['bolt, human, legendary, token, m10', 'Show only the cards that match, as you type'],
   ['↓ ↑ in search', 'Choose a suggestion'],
   ['Enter in search', 'Show only the chosen card, printing or set; with none chosen, go to the list'],
