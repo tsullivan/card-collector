@@ -33,6 +33,7 @@ import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
+import { canUndo } from './lib/transferHistory.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
 
 const NO_ROWS: DeckRow[] = []
@@ -79,7 +80,7 @@ interface TileProps {
   card: OwnedCard
   set: SetInfo | undefined
   checked: boolean
-  /** Picked to show in the side panel: by a click, by focus, or with the arrow keys in the filter. */
+  /** Picked to show in the side panel: by a click, by focus, or with the arrow keys. */
   highlighted: boolean
   onHighlight: (id: string) => void
   onToggle: (id: string) => void
@@ -224,6 +225,26 @@ export function ViewMode({
     )
   }
 
+  /** ⌘/Ctrl+Z: moves back every card of the newest transfer in this sheet that can still go back. */
+  const undoLast = () => {
+    const record = transferState.records.findLast(
+      (r) => r.sheetId === sheet.id && r.items.some((i) => canUndo(r, i)),
+    )
+    if (!transfers || !record) {
+      onMessage('Nothing to undo')
+      return
+    }
+    const items = record.items.filter((i) => canUndo(record, i))
+    const cards = items.reduce((n, i) => n + i.quantity, 0)
+    onMessage(`Moving back ${transferText(cards, record.to, record.from)}…`)
+    void Promise.all(items.map((i) => transfers.undo(record.id, i.logId))).then((replies) => {
+      if (replies.every((r) => r?.type === 'ok')) onMessage(`Moved ${cardsText(cards)} back to ${record.from}.`)
+      else if (replies.some((r) => r?.type === 'rejected')) onMessage('Not all moved back. See Recent transfers.')
+      else onMessage('Not confirmed. See Recent transfers.')
+      if (sameDeck(record.from, deck) || sameDeck(record.to, deck)) reload()
+    })
+  }
+
   const retryTransfer = (id: string) => {
     const record = transferState.records.find((r) => r.id === id)
     if (!transfers || !record) return
@@ -232,6 +253,8 @@ export function ViewMode({
   }
 
   const focusSearch = () => searchRef.current?.focus()
+  /** Where typing goes: the filter once the deck is showing, otherwise search. */
+  const focusTyping = () => (filterRef.current ?? searchRef.current)?.focus()
   useLayoutEffect(() => {
     focusTypingRef.current = focusSearch
   })
@@ -250,8 +273,7 @@ export function ViewMode({
 
   useHotkeys({
     suspended: transferOpen || dialogOpen,
-    // Undo is for entries, in Search and build.
-    undo: () => {},
+    undo: undoLast,
     focusSearch,
     toggleHelp: onToggleHelp,
     cycleFinish: () => {},
@@ -264,6 +286,7 @@ export function ViewMode({
       ? `${rowsText(scoped.length)} · ${cardsText(cardCount(scoped))}`
       : `${visible.length} of ${rowsText(scoped.length)}`,
     saving ? `${saving} still saving: Refresh when they’re done` : '',
+    state.status === 'ok' && state.refreshing ? 'Refreshing…' : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -437,7 +460,11 @@ export function ViewMode({
               records={transferState.records}
               sheetId={sheet.id}
               onRetry={retryTransfer}
-              onUndo={(id, logId) => undoMove(id, logId)}
+              onUndo={(id, logId) => {
+                undoMove(id, logId)
+                // As in Search and build, typing goes back where it was.
+                focusTyping()
+              }}
               onRetryUndo={(id, logId) => undoMove(id, logId, true)}
               onDismiss={(id, logId) => transfers?.dismiss(id, logId)}
             />

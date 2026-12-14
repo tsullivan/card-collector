@@ -22,9 +22,9 @@ export function Columns({ search, main, aside }: { search: ReactNode; main: Reac
 
   return (
     // The scrolling areas are `relative` so that they contain screen-reader-only text, and
-    // padded so that focus rings and the panel's flash aren't cut off.
-    <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_var(--sidebar-width)] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
-      <main className="relative p-1 md:min-h-0 md:overflow-y-auto">
+    // padded so that focus rings (3px, 2px out) and the panel's flash aren't cut off at the sides.
+    <div className="relative -mx-1.5 min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_var(--sidebar-width)] md:grid-rows-[minmax(0,1fr)] md:gap-2 md:overflow-clip">
+      <main className="relative px-1.5 py-1 md:min-h-0 md:overflow-y-auto">
         {/*
           `-top-1` covers the column's padding, so tiles can't show above the search box. The
           shadow, in the page colour, covers the pixel that rounding can leave above it at some
@@ -38,7 +38,7 @@ export function Columns({ search, main, aside }: { search: ReactNode; main: Reac
         </div>
         {main}
       </main>
-      <aside className="relative mt-2 p-1 md:mt-0 md:min-h-0 md:overflow-y-auto">{aside}</aside>
+      <aside className="relative mt-2 px-1.5 py-1 md:mt-0 md:min-h-0 md:overflow-y-auto">{aside}</aside>
     </div>
   )
 }

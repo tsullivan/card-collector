@@ -281,17 +281,27 @@ export function BuildMode({
               onMessage('')
               if (grid) setGrid(null)
             }}
-            onActiveChange={setActive}
-            onAccept={accept}
+            // Focusing search leaves the printings open; typing, ↑ ↓ or Esc closes them.
+            onActiveChange={(index) => {
+              if (grid) backToSearch()
+              else setActive(index)
+            }}
+            onAccept={(suggestion) => {
+              // The printings are already open for these words: go to them.
+              if (grid) filterRef.current?.focus()
+              else accept(suggestion)
+            }}
             onRemoveQty={() => setQty(null)}
             onClear={() => {
+              if (grid) {
+                backToSearch()
+                return
+              }
               setText('')
               setQty(null)
               setActive(0)
             }}
-            onFocus={() => {
-              if (grid) backToSearch()
-            }}
+            onFocus={() => {}}
           />
         }
         main={

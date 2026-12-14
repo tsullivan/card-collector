@@ -106,10 +106,11 @@ function setup({
   const user = userEvent.setup()
   const search = () => screen.getByRole('combobox', { name: 'Search this deck' }) as HTMLInputElement
   const filter = () => screen.getByRole('textbox', { name: 'Filter cards' }) as HTMLInputElement
-  const tiles = () => within(screen.getByRole('list', { name: /^Cards in/ })).getAllByRole('listitem')
-  const checkboxOf = (el: HTMLElement) => within(el).getByRole('checkbox') as HTMLInputElement
-  /** A tile's card, from its checkbox: "4× Lightning Bolt (…)". */
-  const cardOf = (el: HTMLElement) => checkboxOf(el).getAttribute('aria-label')!.replace(/^Select /, '')
+  const tiles = () => within(screen.getByRole('listbox', { name: /^Cards in/ })).getAllByRole('option')
+  /** The box to click, which is for the mouse and hidden from screen readers. */
+  const checkboxOf = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+  /** A tile's card: "4× Lightning Bolt (…)". */
+  const cardOf = (el: HTMLElement) => el.getAttribute('aria-label')!
   const tileNames = () => tiles().map(cardOf)
   const tile = (name: RegExp) => tiles().find((t) => name.test(cardOf(t)))!
   const transferButton = () => screen.getByRole('button', { name: /^Transfer/ }) as HTMLButtonElement
@@ -117,7 +118,7 @@ function setup({
   const shown = (el: HTMLElement) => checkboxOf(el).parentElement!.className.split(' ').includes('opacity-100')
   const highlightedTiles = () => tiles().filter((el) => el.className.split(' ').includes('border-indigo-500')).map(cardOf)
   const panel = () => screen.getByRole('region', { name: 'Card panel' })
-  const loaded = () => screen.findByRole('list', { name: /^Cards in/ })
+  const loaded = () => screen.findByRole('listbox', { name: /^Cards in/ })
   return { queue, readDeck, transferFn, transfers, user, search, filter, tiles, tileNames, tile, cardOf, transferButton, checkboxOf, shown, highlightedTiles, panel, loaded }
 }
 
@@ -333,7 +334,7 @@ describe('selecting', () => {
     expect(t.tiles().map(t.shown)).toEqual([false, false, false, false])
     for (const tile of t.tiles()) {
       expect(t.checkboxOf(tile).parentElement!.className).toContain('group-hover:opacity-100')
-      expect(t.checkboxOf(tile).parentElement!.className).toContain('group-focus-within:opacity-100')
+      expect(t.checkboxOf(tile).parentElement!.className).toContain('group-focus-visible:opacity-100')
     }
 
     // Arrow keys in the filter start at the first card and move the highlight; Enter checks it.
@@ -351,45 +352,108 @@ describe('selecting', () => {
     expect(t.shown(t.tiles()[1])).toBe(false)
   })
 
-  test('the checkboxes can be reached and used with the keyboard alone', async () => {
+  test('the cards can be reached and checked with the keyboard alone', async () => {
     const t = setup()
     await t.loaded()
-    const boxes = () => t.tiles().map(t.checkboxOf)
-    // Every card's checkbox is a Tab stop.
-    expect(boxes().map((b) => b.tabIndex)).toEqual([0, 0, 0, 0])
+    // Every card is a Tab stop; its box is for the mouse.
+    expect(t.tiles().map((el) => el.tabIndex)).toEqual([0, 0, 0, 0])
+    expect(t.tiles().map((el) => t.checkboxOf(el).tabIndex)).toEqual([-1, -1, -1, -1])
     expect(t.highlightedTiles()).toEqual([])
 
     t.filter().focus()
     await t.user.tab() // Select shown
     await t.user.tab() // Refresh; Transfer is off, so it's skipped
     await t.user.tab()
-    expect(document.activeElement).toBe(boxes()[0])
+    expect(document.activeElement).toBe(t.tiles()[0])
     // Focus picks the card, for the side panel.
     expect(t.highlightedTiles()).toEqual(['3× Goblin (TGK1 #4, Nonfoil, NM, en)'])
 
     // Tab goes from card to card, and Space checks the one with focus.
     await t.user.tab()
     await t.user.tab()
-    expect(document.activeElement).toBe(boxes()[2])
+    expect(document.activeElement).toBe(t.tiles()[2])
     expect(t.highlightedTiles()).toEqual(['1× Lightning Bolt (M10 #146, Foil, LP, en)'])
     await t.user.keyboard(' ')
     await t.user.tab()
     await t.user.keyboard(' ')
-    expect(boxes().map((b) => b.checked)).toEqual([false, false, true, true])
+    expect(t.tiles().map((el) => t.checkboxOf(el).checked)).toEqual([false, false, true, true])
+    // A checked card is a selected option.
+    expect(t.tiles().map((el) => el.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true', 'true'])
     // The panel follows the focus.
     expect(within(t.panel()).getByRole('heading', { name: 'Shock' })).toBeTruthy()
     await t.user.tab({ shift: true })
     await t.user.tab({ shift: true })
-    expect(document.activeElement).toBe(boxes()[1])
+    expect(document.activeElement).toBe(t.tiles()[1])
 
     // The arrow keys also move between cards, and Enter checks one too.
     await t.user.keyboard('{ArrowLeft}{Enter}')
-    expect(document.activeElement).toBe(boxes()[0])
-    expect(boxes()[0].checked).toBe(true)
+    expect(document.activeElement).toBe(t.tiles()[0])
+    expect(t.checkboxOf(t.tiles()[0]).checked).toBe(true)
     expect(t.transferButton().textContent).toBe('Transfer (3)…')
 
     await t.user.keyboard('{Escape}')
     expect(document.activeElement).toBe(t.filter())
+  })
+
+  test('clicking a card focuses it, out of the filter', async () => {
+    const t = setup()
+    await t.loaded()
+    t.filter().focus()
+    await t.user.click(t.tile(/Shock/))
+    expect(document.activeElement).toBe(t.tile(/Shock/))
+    expect(t.highlightedTiles()).toEqual(['2× Shock (M10 #50, Nonfoil, NM, en)'])
+    // Typing on a card goes back to the filter.
+    await t.user.keyboard('f')
+    expect(document.activeElement).toBe(t.filter())
+  })
+
+  test('the arrow keys work from anywhere on the page', async () => {
+    const t = setup()
+    await t.loaded()
+    // As after a click on the page: nothing has focus.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    expect(document.activeElement).toBe(document.body)
+    await t.user.keyboard('{ArrowRight}')
+    expect(t.highlightedTiles()).toEqual(['3× Goblin (TGK1 #4, Nonfoil, NM, en)'])
+    // The focus goes to the card, so the keys go on from there.
+    expect(document.activeElement).toBe(t.tiles()[0])
+    await t.user.keyboard('{ArrowRight} ')
+    expect(document.activeElement).toBe(t.tiles()[1])
+    expect(t.checkboxOf(t.tiles()[1]).checked).toBe(true)
+
+    // At an edge, the arrow still takes the focus to the card.
+    ;(document.activeElement as HTMLElement).blur()
+    await t.user.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(document.activeElement).toBe(t.tiles()[0])
+    ;(document.activeElement as HTMLElement).blur()
+    await t.user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(t.tiles()[0])
+
+    // From a button too.
+    const refresh = screen.getByRole('button', { name: 'Refresh' })
+    refresh.focus()
+    await t.user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(t.tiles()[0])
+
+    // But not in the search box, whose suggestions use them.
+    t.search().focus()
+    await t.user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(t.search())
+    expect(t.highlightedTiles()).toEqual(['3× Goblin (TGK1 #4, Nonfoil, NM, en)'])
+  })
+
+  test('Refresh keeps the list and the focus while the deck is read again', async () => {
+    const t = setup()
+    await t.loaded()
+    await t.user.click(t.tile(/Shock/))
+    const reads = t.readDeck.mock.calls.length
+    await t.user.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(t.readDeck.mock.calls.length).toBe(reads + 1)
+    expect(screen.queryByText('Reading Collection…')).toBeNull()
+    expect(document.activeElement).toBe(t.tile(/Shock/))
+    await act(async () => {})
+    expect(document.activeElement).toBe(t.tile(/Shock/))
+    expect(t.highlightedTiles()).toEqual(['2× Shock (M10 #50, Nonfoil, NM, en)'])
   })
 
   test('clicking a checkbox toggles it without moving the highlight', async () => {
@@ -555,6 +619,39 @@ describe('transferring', () => {
     expect(screen.getByText('Moved 2× Shock back to Collection.')).toBeTruthy()
     expect(within(recent).getByText('moved back to Collection')).toBeTruthy()
     expect(within(recent).getAllByRole('button', { name: /^Undo:/ })).toHaveLength(1)
+  })
+
+  test('Undo sends typing back to the filter', async () => {
+    const t = await openTransfer()
+    await chooseBurn(t)
+    await t.user.click(t.submit)
+    await act(async () => {})
+    const recent = screen.getByRole('region', { name: 'Recent transfers' })
+    await t.user.click(within(recent).getByRole('button', { name: 'Undo: move 2× Shock back to Collection' }))
+    await act(async () => {})
+    expect(document.activeElement).toBe(t.filter())
+  })
+
+  test('⌘/Ctrl+Z moves back every card of the newest transfer, once', async () => {
+    const t = await openTransfer()
+    await chooseBurn(t)
+    await t.user.click(t.submit)
+    await act(async () => {})
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    const calls = t.transferFn.mock.calls.length
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    await act(async () => {})
+
+    const undos = t.transferFn.mock.calls.slice(calls).map(([request]) => request.undoOf)
+    expect(undos.sort()).toEqual(['t1#1', 't1#2'])
+    expect(screen.getByText('Moved 6 cards back to Collection.')).toBeTruthy()
+    const recent = screen.getByRole('region', { name: 'Recent transfers' })
+    expect(within(recent).queryAllByRole('button', { name: /^Undo:/ })).toHaveLength(0)
+
+    // Nothing left to move back.
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    expect(screen.getByText('Nothing to undo')).toBeTruthy()
+    expect(t.transferFn.mock.calls.length).toBe(calls + 2)
   })
 
   test('without Google, the dialog says moving cards isn’t available', async () => {
