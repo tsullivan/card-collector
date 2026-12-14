@@ -174,7 +174,7 @@ deck you chose for each sheet.
 ### Search and Trade
 
 The button at the top left shows the current mode's icon, and opens a menu for switching between
-the two modes: a telescope for Search, and a pencil and a page for Trade. The app remembers the last one.
+the two modes: an eye for Search, and a hand offering a card for Trade. The app remembers the last one.
 
 - **Search** is for entering cards, as described above.
 - **Trade** reads the deck chosen in the **Deck** menu from the sheet and shows its

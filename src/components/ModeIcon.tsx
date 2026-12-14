@@ -1,45 +1,34 @@
 import type { Mode } from '../lib/modes.ts'
 
 /**
- * Each mode's icon, drawn with `currentColor` on a 24×24 grid.
- * - Search: a telescope on a tripod: look for a printing.
- * - Trade: a pencil over a page: go over a deck's list and change it.
+ * Each mode's icon, a solid shape in `currentColor` on a 32×32 grid. Both use tapered, pointed
+ * strokes, to sit with the logo's serif lettering and the mana symbols behind the page.
+ * - Search: an eye with a four-point spark in the iris.
+ * - Trade: an open hand offering a card.
  */
 export function ModeIcon({ mode, className = 'size-5' }: { mode: Mode; className?: string }) {
   return (
-    <svg
-      aria-hidden="true"
-      data-mode-icon={mode}
-      viewBox="0 0 24 24"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
+    <svg aria-hidden="true" data-mode-icon={mode} viewBox="0 0 32 32" className={className} fill="currentColor">
       {mode === 'search' ? (
         <>
-          {/* The tube tilts up to the right: eyepiece, body, then the wider lens end. */}
-          <g transform="translate(0 -2) rotate(-25 12 10)">
-            <rect x="2.5" y="8.5" width="3" height="3" rx="0.5" />
-            <rect x="5.5" y="7.5" width="10" height="5" rx="1" />
-            <rect x="15.5" y="6.5" width="4" height="7" rx="1" />
-          </g>
-          {/* The tripod. */}
-          <path d="M13 10.5L8.5 22M13 10.5l4.5 11.5M13 10.5V22" />
+          {/* The upper and lower lids. */}
+          <path d="M.5 17.5C5 8.5 10.5 4.5 17 4.5c6 0 10.5 3.5 14.5 9.5-4.5-3.5-9-5.3-14.5-5.2C10.8 8.9 5.8 11.8.5 17.5Z" />
+          <path d="M2.5 18.3C7 23.5 11 26.2 16.5 26.2s10-3.2 14.5-9.7c-4.5 4.3-9 6.5-14.5 6.5S7 21.5 2.5 18.3Z" />
+          {/* The iris, with the spark cut out of it. */}
+          <path
+            fillRule="evenodd"
+            d="M16 10.2a5.9 5.9 0 1 1 0 11.8 5.9 5.9 0 0 1 0-11.8ZM16 11.6q.5 3.9 3 4.5-2.5.6-3 4.5-.5-3.9-3-4.5 2.5-.6 3-4.5Z"
+          />
         </>
       ) : (
         <>
-          {/* The page stops where the pencil crosses its upper right corner. */}
-          <path d="M15 4H6.5A1.5 1.5 0 0 0 5 5.5v14A1.5 1.5 0 0 0 6.5 21h8a1.5 1.5 0 0 0 1.5-1.5V11" />
-          {/* Lines of writing, clear of the pencil. */}
-          <path d="M8 7h3M8 15.5h5M8 18h3" />
-          {/* The pencil, its point near the middle of the page: body, then the band where the eraser starts. */}
-          <g transform="translate(0 -5.5)">
-            <path d="M19 7.5l2.5 2.5L13 18.5l-3.5 1 1-3.5z" />
-            <path d="M17 9.5l2.5 2.5" />
-          </g>
+          {/* The card, with the same spark. */}
+          <path
+            fillRule="evenodd"
+            d="M13.5.8l10.3 2.8-3.7 13.8-10.3-2.8ZM16.9 5.2q-.1 3-2.3 4 2.6.2 3.3 3 .1-3 2.3-4-2.6-.2-3.3-3Z"
+          />
+          {/* The hand, palm up, the thumb over it. */}
+          <path d="M.8 22.5c2.7-2.5 5-3.7 8-4 2.8-.3 4.6.5 7 1.3l5 .9c2.3.7 2 3.8-.6 3.7l-5.7-.5c2 1.8 5 2.2 7.8.6 2.7-1.6 5.2-4.8 9.2-6.3.4 4-4.5 9-9.5 11.6-4 2-8.3 1.2-11.5.3-2.5-.5-4.5.2-6.7 1.9Z" />
         </>
       )}
     </svg>
