@@ -40,6 +40,7 @@ export function Connected({
       sheet={current}
       connection={connection}
       readDeck={session.api.readDeck}
+      descriptions={session.api.descriptions}
       transfers={transfers}
     />
   )

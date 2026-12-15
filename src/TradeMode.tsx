@@ -4,12 +4,15 @@ import type { RefObject } from 'react'
 import { CardGrid } from './components/CardGrid.tsx'
 import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'
+import { DeckInfoDialog } from './components/DeckInfoDialog.tsx'
+import { InfoLink } from './components/InfoLink.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
 import { RecentTransfers } from './components/RecentTransfers.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
 import { TileBadge, TileBody } from './components/TileBody.tsx'
 import { TransferDialog } from './components/TransferDialog.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
+import { useDeckDescription } from './hooks/useDeckDescription.ts'
 import { useDeckRows } from './hooks/useDeckRows.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
@@ -30,7 +33,7 @@ import {
 import type { OwnedCard, Scope } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
-import type { DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
+import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
 import { canUndo } from './lib/transferHistory.ts'
@@ -113,6 +116,7 @@ export function TradeMode({
   decks,
   queueState,
   readDeck,
+  descriptions,
   transfers,
   focusTypingRef,
   dialogOpen,
@@ -127,6 +131,7 @@ export function TradeMode({
   decks: string[]
   queueState: QueueState
   readDeck: DeckReader
+  descriptions?: DeckDescriptions
   /** Recent transfers, which also sends them. Null when moving cards isn't available. */
   transfers: TransferHistory | null
   /** Set to this mode's way of sending typing back to its search box. */
@@ -150,6 +155,9 @@ export function TradeMode({
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [transferOpen, setTransferOpen] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
+  // Held here, so unsaved text is still there when the info is reopened.
+  const description = useDeckDescription(descriptions, sheet.id, deck)
   const transferState = useTransferState(transfers)
 
   const searchRef = useRef<HTMLInputElement>(null)
@@ -272,7 +280,7 @@ export function TradeMode({
   }
 
   useHotkeys({
-    suspended: transferOpen || dialogOpen,
+    suspended: transferOpen || infoOpen || dialogOpen,
     undo: undoLast,
     focusSearch,
     toggleHelp: onToggleHelp,
@@ -281,15 +289,28 @@ export function TradeMode({
 
   const rowsText = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`
   const cardsText = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`
-  const count = [
+  const shownCount =
     visible.length === scoped.length
       ? `${rowsText(scoped.length)} · ${cardsText(cardCount(scoped))}`
-      : `${visible.length} of ${rowsText(scoped.length)}`,
+      : `${visible.length} of ${rowsText(scoped.length)}`
+  const notes = [
     saving ? `${saving} still saving: Refresh when they’re done` : '',
     state.status === 'ok' && state.refreshing ? 'Refreshing…' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  ].filter(Boolean)
+  // Colors and types come from the card data, so there's no info to offer without it.
+  const hasInfo = !!data && state.status === 'ok'
+  const count = (
+    <>
+      <span>{shownCount}</span>
+      {hasInfo && (
+        <>
+          {' · '}
+          <InfoLink deck={deck} description={description} onOpen={() => setInfoOpen(true)} />
+        </>
+      )}
+      {notes.map((note) => ` · ${note}`)}
+    </>
+  )
 
   let main
   if (state.status === 'loading') {
@@ -354,7 +375,10 @@ export function TradeMode({
               type="button"
               className={ACTION_BUTTON}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={reload}
+              onClick={() => {
+                reload()
+                description?.forget()
+              }}
             >
               Refresh
             </button>
@@ -471,6 +495,15 @@ export function TradeMode({
           </>
         }
       />
+      {infoOpen && data && (
+        <DeckInfoDialog
+          deck={deck}
+          cards={owned}
+          description={description}
+          pricesUpdatedAt={data.sourceUpdatedAt}
+          onClose={() => setInfoOpen(false)}
+        />
+      )}
       {transferOpen && (
         <TransferDialog
           from={deck}

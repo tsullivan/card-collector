@@ -18,7 +18,7 @@ import { writePref } from './lib/prefs.ts'
 import { SEARCH_SHORTCUTS, TRADE_SHORTCUTS } from './lib/shortcuts.ts'
 import { unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
-import type { DeckReader } from './lib/sheets/transport.ts'
+import type { DeckDescriptions, DeckReader } from './lib/sheets/transport.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
 import { TradeMode } from './TradeMode.tsx'
 
@@ -112,6 +112,7 @@ export function Workspace({
   sheet,
   connection,
   readDeck,
+  descriptions,
   transfers,
 }: {
   cards: CardDataState
@@ -122,6 +123,8 @@ export function Workspace({
   connection?: Connection
   /** Reads a deck's cards, for Trade. Without it, that mode says so. */
   readDeck?: DeckReader
+  /** Reads and writes deck descriptions. Without it, a deck's info has none. */
+  descriptions?: DeckDescriptions
   /** Recent transfers, for moving cards in Trade. Without it, that mode says so. */
   transfers?: TransferHistory
 }) {
@@ -256,6 +259,7 @@ export function Workspace({
           decks={decks.decks}
           queueState={queueState}
           readDeck={readDeck}
+          descriptions={descriptions}
           transfers={transfers ?? null}
           focusTypingRef={focusTypingRef}
           dialogOpen={newDeckOpen || newSheetOpen}

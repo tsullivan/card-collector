@@ -13,6 +13,8 @@ interface Tab {
   hidden: number[]
   /** The number format given with each cell, by "row:column" (0-based). */
   formats: Record<string, string>
+  /** Cell notes, by "row:column" (0-based). */
+  notes: Record<string, string>
 }
 
 interface Book {
@@ -66,7 +68,7 @@ export class FakeSheetsApi {
     if (book.tabs.some((t) => t.title.toLowerCase() === title.toLowerCase())) {
       throw new RequestError(400, `A sheet with the name "${title}" already exists.`)
     }
-    const tab: Tab = { sheetId: book.nextId++, title, rows: [], frozen: 0, hidden: [], formats: {} }
+    const tab: Tab = { sheetId: book.nextId++, title, rows: [], frozen: 0, hidden: [], formats: {}, notes: {} }
     book.tabs.push(tab)
     return tab
   }
@@ -76,6 +78,10 @@ export class FakeSheetsApi {
   }
   rows(bookId: string, title = 'Collection'): Cell[][] {
     return (this.tab(bookId, title)?.rows ?? []).slice(1).filter((r) => r.some((c) => c !== null && c !== ''))
+  }
+  /** The note on a tab's first cell. */
+  note(bookId: string, title: string): string | undefined {
+    return this.tab(bookId, title)?.notes['0:0']
   }
   logRows(bookId: string): Cell[][] {
     return this.rows(bookId, 'Log')
@@ -120,7 +126,11 @@ export class FakeSheetsApi {
       if (method === 'GET' && values) {
         return reply(200, this.batchGet(this.book(decodeURIComponent(values[1])), url.searchParams))
       }
-      if (method === 'GET' && info) return reply(200, this.info(this.book(decodeURIComponent(info[1]))))
+      if (method === 'GET' && info) {
+        const book = this.book(decodeURIComponent(info[1]))
+        const range = url.searchParams.get('ranges')
+        return reply(200, range ? this.firstNote(book, range) : this.info(book))
+      }
       return reply(404, { error: { code: 404, message: 'Not found' } })
     } catch (error) {
       if (error instanceof RequestError) {
@@ -154,6 +164,16 @@ export class FakeSheetsApi {
       properties: { title: book.title, timeZone: book.timeZone },
       sheets: book.tabs.map((t) => ({ properties: { sheetId: t.sheetId, title: t.title } })),
     }
+  }
+
+  /** The note on an `A1` range's cell. Like Google, leaves out what isn't there. */
+  private firstNote(book: Book, range: string) {
+    const match = /^'((?:[^']|'')+)'!A1$/.exec(range)
+    const title = match?.[1].replace(/''/g, "'")
+    const tab = book.tabs.find((t) => t.title === title)
+    if (!tab) throw new RequestError(400, `Unable to parse range: ${range}`)
+    const note = tab.notes['0:0']
+    return { sheets: [{ data: [note ? { rowData: [{ values: [{ note }] }] } : {}] }] }
   }
 
   private batchGet(book: Book, params: URLSearchParams) {
@@ -231,8 +251,15 @@ export class FakeSheetsApi {
       return { addSheet: { properties: { sheetId: tab.sheetId, title: tab.title } } }
     }
     if (request.updateCells) {
-      const { range, rows } = request.updateCells
+      const { range, rows, fields } = request.updateCells
       const tab = this.tabById(book, range.sheetId)
+      if (fields === 'note') {
+        const key = `${range.startRowIndex}:${range.startColumnIndex}`
+        const note = rows[0].values[0].note as string | undefined
+        if (note) tab.notes[key] = note
+        else delete tab.notes[key]
+        return {}
+      }
       rows.forEach((row: { values: Record<string, any>[] }, r: number) =>
         row.values.forEach((cell, c) => this.write(tab, range.startRowIndex + r, range.startColumnIndex + c, cell)),
       )
