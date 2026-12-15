@@ -10,7 +10,7 @@ export type SheetAction = 'appended' | 'merged' | 'adjusted' | 'deleted'
 
 /** Everything the sheet and Recent Entries need. Never re-read from card data. */
 export interface EntryPayload {
-  scryfallId: string
+  cardId: string
   name: string
   kind: 'Card' | 'Token'
   details: string
@@ -24,7 +24,7 @@ export interface EntryPayload {
   quantity: number
   /** USD each, or '' when unknown. */
   priceUsd: string
-  scryfallUrl: string
+  cardUrl: string
   imageUrl: string
   /** The deck, which is the sheet tab the row goes in. */
   deck: string
@@ -91,8 +91,8 @@ export interface DeckRow {
   quantity: number
   /** USD each when last added, or '' when unknown. */
   priceUsd: string
-  scryfallId: string
-  scryfallUrl: string
+  cardId: string
+  cardUrl: string
   imageUrl: string
   /** Spreadsheet dates (days since 1899-12-30), or null if the cell is empty. */
   firstAdded: number | null
@@ -232,9 +232,14 @@ async function post(
   }
 }
 
+/** Code.gs knows the card's ID and URL by their Scryfall names. */
+export function scriptEntry({ cardId, cardUrl, ...entry }: EntryPayload) {
+  return { ...entry, scryfallId: cardId, scryfallUrl: cardUrl }
+}
+
 export function createTransport(url: string, token: string, doFetch: typeof fetch): Transport {
   return async ({ id, op, entry }, signal) => {
-    const result = await post(url, { token, id, op, entry }, doFetch, signal)
+    const result = await post(url, { token, id, op, entry: scriptEntry(entry) }, doFetch, signal)
     if ('error' in result) return { type: 'temporary', message: result.error, unanswered: true }
     return classifyReply(result.status, result.text)
   }

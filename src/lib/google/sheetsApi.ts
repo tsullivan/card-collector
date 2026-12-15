@@ -519,7 +519,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       }
     }
 
-    const key = [entry.scryfallId, entry.finish, entry.condition, entry.language].join('|')
+    const key = [entry.cardId, entry.finish, entry.condition, entry.language].join('|')
     const index = keyColumn.indexOf(key, 1)
     const row = index > 0 ? index + 1 : 0
     const before = row ? Number(column(quantities)[index]) || 0 : 0
@@ -649,8 +649,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
     const values = [
       entry.name, entry.kind, entry.details, entry.set, entry.setName, entry.collectorNumber,
-      entry.finish, entry.condition, entry.language, after, price, entry.scryfallId,
-      entry.scryfallUrl, entry.imageUrl, clock, clock, key,
+      entry.finish, entry.condition, entry.language, after, price, entry.cardId,
+      entry.cardUrl, entry.imageUrl, clock, clock, key,
     ].map((value, i): Json => {
       if (value === null) return {}
       if (NUMBER_COLUMNS.includes(i)) return i >= 14 ? date(value as number) : number(value as number)
@@ -815,8 +815,8 @@ function deckRow(cells: unknown[], row: number): DeckRow | null {
     language: text(8),
     quantity,
     priceUsd: price === null ? text(COL.price) : String(price),
-    scryfallId: text(11),
-    scryfallUrl: text(12),
+    cardId: text(11),
+    cardUrl: text(12),
     imageUrl: text(13),
     firstAdded: numberAt(COL.added),
     lastUpdated: numberAt(COL.updated),

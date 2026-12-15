@@ -118,7 +118,7 @@ describe('keyboard', () => {
     expect(t.selectedTile()).toBe('tile-fdc-163')
     t.loadImages()
     t.enter()
-    expect(t.adds().map((i) => i.payload.scryfallId)).toEqual(['fdc-163'])
+    expect(t.adds().map((i) => i.payload.cardId)).toEqual(['fdc-163'])
     expect(document.activeElement).toBe(t.search())
     expect(t.search().value).toBe('')
   })
@@ -148,7 +148,7 @@ describe('keyboard', () => {
     await t.user.tab()
     t.loadImages()
     await t.user.keyboard('{Enter}')
-    expect(t.adds().map((i) => `tile-${i.payload.scryfallId}`)).toEqual([tiles[1].id])
+    expect(t.adds().map((i) => `tile-${i.payload.cardId}`)).toEqual([tiles[1].id])
   })
 
   test('before data arrives, Enter is ignored and text is kept', async () => {
@@ -770,7 +770,7 @@ describe('+1', () => {
     expect(dialog()).toBeNull()
     expect(t.adds()).toHaveLength(2)
     expect(t.adds()[1].payload).toMatchObject({
-      scryfallId: 'm10-350', collectorNumber: '350', finish: 'foil', priceUsd: '9.00', quantity: 1,
+      cardId: 'm10-350', collectorNumber: '350', finish: 'foil', priceUsd: '9.00', quantity: 1,
     })
   })
 

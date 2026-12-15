@@ -163,8 +163,8 @@ function ReadonlyPanel(props: ReadonlyProps) {
       </dl>
       <p className="mt-3 text-center text-sm text-muted">
         Select cards, then Transfer to move them.{' '}
-        {card.scryfallUrl && (
-          <a className="underline" href={card.scryfallUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
+        {card.cardUrl && (
+          <a className="underline" href={card.cardUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
             Scryfall page
           </a>
         )}

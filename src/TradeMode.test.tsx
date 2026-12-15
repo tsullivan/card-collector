@@ -32,8 +32,8 @@ const data = prepareCardData(
 const COLLECTION: DeckRow[] = [
   deckRow({ row: 2, quantity: 4 }),
   deckRow({ row: 3, finish: 'foil', condition: 'LP', quantity: 1 }),
-  deckRow({ row: 4, name: 'Shock', scryfallId: 'm10-50', collectorNumber: '50', quantity: 2 }),
-  deckRow({ row: 5, name: 'Goblin', kind: 'Token', scryfallId: 'tgk1-4', set: 'tgk1', collectorNumber: '4', quantity: 3 }),
+  deckRow({ row: 4, name: 'Shock', cardId: 'm10-50', collectorNumber: '50', quantity: 2 }),
+  deckRow({ row: 5, name: 'Goblin', kind: 'Token', cardId: 'tgk1-4', set: 'tgk1', collectorNumber: '4', quantity: 3 }),
 ]
 
 // jsdom has no modal dialogs; see Workspace.test.tsx.
@@ -366,7 +366,7 @@ describe('viewing a deck', () => {
 
   test('a row the card data lacks still shows, from the sheet', async () => {
     const t = setup({
-      decks: { Collection: [deckRow({ name: 'Mystery Promo', scryfallId: 'gone', set: 'xyz', setName: 'Unknown Promos', collectorNumber: '7' })] },
+      decks: { Collection: [deckRow({ name: 'Mystery Promo', cardId: 'gone', set: 'xyz', setName: 'Unknown Promos', collectorNumber: '7' })] },
     })
     await t.loaded()
     expect(t.tileNames()).toEqual(['1× Mystery Promo (XYZ #7, Nonfoil, NM, en)'])
@@ -442,8 +442,8 @@ describe('searching a deck', () => {
       decks: {
         Collection: [
           ...COLLECTION,
-          deckRow({ row: 6, name: 'Kor Skyfisher', scryfallId: 'm10-8', collectorNumber: '8' }),
-          deckRow({ row: 7, name: 'Ajani Goldmane', scryfallId: 'm10-9', collectorNumber: '9' }),
+          deckRow({ row: 6, name: 'Kor Skyfisher', cardId: 'm10-8', collectorNumber: '8' }),
+          deckRow({ row: 7, name: 'Ajani Goldmane', cardId: 'm10-9', collectorNumber: '9' }),
         ],
       },
     })

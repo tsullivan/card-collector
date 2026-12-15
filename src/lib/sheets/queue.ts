@@ -167,13 +167,14 @@ export class SheetQueue {
       const raw = this.deps.storage.getItem(STORAGE_KEY)
       const stored = raw ? (JSON.parse(raw) as { items?: QueueItem[] }) : null
       this.items = (stored?.items ?? []).map((stored) => {
+        const saved = withCardFields(stored.payload)
         // Saved before decks existed, everything went to Collection. Saved before sheets
         // could be chosen, entries have no sheet, so they can't be sent or undone.
         const payload = {
-          ...stored.payload,
-          deck: stored.payload.deck || DEFAULT_DECK,
-          sheetId: stored.payload.sheetId ?? '',
-          sheetName: stored.payload.sheetName ?? '',
+          ...saved,
+          deck: saved.deck || DEFAULT_DECK,
+          sheetId: saved.sheetId ?? '',
+          sheetName: saved.sheetName ?? '',
         }
         const item = { ...stored, payload }
         // The page closed mid-request, so that request was never answered and may still be running.
@@ -591,6 +592,16 @@ export class SheetQueue {
   }
 }
 
+/** Entries saved before other games were possible named the card's ID and URL after Scryfall. */
+function withCardFields(saved: EntryPayload & { scryfallId?: string; scryfallUrl?: string }): EntryPayload {
+  const { scryfallId, scryfallUrl, ...payload } = saved
+  return {
+    ...payload,
+    cardId: payload.cardId ?? scryfallId ?? '',
+    cardUrl: payload.cardUrl ?? scryfallUrl ?? '',
+  }
+}
+
 function withDeck(decks: string[], deck: string): string[] {
   return decks.some((d) => sameDeck(d, deck)) ? decks : [...decks, deck]
 }
@@ -632,7 +643,7 @@ export function sheetKey(payload: EntryPayload): string {
   return [
     payload.sheetId,
     payload.deck,
-    payload.scryfallId,
+    payload.cardId,
     payload.finish,
     payload.condition,
     payload.language,

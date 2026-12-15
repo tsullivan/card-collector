@@ -19,7 +19,7 @@ const data = prepareCardData(
 )
 
 const row = (num: string, name: string, quantity: number, overrides: Partial<DeckRow> = {}) =>
-  deckRow({ row: Number(num), scryfallId: `m10-${num}`, collectorNumber: num, name, quantity, ...overrides })
+  deckRow({ row: Number(num), cardId: `m10-${num}`, collectorNumber: num, name, quantity, ...overrides })
 
 const stats = (rows: DeckRow[]) => deckStats(ownedCards(rows, data))
 
@@ -32,7 +32,7 @@ describe('deckStats', () => {
       row('4', 'Ornithopter', 3),
       row('5', 'Sol Ring', 1),
       row('7', 'Spikefield Hazard // Spikefield Cave', 2),
-      deckRow({ row: 20, kind: 'Token', name: 'Goblin', set: 'tgk1', scryfallId: 'tgk1-4', collectorNumber: '4', quantity: 5 }),
+      deckRow({ row: 20, kind: 'Token', name: 'Goblin', set: 'tgk1', cardId: 'tgk1-4', collectorNumber: '4', quantity: 5 }),
       row('99', 'Mystery Card', 1),
     ])
     expect(result).toMatchObject({

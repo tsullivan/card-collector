@@ -6,7 +6,7 @@ import { faultyFetch, parseFaults } from '../devFaults.ts'
 import { holdSingleTab } from '../singleTab.ts'
 import { HISTORY_LIMIT, MAX_ATTEMPTS, recentEntries, SETTLE_MS, SheetQueue, STORAGE_KEY } from './queue.ts'
 import type { QueueItem } from './queue.ts'
-import { classifyDecksReply, classifyReply, createDeckLister, createTransport } from './transport.ts'
+import { classifyDecksReply, classifyReply, createDeckLister, createTransport, scriptEntry } from './transport.ts'
 import type { DeckLister, DecksReply, Reply, SendRequest, Transport } from './transport.ts'
 
 beforeEach(() => vi.useFakeTimers())
@@ -330,7 +330,7 @@ describe('queue', () => {
 
     test('a lost reply followed by undo leaves the original quantity', async () => {
       const gs = loadCodeGs()
-      gs.doPost({ token: 'secret', id: 'before', op: 'add', entry: payload({ quantity: 4 }) })
+      gs.doPost({ token: 'secret', id: 'before', op: 'add', entry: scriptEntry(payload({ quantity: 4 })) })
       const sheetFetch = (async (_url: unknown, init?: RequestInit) =>
         new Response(JSON.stringify(gs.doPost(init!.body as string)))) as typeof fetch
       const faulty = faultyFetch(sheetFetch, parseFaults('?faults=sheets:lostreplyx1'))
@@ -678,7 +678,7 @@ describe('decks', () => {
 
   test('learns the deck tabs, then writes each deck to its tab', async () => {
     const s = sheet()
-    s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: payload({ deck: 'Elves' }) })
+    s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: scriptEntry(payload({ deck: 'Elves' })) })
     const q = makeDeckQueue(s.transport, s.listDecks)
     expect(q.getSnapshot().sheetDecks).toBeNull()
     expect((await q.syncDecks())?.type).toBe('ok')
@@ -728,7 +728,7 @@ describe('decks', () => {
     )
     q.start()
     await run()
-    s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: burn() })
+    s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: scriptEntry(burn()) })
     expect(await q.syncDecks()).toEqual({ type: 'ok', decks: ['Collection', 'Burn'] })
     expect(q.getSnapshot().sheetDecks).toEqual(['Collection', 'Burn'])
 
@@ -857,6 +857,21 @@ describe('decks', () => {
     }
     const q = makeQueue(null, memoryStorage(JSON.stringify({ items: [stored] })))
     expect(items(q)[0].payload.deck).toBe('Collection')
+  })
+
+  test('entries stored with Scryfall field names load under the card ones, ready to send', async () => {
+    const { cardId: _id, cardUrl: _url, ...rest } = payload()
+    const stored = {
+      id: 'a', op: 'add', payload: { ...rest, scryfallId: 'abc', scryfallUrl: 'https://scryfall.com/card/m10/146' },
+      status: 'pending', attempts: 0, retryBase: 0, maybeSent: false, undoRequested: false, createdAt: 0, result: null,
+    }
+    const { transport, sent } = scripted(OK)
+    const storage = memoryStorage(JSON.stringify({ items: [stored] }))
+    const q = makeQueue(transport, storage)
+    expect(items(q)[0].payload).toEqual(payload())
+    q.start()
+    await run()
+    expect(sent[0].entry).toEqual(payload())
   })
 
   test("entries stored before sheets could be chosen have no sheet, so they can't be undone or repeated", () => {

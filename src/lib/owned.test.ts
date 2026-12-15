@@ -15,11 +15,11 @@ const data = prepareCardData(
 )
 
 const rows = [
-  deckRow({ row: 2, name: 'Shock', scryfallId: 'm10-50', collectorNumber: '50', quantity: 2 }),
+  deckRow({ row: 2, name: 'Shock', cardId: 'm10-50', collectorNumber: '50', quantity: 2 }),
   deckRow({ row: 3, quantity: 4 }),
   deckRow({ row: 4, finish: 'foil', condition: 'LP', language: 'ja' }),
-  deckRow({ row: 5, name: 'Goblin', kind: 'Token', scryfallId: 'tgk1-4', set: 'tgk1', setName: 'Guild Kit Tokens', collectorNumber: '4' }),
-  deckRow({ row: 6, name: 'Mystery Promo', scryfallId: 'gone', set: 'xyz', setName: 'Unknown Promos', collectorNumber: '7' }),
+  deckRow({ row: 5, name: 'Goblin', kind: 'Token', cardId: 'tgk1-4', set: 'tgk1', setName: 'Guild Kit Tokens', collectorNumber: '4' }),
+  deckRow({ row: 6, name: 'Mystery Promo', cardId: 'gone', set: 'xyz', setName: 'Unknown Promos', collectorNumber: '7' }),
   deckRow({ row: 7, quantity: 1 }),
 ]
 
@@ -67,7 +67,7 @@ describe('owned cards', () => {
 
   test('the type line and kind match too, by the start of a word', () => {
     const cards = ownedCards(
-      [...rows, deckRow({ row: 8, name: 'Lost Token', kind: 'Token', scryfallId: 'gone-too', set: 'xyz', collectorNumber: '8' })],
+      [...rows, deckRow({ row: 8, name: 'Lost Token', kind: 'Token', cardId: 'gone-too', set: 'xyz', collectorNumber: '8' })],
       data,
     )
     const names = (filter: string) => filterOwned(cards, filter, data.sets).map((c) => `${c.name} ${c.row}`)
@@ -81,7 +81,7 @@ describe('owned cards', () => {
   test('a printing’s flavor name matches too', () => {
     const snap = printing('sld', '2247', 'Snap', { flavorName: 'Kushala Daora’s Fury' })
     const withSnap = prepareCardData(indexFile([snap]))
-    const cards = ownedCards([deckRow({ name: 'Snap', scryfallId: 'sld-2247', set: 'sld', collectorNumber: '2247' })], withSnap)
+    const cards = ownedCards([deckRow({ name: 'Snap', cardId: 'sld-2247', set: 'sld', collectorNumber: '2247' })], withSnap)
     const names = (filter: string) => filterOwned(cards, filter, withSnap.sets).map((c) => c.name)
     expect(names('Kushala Daora Fury')).toEqual(['Snap'])
     expect(names('kushala daora’s')).toEqual(['Snap'])

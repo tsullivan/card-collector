@@ -26,7 +26,7 @@ export function buildPayload(
   target: Target,
 ): EntryPayload {
   return {
-    scryfallId: printing.id,
+    cardId: printing.id,
     name: printing.name,
     kind: printing.kind === 'token' ? 'Token' : 'Card',
     details: detailsText(printing),
@@ -38,7 +38,7 @@ export function buildPayload(
     language: settings.language,
     quantity: settings.qty,
     priceUsd: priceFor(printing, settings.finish),
-    scryfallUrl: printing.url,
+    cardUrl: printing.url,
     imageUrl: printing.images[0]?.normal ?? '',
     deck: target.deck,
     sheetId: target.sheetId,

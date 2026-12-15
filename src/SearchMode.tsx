@@ -245,7 +245,7 @@ export function SearchMode({
   if (repeatId && !repeatEntry) setRepeatId(null)
 
   const printingOf = (p: EntryPayload): Printing | null =>
-    (data && findById(data.bySetNumber, p.set, p.collectorNumber, p.scryfallId)) || null
+    (data && findById(data.bySetNumber, p.set, p.collectorNumber, p.cardId)) || null
 
   useHotkeys({
     suspended: !!detailsEntry || !!repeatEntry || dialogOpen,

@@ -6,7 +6,7 @@ import { planTransfer, transferText } from './transfer.ts'
 const [bolt, shock] = ownedCards(
   [
     deckRow({ quantity: 4 }),
-    deckRow({ row: 3, name: 'Shock', scryfallId: 'm10-50', quantity: 1 }),
+    deckRow({ row: 3, name: 'Shock', cardId: 'm10-50', quantity: 1 }),
   ],
   null,
 )

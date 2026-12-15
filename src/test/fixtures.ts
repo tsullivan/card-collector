@@ -105,7 +105,7 @@ export function indexFile(printings: Printing[]): IndexFile {
 
 export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
   return {
-    scryfallId: 'abc',
+    cardId: 'abc',
     name: 'Lightning Bolt',
     kind: 'Card',
     details: '',
@@ -117,7 +117,7 @@ export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
     language: 'en',
     quantity: 1,
     priceUsd: '2.08',
-    scryfallUrl: 'https://scryfall.com/card/m10/146',
+    cardUrl: 'https://scryfall.com/card/m10/146',
     imageUrl: 'https://img/normal.jpg',
     deck: 'Collection',
     sheetId: 'sheet-1',
@@ -128,13 +128,13 @@ export function payload(overrides: Partial<EntryPayload> = {}): EntryPayload {
 
 /** A deck tab row; the Key follows the ID, finish, condition and language. */
 export function deckRow(overrides: Partial<DeckRow> = {}): DeckRow {
-  const scryfallId = overrides.scryfallId ?? 'm10-146'
+  const cardId = overrides.cardId ?? 'm10-146'
   const finish = overrides.finish ?? 'nonfoil'
   const condition = overrides.condition ?? 'NM'
   const language = overrides.language ?? 'en'
   return {
     row: 2,
-    key: [scryfallId, finish, condition, language].join('|'),
+    key: [cardId, finish, condition, language].join('|'),
     name: 'Lightning Bolt',
     kind: 'Card',
     details: '',
@@ -146,8 +146,8 @@ export function deckRow(overrides: Partial<DeckRow> = {}): DeckRow {
     language,
     quantity: 1,
     priceUsd: '1.00',
-    scryfallId,
-    scryfallUrl: 'https://scryfall.com/card/m10/146',
+    cardId,
+    cardUrl: 'https://scryfall.com/card/m10/146',
     imageUrl: 'https://img/m10-146-n.jpg',
     firstAdded: null,
     lastUpdated: null,

@@ -184,7 +184,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
             <Rows title="Scryfall" rows={scryfallRows}>
               <a
                 className="mt-1 inline-block text-sm underline"
-                href={payload.scryfallUrl}
+                href={payload.cardUrl}
                 target="_blank"
                 rel="noreferrer"
               >

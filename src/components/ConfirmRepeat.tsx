@@ -34,7 +34,7 @@ interface Props {
 
 /** Confirms adding one more card, which may differ a little from the original. */
 export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Props) {
-  const [versionId, setVersionId] = useState(original.scryfallId)
+  const [versionId, setVersionId] = useState(original.cardId)
   // What you picked is kept, even while a version can't offer it.
   const [wantedFinish, setWantedFinish] = useState<Finish>(original.finish)
   const [condition, setCondition] = useState(original.condition as Condition)
@@ -49,7 +49,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
 
   const versions = data && printing ? sameSetVersions(data, printing) : []
   const version = versions.find((v) => v.id === versionId) ?? printing
-  const isOriginal = versionId === original.scryfallId
+  const isOriginal = versionId === original.cardId
 
   let finishes: Finish[] = version ? finishesOf(version) : [original.finish]
   // The card data may have changed since; what was added stays on offer.

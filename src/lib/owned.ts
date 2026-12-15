@@ -34,7 +34,7 @@ export function ownedCards(rows: DeckRow[], data: CardData | null): OwnedCard[] 
       const id = seen.has(row.key) ? `${row.key}@${row.row}` : row.key
       seen.add(row.key)
       const printing =
-        (data && findById(data.bySetNumber, row.set, row.collectorNumber, row.scryfallId)) || null
+        (data && findById(data.bySetNumber, row.set, row.collectorNumber, row.cardId)) || null
       return { ...row, id, printing }
     })
     .sort(compareOwned)

@@ -83,11 +83,11 @@ function sampleRows(data: CardData, samples: Sample[], clock: number): Cell[][] 
       { qty: sample.qty, finish, condition: sample.condition ?? 'NM', language: sample.language ?? 'en' },
       { deck: '', sheetId: '', sheetName: '' },
     )
-    const key = [p.scryfallId, p.finish, p.condition, p.language].join('|')
+    const key = [p.cardId, p.finish, p.condition, p.language].join('|')
     rows.push([
       p.name, p.kind, p.details, p.set, p.setName, p.collectorNumber, p.finish, p.condition,
-      p.language, p.quantity, p.priceUsd === '' ? null : Number(p.priceUsd), p.scryfallId,
-      p.scryfallUrl, p.imageUrl, clock - rows.length, clock, key,
+      p.language, p.quantity, p.priceUsd === '' ? null : Number(p.priceUsd), p.cardId,
+      p.cardUrl, p.imageUrl, clock - rows.length, clock, key,
     ])
   }
   return rows

@@ -236,7 +236,7 @@ describe('saving', () => {
     const api = make()
     await send(api)
     fake.requests.length = 0
-    await send(api, { scryfallId: 'other' })
+    await send(api, { cardId: 'other' })
     await send(api, { quantity: 2 })
     expect(fake.requests.map((r) => `${r.method} ${r.url.pathname.split('/').pop()}`)).toEqual([
       'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate',
@@ -255,10 +255,10 @@ describe('changes made in the sheet while saving', () => {
 
   test('a change that landed on another card’s row says what to check', async () => {
     const api = make()
-    await send(api, { name: 'Moopsy', scryfallId: 'moopsy' })
-    await send(api, { name: 'Haunted Dead', scryfallId: 'haunted' })
+    await send(api, { name: 'Moopsy', cardId: 'moopsy' })
+    await send(api, { name: 'Haunted Dead', cardId: 'haunted' })
     fake.beforeNextBatch = sortTab
-    const reply = await send(api, { name: 'Moopsy', scryfallId: 'moopsy', quantity: 2 })
+    const reply = await send(api, { name: 'Moopsy', cardId: 'moopsy', quantity: 2 })
     expect(reply).toMatchObject({ type: 'needs_check', message: expect.stringContaining('Check Moopsy') })
     expect(reply).toMatchObject({ message: expect.stringContaining('changed') })
     // Haunted Dead's row was changed instead, which is why it needs a look.
@@ -267,10 +267,10 @@ describe('changes made in the sheet while saving', () => {
 
   test('a delete that landed on another card’s row says what to check', async () => {
     const api = make()
-    await send(api, { name: 'Moopsy', scryfallId: 'moopsy' })
-    await send(api, { name: 'Haunted Dead', scryfallId: 'haunted' })
+    await send(api, { name: 'Moopsy', cardId: 'moopsy' })
+    await send(api, { name: 'Haunted Dead', cardId: 'haunted' })
     fake.beforeNextBatch = sortTab
-    const reply = await send(api, { name: 'Moopsy', scryfallId: 'moopsy', quantity: -1 }, 'adjust')
+    const reply = await send(api, { name: 'Moopsy', cardId: 'moopsy', quantity: -1 }, 'adjust')
     expect(reply).toMatchObject({ type: 'needs_check', message: expect.stringContaining('deleted') })
   })
 
@@ -474,7 +474,7 @@ describe('reading a deck', () => {
     expect(reply.type === 'ok' && reply.rows[0]).toEqual({
       row: 2, key: 'abc|foil|LP|ja', name: 'Lightning Bolt', kind: 'Card', details: '', set: 'm10',
       setName: 'Magic 2010', collectorNumber: '146', finish: 'foil', condition: 'LP', language: 'ja',
-      quantity: 4, priceUsd: '2.5', scryfallId: 'abc', scryfallUrl: 'https://scryfall.com/card/m10/146',
+      quantity: 4, priceUsd: '2.5', cardId: 'abc', cardUrl: 'https://scryfall.com/card/m10/146',
       imageUrl: 'https://img/n.jpg', firstAdded: 46000.5, lastUpdated: 46001.25,
     })
   })
