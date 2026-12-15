@@ -110,6 +110,21 @@ export type DeckRowsReply =
 /** Reads the cards in one deck tab. */
 export type DeckReader = (sheetId: string, deck: string, signal: AbortSignal) => Promise<DeckRowsReply>
 
+export type DescriptionReply =
+  /** `description` is '' when the deck has none. */
+  | { type: 'ok'; description: string }
+  /** The deck has no tab. */
+  | { type: 'not_a_deck'; message: string }
+  | { type: 'temporary'; message: string }
+  | { type: 'bad_token' }
+
+/** A deck's hand-written description, kept in the sheet. */
+export interface DeckDescriptions {
+  read: (sheetId: string, deck: string, signal: AbortSignal) => Promise<DescriptionReply>
+  /** An empty description removes it. */
+  write: (sheetId: string, deck: string, description: string, signal: AbortSignal) => Promise<DescriptionReply>
+}
+
 /** Moves cards from one deck tab to another, in one all-or-nothing write. */
 export interface TransferRequest {
   /** Reused on a retry. Each moved card's Log row is `<id>#<n>`, counting from 1. */

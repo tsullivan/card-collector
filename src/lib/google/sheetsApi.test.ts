@@ -508,6 +508,47 @@ describe('reading a deck', () => {
   })
 })
 
+describe('deck descriptions', () => {
+  const header = COLLECTION_COLUMNS
+  beforeEach(() => {
+    fake.addBook('deck', 'Deck sheet', ['Burn', 'Tim’s deck', "Henry's deck"])
+    fake.put('deck', 'Burn', [header])
+  })
+
+  test('is empty until written, then read back, replaced and removed', async () => {
+    const { descriptions } = make()
+    expect(await descriptions.read('deck', 'burn', signal())).toEqual({ type: 'ok', description: '' })
+
+    const first = 'Black-Red Removal · Standard.\nFinish with big threats.'
+    expect(await descriptions.write('deck', 'Burn', first, signal())).toEqual({ type: 'ok', description: first })
+    expect(fake.note('deck', 'Burn')).toBe(first)
+    expect(await descriptions.read('deck', 'Burn', signal())).toEqual({ type: 'ok', description: first })
+
+    await descriptions.write('deck', 'Burn', 'Shorter', signal())
+    expect(fake.note('deck', 'Burn')).toBe('Shorter')
+    await descriptions.write('deck', 'Burn', '', signal())
+    expect(fake.note('deck', 'Burn')).toBeUndefined()
+    // Only the note changed: the header is as it was.
+    expect(fake.tab('deck', 'Burn')!.rows).toEqual([header])
+  })
+
+  test('quotes a tab name with an apostrophe', async () => {
+    const { descriptions } = make()
+    await descriptions.write('deck', "Henry's deck", 'Night Shift', signal())
+    expect(await descriptions.read('deck', "Henry's deck", signal())).toEqual({ type: 'ok', description: 'Night Shift' })
+  })
+
+  test('a deck without a tab, or an ended sign-in, is reported and nothing is written', async () => {
+    const { descriptions } = make()
+    expect(await descriptions.read('deck', 'Gone', signal())).toMatchObject({ type: 'not_a_deck' })
+    expect(await descriptions.write('deck', 'Gone', 'Text', signal())).toMatchObject({ type: 'not_a_deck' })
+    token = null
+    expect(await descriptions.read('deck', 'Burn', signal())).toEqual({ type: 'bad_token' })
+    expect(await descriptions.write('deck', 'Burn', 'Text', signal())).toEqual({ type: 'bad_token' })
+    expect(fake.note('deck', 'Burn')).toBeUndefined()
+  })
+})
+
 describe('creating a sheet', () => {
   test('makes a spreadsheet with the Collection and Log tabs', async () => {
     const sheet = await make().createSpreadsheet('Family cards')

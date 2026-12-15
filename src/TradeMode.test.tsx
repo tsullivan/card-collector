@@ -4,7 +4,15 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prepareCardData } from './lib/data/load.ts'
 import { SheetQueue } from './lib/sheets/queue.ts'
-import type { DeckReader, DeckRow, DeckRowsReply, Transferer, TransferReply } from './lib/sheets/transport.ts'
+import type {
+  DeckDescriptions,
+  DeckReader,
+  DeckRow,
+  DeckRowsReply,
+  DescriptionReply,
+  Transferer,
+  TransferReply,
+} from './lib/sheets/transport.ts'
 import { TransferHistory } from './lib/transferHistory.ts'
 import { deckRow, indexFile, printing, token } from './test/fixtures.ts'
 import { Workspace } from './Workspace.tsx'
@@ -64,6 +72,7 @@ function setup({
   reply,
   withReader = true,
   transfer = async () => ({ type: 'ok', moves: [] }),
+  descriptions,
 }: {
   mode?: 'trade' | 'search'
   decks?: Record<string, DeckRow[]>
@@ -72,6 +81,7 @@ function setup({
   withReader?: boolean
   /** Null: no transfer history, as without Google. */
   transfer?: Transferer | null
+  descriptions?: DeckDescriptions
 } = {}) {
   storage.set('mtg-typeahead.mode', mode)
   // Burn is a deck in the menu, so transfers have somewhere to go.
@@ -101,6 +111,7 @@ function setup({
       sheet={{ id: 'sheet-1', name: 'Tim MTG Collection' }}
       readDeck={withReader ? readDeck : undefined}
       transfers={transfers}
+      descriptions={descriptions}
     />,
   )
   const user = userEvent.setup()
@@ -120,6 +131,18 @@ function setup({
   const panel = () => screen.getByRole('region', { name: 'Card panel' })
   const loaded = () => screen.findByRole('listbox', { name: /^Cards in/ })
   return { queue, readDeck, transferFn, transfers, user, search, filter, tiles, tileNames, tile, cardOf, transferButton, checkboxOf, shown, highlightedTiles, panel, loaded }
+}
+
+/** Descriptions kept in memory. */
+function descriptionStore(initial = '') {
+  let saved = initial
+  return {
+    read: vi.fn<DeckDescriptions['read']>(async (): Promise<DescriptionReply> => ({ type: 'ok', description: saved })),
+    write: vi.fn<DeckDescriptions['write']>(async (_sheet, _deck, description) => {
+      saved = description
+      return { type: 'ok', description }
+    }),
+  }
 }
 
 describe('switching modes', () => {
@@ -175,6 +198,139 @@ describe('viewing a deck', () => {
       '2× Shock (M10 #50, Nonfoil, NM, en)',
     ])
     expect(screen.getByText('4 rows · 10 cards')).toBeTruthy()
+  })
+
+  test('info opens the deck’s totals, whatever the list is filtered to', async () => {
+    const t = setup()
+    await t.loaded()
+    await t.user.type(t.filter(), 'shock')
+    await t.user.click(screen.getByRole('button', { name: 'Collection info' }))
+    const dialog = screen.getByRole('dialog', { name: /^Collection/ })
+    expect(dialog.textContent).toContain('10 cards')
+    // 4 and 2 nonfoil, 1 foil and 3 tokens at the fixtures' prices.
+    expect(within(dialog).getByRole('region', { name: 'Total value' }).textContent).toContain('$12.00')
+    const types = within(dialog).getByRole('region', { name: 'Card types' }).querySelector('dl')!
+    expect(types.textContent).toBe('Lands0Creatures0Artifacts0Other spells7Tokens3')
+    await t.user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: /^Collection/ })).toBeNull()
+    // The mouse never took focus from the filter.
+    expect(document.activeElement).toBe(t.filter())
+  })
+
+  test('a description can be added, edited and left alone', async () => {
+    const store = descriptionStore()
+    const t = setup({ descriptions: store })
+    await t.loaded()
+    await t.user.click(screen.getByRole('button', { name: 'Collection info' }))
+    const section = () => within(screen.getByRole('region', { name: 'Description' }))
+    const box = () => section().getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement
+
+    expect(await section().findByText('No description yet.')).toBeTruthy()
+    await t.user.click(section().getByRole('button', { name: 'Add description' }))
+    expect(document.activeElement).toBe(box())
+    await t.user.type(box(), '  Black-Red Removal · Standard ')
+    await t.user.click(section().getByRole('button', { name: 'Save' }))
+    expect(store.write).toHaveBeenLastCalledWith('sheet-1', 'Collection', 'Black-Red Removal · Standard', expect.any(AbortSignal))
+    expect(section().getByText('Black-Red Removal · Standard')).toBeTruthy()
+    const edit = () => section().getByRole('button', { name: 'Edit description' })
+    expect(document.activeElement).toBe(edit())
+
+    await t.user.click(edit())
+    await t.user.type(box(), ', big threats')
+    await t.user.click(section().getByRole('button', { name: 'Cancel' }))
+    expect(section().getByText('Black-Red Removal · Standard')).toBeTruthy()
+    expect(store.write).toHaveBeenCalledTimes(1)
+
+    await t.user.click(edit())
+    await t.user.type(box(), '{Enter}Finish with Lizards{Control>}{Enter}{/Control}')
+    expect(store.write).toHaveBeenLastCalledWith(
+      'sheet-1', 'Collection', 'Black-Red Removal · Standard\nFinish with Lizards', expect.any(AbortSignal),
+    )
+  })
+
+  test('unsaved text stays after a failed save and closing the info', async () => {
+    const store = descriptionStore('Old')
+    store.write.mockResolvedValueOnce({ type: 'temporary', message: 'HTTP 503' })
+    const t = setup({ descriptions: store })
+    await t.loaded()
+    const open = () => t.user.click(screen.getByRole('button', { name: 'Collection info' }))
+    const section = () => within(screen.getByRole('region', { name: 'Description' }))
+    const box = () => section().getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement
+
+    await open()
+    await t.user.click(await section().findByRole('button', { name: 'Edit description' }))
+    await t.user.type(box(), ' and new')
+    await t.user.click(section().getByRole('button', { name: 'Save' }))
+    expect(section().getByRole('alert').textContent).toBe('Not saved. HTTP 503')
+    await t.user.click(screen.getByRole('button', { name: 'Close' }))
+
+    await open()
+    expect(box().value).toBe('Old and new')
+    await t.user.click(section().getByRole('button', { name: 'Save' }))
+    expect(section().getByText('Old and new')).toBeTruthy()
+  })
+
+  test('a description that can’t be read says so, and can be tried again', async () => {
+    const store = descriptionStore('Burn them')
+    const working = store.read.getMockImplementation()!
+    store.read.mockResolvedValue({ type: 'bad_token' })
+    const t = setup({ descriptions: store })
+    await t.loaded()
+    await t.user.click(screen.getByRole('button', { name: 'Collection info' }))
+    const section = within(screen.getByRole('region', { name: 'Description' }))
+    expect((await section.findByRole('alert')).textContent).toContain('Your Google sign-in ended.')
+    store.read.mockImplementation(working)
+    await t.user.click(section.getByRole('button', { name: 'Try again' }))
+    expect(await section.findByText('Burn them')).toBeTruthy()
+  })
+
+  test('hovering over info shows the description, read once', async () => {
+    const store = descriptionStore('Black-Red Removal')
+    const t = setup({ descriptions: store })
+    await t.loaded()
+    const link = screen.getByRole('button', { name: 'Collection info' })
+    expect(store.read).not.toHaveBeenCalled()
+    await t.user.hover(link)
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toBe('Black-Red Removal')
+    expect(link.getAttribute('aria-describedby')).toBe(tip.id)
+    // The pointer can move onto it. (userEvent leaves out where the pointer went, as a browser wouldn't.)
+    fireEvent.mouseOut(link, { relatedTarget: tip })
+    fireEvent.mouseOver(tip, { relatedTarget: link })
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    await t.user.unhover(link)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    await t.user.hover(link)
+    expect(screen.getByRole('tooltip').textContent).toBe('Black-Red Removal')
+    expect(store.read).toHaveBeenCalledTimes(1)
+    await t.user.click(screen.getByRole('button', { name: 'Refresh' }))
+    await t.loaded()
+    await t.user.hover(screen.getByRole('button', { name: 'Collection info' }))
+    expect(store.read).toHaveBeenCalledTimes(2)
+  })
+
+  test('keyboard focus on info shows it too, and Esc hides it without clearing the filter', async () => {
+    const t = setup({ descriptions: descriptionStore() })
+    await t.loaded()
+    const link = screen.getByRole('button', { name: 'Collection info' })
+    act(() => link.focus())
+    expect((await screen.findByRole('tooltip')).textContent).toBe('No description yet.')
+    await t.user.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(document.activeElement).toBe(link)
+    act(() => t.filter().focus())
+
+    // Shown by the pointer while typing elsewhere: Esc only hides it.
+    await t.user.type(t.filter(), 'bolt')
+    await t.user.hover(link)
+    await t.user.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(t.filter().value).toBe('bolt')
+
+    // Opening the info closes it.
+    await t.user.unhover(link)
+    await t.user.click(link)
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   test('the side panel is read-only, and shows the card you pick', async () => {

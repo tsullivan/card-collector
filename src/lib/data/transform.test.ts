@@ -28,6 +28,13 @@ describe('transform', () => {
     expect(classify(rawCard({ type_line: 'Tokens Matter' }), TODAY)).toBe('card')
   })
 
+  test('keeps a card’s colors, or the front face’s when only the faces have them', () => {
+    expect(transform(rawCard({ colors: ['R'] }), TODAY)!.colors).toEqual(['R'])
+    expect(transform(rawCard({ colors: [] }), TODAY)!.colors).toBeUndefined()
+    const faces = rawCard({ layout: 'modal_dfc', card_faces: [{ colors: ['W'] }, { colors: ['B'] }] })
+    expect(transform(faces, TODAY)!.colors).toEqual(['W'])
+  })
+
   test('keeps the type line, joining the faces when there is no top-level one', () => {
     expect(transform(rawCard({ type_line: 'Legendary Creature — Human Wizard' }), TODAY)!.type).toBe(
       'Legendary Creature — Human Wizard',

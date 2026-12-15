@@ -187,8 +187,18 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     whole deck again. Enter with no suggestion chosen goes to the list and keeps the words.
   - The filter matches the same things, and also the row's finish, condition and language, such
     as `foil`, `lp` or `ja`.
-  - The type lines come from the card data, so after updating, `npm run data` (or `npm run dev`)
-    rebuilds it once.
+  - The type lines and colors come from the card data, so after updating, `npm run data` (or
+    `npm run dev`) rebuilds it once.
+  - **info**, after the card count, shows the whole deck's totals, whatever the list is filtered
+    to: its value at the card data's prices (or the sheet's price, when there's none today), how
+    many lands, creatures, artifacts, other spells and tokens it holds, the lands by type line,
+    and the colors of its nonland cards. Each card counts as one type, by its front face.
+  - The same place holds the deck's description, which you type yourself: choose **Add** or
+    **Edit**, then **Save** (or ⌘/Ctrl+Enter). Unsaved text is kept if you close it, until you
+    switch decks or modes, or reload. The description is saved as a note on the deck tab's first
+    cell, so it stays with a renamed tab, and Google Sheets shows it when you hover over `Name`.
+  - Hover over **info**, or move to it with the keyboard, to see the description without opening
+    anything. Esc hides it. It's read once; opening **info** or choosing **Refresh** reads it again.
   - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
     The panel can't change anything. No card is picked when the list opens.
   - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep

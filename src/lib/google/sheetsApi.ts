@@ -3,6 +3,7 @@
  * what apps-script/Code.gs did, with the same sheet layout:
  *
  * - each deck is a tab, `Collection` is the default, and `Log` records every change;
+ * - a deck's description is the note on its tab's first header cell, and isn't logged;
  * - a row is matched by the hidden Key column, and an add to an existing row raises its quantity;
  * - an entry's id goes in `Log` in the same batch as its change. Google applies a batch
  *   all or nothing, so a retry that finds the id knows the change already happened.
@@ -15,10 +16,12 @@ import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
 import { classifyReply } from '../sheets/transport.ts'
 import type { Finish } from '../data/types.ts'
 import type {
+  DeckDescriptions,
   DeckLister,
   DeckReader,
   DeckRow,
   DecksReply,
+  DescriptionReply,
   EntryPayload,
   MoveResult,
   Reply,
@@ -88,6 +91,7 @@ export interface SheetsApi {
   transfer: Transferer
   listDecks: DeckLister
   readDeck: DeckReader
+  descriptions: DeckDescriptions
   /** A new spreadsheet with the Collection and Log tabs. Throws with a message you can show. */
   createSpreadsheet(title: string): Promise<PickedSheet>
 }
@@ -703,6 +707,54 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
   }
 
+  /** The deck's tab, from a fresh tab list so that a rename or delete is seen. */
+  async function deckTab(sheetId: string, deck: string, signal: AbortSignal): Promise<Tab | undefined> {
+    const { book } = await getBook(sheetId, signal, true)
+    return findTab(book, deck)
+  }
+
+  const noTab = (deck: string): DescriptionReply => ({
+    type: 'not_a_deck',
+    message: `There is no deck “${deck}” in the sheet.`,
+  })
+
+  const descriptions: DeckDescriptions = {
+    read: async (sheetId, deck, signal) => {
+      try {
+        const tab = await deckTab(sheetId, deck, signal)
+        if (!tab) return noTab(deck)
+        const params = new URLSearchParams({
+          ranges: `${quote(tab.title)}!A1`,
+          fields: 'sheets.data.rowData.values.note',
+        })
+        const json = await call('GET', `${API}/${encodeURIComponent(sheetId)}?${params}`, null, signal, { fresh: true })
+        const sheets = json.sheets as { data?: { rowData?: { values?: { note?: string }[] }[] }[] }[] | undefined
+        return { type: 'ok', description: sheets?.[0]?.data?.[0]?.rowData?.[0]?.values?.[0]?.note ?? '' }
+      } catch (error) {
+        return decksFailure(error)
+      }
+    },
+    write: async (sheetId, deck, description, signal) => {
+      try {
+        const tab = await deckTab(sheetId, deck, signal)
+        if (!tab) return noTab(deck)
+        const request = {
+          updateCells: {
+            range: { sheetId: tab.sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 },
+            // A field named but left out is cleared.
+            rows: [{ values: [description ? { note: description } : {}] }],
+            // The note alone, so the header's text stays.
+            fields: 'note',
+          },
+        }
+        await batchUpdate(sheetId, [request], signal, true)
+        return { type: 'ok', description }
+      } catch (error) {
+        return decksFailure(error)
+      }
+    },
+  }
+
   function decksFailure(error: unknown): DecksReply & { type: 'temporary' | 'bad_token' } {
     if (error instanceof Failure) {
       if (error.reply.type === 'bad_token') return { type: 'bad_token' }
@@ -733,7 +785,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
   }
 
-  return { transport, transfer, listDecks, readDeck, createSpreadsheet }
+  return { transport, transfer, listDecks, readDeck, descriptions, createSpreadsheet }
 }
 
 /** A deck tab's row, or null for a blank row or one with no cards or no Key. */

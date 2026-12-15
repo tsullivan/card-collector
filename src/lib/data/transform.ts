@@ -142,6 +142,9 @@ export function transform(raw: RawCard, today: string): Printing | null {
   }
   const flavor = flavorNameOf(raw)
   if (flavor) out.flavorName = flavor
+  // Double-faced cards only list colors on their faces.
+  const colors = raw.colors ?? raw.card_faces?.[0]?.colors
+  if (colors?.length) out.colors = colors
   if (raw.edhrec_rank !== undefined) out.rank = raw.edhrec_rank
   if (raw.frame_effects?.length) out.effects = raw.frame_effects
   if (raw.full_art) out.fullArt = true

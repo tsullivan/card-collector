@@ -107,6 +107,11 @@ export function createFakeSession(search: string): GoogleSession {
       : ['Hit List', 'Night Shift']
   sheets.addBook(TIM, timName, ['Collection', 'Log', ...decks])
   for (const deck of decks) sheets.put(TIM, deck, [COLLECTION_COLUMNS])
+  const nightShift = sheets.tab(TIM, 'Night Shift')
+  if (nightShift) {
+    nightShift.notes['0:0'] =
+      'White-Blue Ninjas · Pauper. Bounce with Kor Skyfisher and Ninja of the Deep Hours.'
+  }
   sheets.addBook(HENRY, 'Henry MTG Collection')
 
   // Reads wait for the sample cards, which need the card data.
