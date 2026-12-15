@@ -21,7 +21,6 @@ import type {
   DeckReader,
   DeckRow,
   DecksReply,
-  DescriptionReply,
   EntryPayload,
   MoveResult,
   Reply,
@@ -688,7 +687,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     try {
       const { book } = await getBook(sheetId, signal, true)
       const tab = findTab(book, deck)
-      // A new deck's tab is made with its first card.
+      // A new deck's tab is made with its first card or description.
       if (!tab) return { type: 'ok', deck, rows: [] }
       const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
       if (values.length && !hasColumns(values[0], COLLECTION_COLUMNS, COL.key)) {
@@ -707,22 +706,14 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
   }
 
-  /** The deck's tab, from a fresh tab list so that a rename or delete is seen. */
-  async function deckTab(sheetId: string, deck: string, signal: AbortSignal): Promise<Tab | undefined> {
-    const { book } = await getBook(sheetId, signal, true)
-    return findTab(book, deck)
-  }
-
-  const noTab = (deck: string): DescriptionReply => ({
-    type: 'not_a_deck',
-    message: `There is no deck “${deck}” in the sheet.`,
-  })
-
   const descriptions: DeckDescriptions = {
     read: async (sheetId, deck, signal) => {
       try {
-        const tab = await deckTab(sheetId, deck, signal)
-        if (!tab) return noTab(deck)
+        // A fresh tab list, so that a rename or delete is seen.
+        const { book } = await getBook(sheetId, signal, true)
+        const tab = findTab(book, deck)
+        // A new deck has no tab yet, so no description either.
+        if (!tab) return { type: 'ok', description: '' }
         const params = new URLSearchParams({
           ranges: `${quote(tab.title)}!A1`,
           fields: 'sheets.data.rowData.values.note',
@@ -736,9 +727,21 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     },
     write: async (sheetId, deck, description, signal) => {
       try {
-        const tab = await deckTab(sheetId, deck, signal)
-        if (!tab) return noTab(deck)
-        const request = {
+        const { book } = await getBook(sheetId, signal, true)
+        let tab = findTab(book, deck)
+        if (!tab) {
+          // Nothing to remove, so no tab is made for it.
+          if (!description) return { type: 'ok', description }
+          await addTabs(sheetId, book, [deck], signal, true)
+          tab = findTab(book, deck)
+        }
+        if (!tab) return { type: 'temporary', message: 'The tab isn’t there yet' }
+        // As with cards, only a deck or an empty tab is written into.
+        const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
+        if (values.length && !hasColumns(values[0], COLLECTION_COLUMNS, COL.key)) {
+          return { type: 'not_a_deck', message: `The tab “${tab.title}” holds something else, so it isn’t written to.` }
+        }
+        const note = {
           updateCells: {
             range: { sheetId: tab.sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 },
             // A field named but left out is cleared.
@@ -747,7 +750,9 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
             fields: 'note',
           },
         }
-        await batchUpdate(sheetId, [request], signal, true)
+        // An empty tab gets its header too, so that it's listed as a deck.
+        const header = values.length ? [] : headerRequests(tab, COLLECTION_COLUMNS, COL.key)
+        await batchUpdate(sheetId, [...header, note], signal, true)
         return { type: 'ok', description }
       } catch (error) {
         return decksFailure(error)

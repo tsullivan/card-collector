@@ -113,7 +113,7 @@ export type DeckReader = (sheetId: string, deck: string, signal: AbortSignal) =>
 export type DescriptionReply =
   /** `description` is '' when the deck has none. */
   | { type: 'ok'; description: string }
-  /** The deck has no tab. */
+  /** The tab holds something else. */
   | { type: 'not_a_deck'; message: string }
   | { type: 'temporary'; message: string }
   | { type: 'bad_token' }

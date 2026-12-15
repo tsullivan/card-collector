@@ -9,7 +9,7 @@ interface Props {
   onClose: () => void
 }
 
-/** Names a new deck. Its sheet tab is made when its first card is saved. */
+/** Names a new deck. Its sheet tab is made with its first card or description. */
 export function NewDeckDialog({ decks, onCreate, onClose }: Props) {
   const [name, setName] = useState('')
   const [tried, setTried] = useState(false)
@@ -45,7 +45,7 @@ export function NewDeckDialog({ decks, onCreate, onClose }: Props) {
           New deck
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Cards go to a sheet tab with this name. The tab is made when the first card is saved.
+          Cards go to a sheet tab with this name. The tab is made when the first card or a description is saved.
         </p>
         <label htmlFor={inputId} className="mt-3 block text-sm">
           Name

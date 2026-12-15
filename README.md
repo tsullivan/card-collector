@@ -157,7 +157,7 @@ The **Deck** menu at the top right, next to the save status, chooses where new c
 is a tab with the same columns as `Collection`, which is the default deck. The app remembers the
 deck you chose for each sheet.
 
-- **New Deck…** asks for a name. The tab is made when the deck's first card is saved.
+- **New Deck…** asks for a name. The tab is made when the deck's first card or description is saved.
 - **Sync decks from sheet** matches the menu to the sheet: new deck tabs are added, and deleted ones
   are removed. This also happens when you sign in or change sheets. Only tabs with the app's header
   row count, so your other tabs are left alone. If the sheet can't be reached, the menu doesn't
@@ -189,7 +189,7 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     as `foil`, `lp` or `ja`.
   - The type lines and colors come from the card data, so after updating, `npm run data` (or
     `npm run dev`) rebuilds it once.
-  - **info**, after the card count, shows the whole deck's totals, whatever the list is filtered
+  - **info**, after the card count, on empty decks too, shows the whole deck's totals, whatever the list is filtered
     to: its value at the card data's prices (or the sheet's price, when there's none today), how
     many lands, creatures, artifacts, other spells and tokens it holds, the lands by type line,
     and the colors of its nonland cards. Each card counts as one type, by its front face.

@@ -298,7 +298,7 @@ export function TradeMode({
     state.status === 'ok' && state.refreshing ? 'Refreshing…' : '',
   ].filter(Boolean)
   // Colors and types come from the card data, so there's no info to offer without it.
-  const hasInfo = !!data && owned.length > 0
+  const hasInfo = !!data && state.status === 'ok'
   const count = (
     <>
       <span>{shownCount}</span>

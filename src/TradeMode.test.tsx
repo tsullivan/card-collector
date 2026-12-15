@@ -284,6 +284,18 @@ describe('viewing a deck', () => {
     expect(await section.findByText('Burn them')).toBeTruthy()
   })
 
+  test('an empty deck has info too, so it can be described', async () => {
+    const t = setup({ decks: { Collection: [] }, descriptions: descriptionStore() })
+    await t.loaded()
+    expect(screen.getByText('0 rows · 0 cards')).toBeTruthy()
+    await t.user.click(screen.getByRole('button', { name: 'Collection info' }))
+    const section = within(screen.getByRole('region', { name: 'Description' }))
+    await t.user.click(await section.findByRole('button', { name: 'Add description' }))
+    await t.user.type(section.getByRole('textbox', { name: 'Description' }), 'Ramp')
+    await t.user.click(section.getByRole('button', { name: 'Save' }))
+    expect(section.getByText('Ramp')).toBeTruthy()
+  })
+
   test('hovering over info shows the description, read once', async () => {
     const store = descriptionStore('Black-Red Removal')
     const t = setup({ descriptions: store })
