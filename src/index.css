@@ -4,6 +4,8 @@
   color-scheme: light dark;
   /* The side column's width when the workspace is side by side. The page background uses it too. */
   --sidebar-width: 24rem;
+  /* Replaced with the game's watermark in main.tsx. Until then, nothing shows. */
+  --watermark: linear-gradient(transparent, transparent);
 }
 
 body {
@@ -11,8 +13,9 @@ body {
 }
 
 /*
- * The five mana symbols, faint behind the whole page. The SVG is only a shape (a mask), so the
- * colour comes from here and follows light and dark mode. Kept faint so text keeps its contrast.
+ * The game's watermark, faint behind the whole page (MTG: the five mana symbols). The SVG is only a
+ * shape (a mask), so the colour comes from here and follows light and dark mode. Kept faint so text
+ * keeps its contrast.
  *
  * Centred left to right on the search box. Stacked, the box is as wide as the page, so that's the
  * middle. Side by side, the box fills the left column, so its middle is half the side column and
@@ -26,7 +29,7 @@ body::before {
   pointer-events: none;
   background-color: var(--color-slate-900);
   opacity: 0.07;
-  mask: url("./assets/mana-symbols.svg") center / min(90vmin, 44rem) no-repeat;
+  mask: var(--watermark) center / min(90vmin, 44rem) no-repeat;
   @variant md {
     mask-position: calc(50% - (var(--sidebar-width) + 0.5rem) / 2) center;
   }

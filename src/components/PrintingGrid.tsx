@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import type { RefObject } from 'react'
+import { game } from '@game'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
 import { CardGrid } from './CardGrid.tsx'
@@ -86,7 +87,7 @@ export function PrintingGrid(props: Props) {
       highlightedId={props.highlightedId}
       filter={props.filter}
       filterLabel="Filter printings"
-      filterPlaceholder={props.wholeSet ? 'Filter: name, number, 1/1' : 'Filter: set, number, 1/1, red'}
+      filterPlaceholder={props.wholeSet ? game.text.setFilter : game.text.printingFilter}
       filterRef={props.filterRef}
       columnsRef={props.columnsRef}
       emptyText="No printings match the filter."

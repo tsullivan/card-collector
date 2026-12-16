@@ -1,4 +1,5 @@
 /** The sheet's layout and the cell values written into it, shared by every kind of write. */
+import { game } from '@game'
 
 export type Json = Record<string, unknown>
 
@@ -11,7 +12,7 @@ export const LOG_SHEET = 'Log'
 
 export const COLLECTION_COLUMNS = [
   'Name', 'Kind', 'Details', 'Set', 'Set Name', 'Collector #', 'Finish', 'Condition',
-  'Language', 'Quantity', 'Price USD (each)', 'Scryfall ID', 'Scryfall URL', 'Image URL',
+  'Language', 'Quantity', 'Price USD (each)', `${game.source.name} ID`, `${game.source.name} URL`, 'Image URL',
   'First Added', 'Last Updated', 'Key',
 ]
 export const LOG_COLUMNS = ['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result']

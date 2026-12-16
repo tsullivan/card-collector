@@ -1,6 +1,7 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { game } from '@game'
 import { CardGrid } from './components/CardGrid.tsx'
 import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'
@@ -410,7 +411,7 @@ export function TradeMode({
         highlightedId={highlighted?.id ?? null}
         filter={filter}
         filterLabel="Filter cards"
-        filterPlaceholder="Filter: set, number, foil, LP"
+        filterPlaceholder={game.text.deckFilter}
         filterRef={filterRef}
         columnsRef={columnsRef}
         emptyText={owned.length ? `No cards in ${deck} match.` : `${deck} has no cards yet.`}
@@ -443,7 +444,7 @@ export function TradeMode({
             active={active}
             open
             label="Search this deck"
-            placeholder={`Find in ${deck}: name, type, set code. Also m10 146`}
+            placeholder={`Find in ${deck}: name, type, set code. Also ${game.text.examples.setNumber}`}
             onChange={(value) => {
               setText(value)
               setActive(-1)

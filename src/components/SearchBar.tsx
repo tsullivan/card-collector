@@ -1,4 +1,5 @@
 import type { KeyboardEvent, RefObject } from 'react'
+import { game } from '@game'
 import type { CardData } from '../lib/data/load.ts'
 import type { Suggestion, Suggestions } from '../lib/suggestions.ts'
 
@@ -85,7 +86,7 @@ export function SearchBar(props: Props) {
           ref={inputRef}
           autoFocus
           role="combobox"
-          aria-label={props.label ?? 'Search cards and tokens'}
+          aria-label={props.label ?? game.text.searchLabel}
           aria-expanded={items.length > 0}
           aria-controls="suggestions"
           aria-autocomplete="list"
@@ -93,7 +94,7 @@ export function SearchBar(props: Props) {
           autoComplete="off"
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent py-2.5 text-lg outline-none"
-          placeholder={props.placeholder ?? 'Name, set code, or both. Also m10 146, or 3x bolt'}
+          placeholder={props.placeholder ?? game.text.searchPlaceholder}
           value={text}
           onChange={(e) => props.onChange(e.target.value)}
           onKeyDown={onKeyDown}

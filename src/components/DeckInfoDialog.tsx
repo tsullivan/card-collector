@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { game } from '@game'
 import type { DeckDescription } from '../hooks/useDeckDescription.ts'
 import { deckStats } from '../lib/deckStats.ts'
 import type { OwnedCard } from '../lib/owned.ts'
@@ -80,7 +81,7 @@ export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onCl
         <Section title="Total value">
           <p className="text-xl font-bold tabular-nums">{USD.format(stats.value)}</p>
           <p className="text-sm text-muted">
-            Scryfall prices{Number.isNaN(asOf.getTime()) ? '' : ` as of ${asOf.toLocaleDateString()}`}, not
+            {game.source.name} prices{Number.isNaN(asOf.getTime()) ? '' : ` as of ${asOf.toLocaleDateString()}`}, not
             adjusted for condition.
             {stats.unpriced > 0 && ` No price for ${stats.unpriced} ${stats.unpriced === 1 ? 'card' : 'cards'}.`}
           </p>

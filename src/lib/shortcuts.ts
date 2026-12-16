@@ -1,11 +1,14 @@
 /** Keyboard shortcuts for the help popover, by mode. */
+import { game } from '@game'
+
+const { examples } = game.text
 
 /** Search mode's keys. */
 export const SEARCH_SHORTCUTS: [string, string][] = [
   ['3x or 3, then a space', 'Set the quantity (1–99). Backspace at the start removes it'],
-  ['soi', 'List everything in a set'],
-  ['bolt m10', 'Only that name’s printings in that set'],
-  ['m10 146', 'Find a printing by set and collector number'],
+  [examples.set, 'List everything in a set'],
+  [examples.nameInSet, 'Only that name’s printings in that set'],
+  [examples.setNumber, 'Find a printing by set and collector number'],
   ['↑ ↓ in search', 'Move through suggestions; with the printings open, show the suggestions again'],
   ['Enter in search', 'Open the printings, or go to them if they’re open'],
   ['Esc in search', 'Close the printings; with them closed, clear the search'],
@@ -24,7 +27,7 @@ export const SEARCH_SHORTCUTS: [string, string][] = [
 
 /** Trade mode's keys. */
 export const TRADE_SHORTCUTS: [string, string][] = [
-  ['bolt, human, legendary, token, m10', 'Show only the cards that match, as you type'],
+  [examples.deckFilter, 'Show only the cards that match, as you type'],
   ['↓ ↑ in search', 'Choose a suggestion'],
   ['Enter in search', 'Show only the chosen card, printing or set; with none chosen, go to the list'],
   ['Esc in search', 'Clear the search'],

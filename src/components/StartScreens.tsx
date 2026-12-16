@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { game } from '@game'
 import type { Connection } from '../hooks/useConnection.ts'
 import { Logo } from './Logo.tsx'
 import { Modal } from './Modal.tsx'
@@ -126,7 +127,7 @@ export function NewSheetDialog({
   onCreate: (name: string) => void
   onClose: () => void
 }) {
-  const [name, setName] = useState('My MTG Collection')
+  const [name, setName] = useState(game.defaultSheetName)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const titleId = useId()

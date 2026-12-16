@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { game } from '@game'
 import {
   FINISH_LABELS,
   finishesOf,
@@ -101,7 +102,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Set', `${payload.setName || 'Unknown set'} (${payload.set.toUpperCase()})`],
     ['Collector number', payload.collectorNumber],
   ]
-  const scryfallRows: [string, ReactNode][] = []
+  const sourceRows: [string, ReactNode][] = []
   if (printing) {
     const prices = finishesOf(printing)
       .map((f) => {
@@ -117,12 +118,12 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     if (printing.effects) {
       printingRows.push(['Frame effects', printing.effects.map(words).join(', ')])
     }
-    scryfallRows.push(['Released', printing.released], ['Prices in card data', prices])
+    sourceRows.push(['Released', printing.released], ['Prices in card data', prices])
     if (printing.kind === 'card' && printing.rank !== undefined) {
-      scryfallRows.push(['EDHREC popularity rank', printing.rank])
+      sourceRows.push([game.text.rankLabel, printing.rank])
     }
   } else if (payload.details) {
-    printingRows.push(['Token details', payload.details])
+    printingRows.push([game.text.detailsLabel, payload.details])
   }
 
   return (
@@ -181,14 +182,14 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
                 entry are shown.
               </p>
             )}
-            <Rows title="Scryfall" rows={scryfallRows}>
+            <Rows title={game.source.name} rows={sourceRows}>
               <a
                 className="mt-1 inline-block text-sm underline"
                 href={payload.cardUrl}
                 target="_blank"
                 rel="noreferrer"
               >
-                Open on Scryfall
+                Open on {game.source.name}
               </a>
             </Rows>
           </div>

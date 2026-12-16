@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
+import { game } from '@game'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
 import { FINISH_LABELS, finishesOf, languageChoices, priceFor, tokenDetails, variantBadges } from '../lib/cards.ts'
@@ -165,7 +166,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
         Select cards, then Transfer to move them.{' '}
         {card.cardUrl && (
           <a className="underline" href={card.cardUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
-            Scryfall page
+            {game.source.name} page
           </a>
         )}
       </p>
@@ -207,7 +208,7 @@ function EntryForm(props: EntryProps) {
   if (!printing || !settings) {
     return (
       <p className="py-16 text-center text-sm text-muted">
-        Search for a card or token to see what Enter will add.
+        {game.text.emptyEntry}
       </p>
     )
   }
@@ -265,7 +266,7 @@ function EntryForm(props: EntryProps) {
       <p className="mt-1 text-center text-sm text-muted">
         Shift+Enter in the grid edits these first.{' '}
         <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
-          Scryfall page
+          {game.source.name} page
         </a>
       </p>
     </div>

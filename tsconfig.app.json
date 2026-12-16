@@ -16,6 +16,12 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* The game GAME picks in vite.config.ts; every game has MTG's shape. */
+    "paths": {
+      "@game": ["./src/games/mtg/index.ts"],
+      "@game/*": ["./src/games/mtg/*"]
+    },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
