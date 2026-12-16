@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -43 417 417" fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round">
+  <!-- A fanned hand of three cards. The middle one hides the parts of the others behind it. -->
+  <mask id="behind" maskUnits="userSpaceOnUse" x="-12" y="-43" width="417" height="417">
+    <rect x="-12" y="-43" width="417" height="417" fill="#fff" stroke="none"/>
+    <rect x="115" y="50" width="163" height="231" rx="18" fill="#000" stroke="#000" stroke-width="36"/>
+  </mask>
+  <g mask="url(#behind)">
+    <rect x="23" y="73" width="140" height="200" rx="14" transform="rotate(-16 93 173)"/>
+    <rect x="230" y="73" width="140" height="200" rx="14" transform="rotate(16 300 173)"/>
+  </g>
+  <rect x="115" y="50" width="163" height="231" rx="18"/>
+  <rect x="137" y="72" width="119" height="112" rx="8" stroke-width="7"/>
+  <path d="M137 212h119M137 237h119M137 259h72" stroke-width="7" stroke-linecap="round"/>
+</svg>

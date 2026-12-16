@@ -1,0 +1,70 @@
+/** The shared search and lookup, run with the Pokémon game in place of the default. */
+import { describe, expect, test, vi } from 'vitest'
+import { detailsText } from '../../lib/cards.ts'
+import { prepareCardData } from '../../lib/data/load.ts'
+import { findBySetNumber } from '../../lib/data/lookup.ts'
+import { SCHEMA_VERSION } from '../../lib/data/types.ts'
+import { ownedCards } from '../../lib/owned.ts'
+import { filterPrintings, suggest } from '../../lib/suggestions.ts'
+import { deckRow } from '../../test/fixtures.ts'
+import { printing } from './fixtures.ts'
+import { game } from './index.ts'
+
+vi.mock('@game', () => import('./index.ts'))
+
+const squirtle = printing(1, 'Squirtle', { Number: '007/165', Rarity: 'Common', 'Card Type': 'Water', HP: '60', Stage: 'Basic' })
+const charizard = printing(2, 'Charizard ex', { Number: '006/165', Rarity: 'Double Rare', 'Card Type': 'Fire', HP: '330', Stage: 'Stage 2' }, ['Holofoil'])
+const iono = printing(3, 'Iono', { Number: '185/193', Rarity: 'Uncommon', 'Card Type': 'Supporter' })
+const energy = printing(4, 'Fire Energy', { Number: '002', 'Card Type': 'Basic Energy' })
+
+const data = prepareCardData({
+  schemaVersion: SCHEMA_VERSION,
+  builtAt: '2026-12-15T00:00:00Z',
+  sourceUpdatedAt: '2026-12-15T00:00:00Z',
+  sets: [{ code: 'mew', name: 'Scarlet & Violet 151', type: 'expansion' }],
+  printings: [squirtle, charizard, iono, energy],
+})
+
+describe('set and number', () => {
+  test('are read as printed on the card', () => {
+    expect(game.parseSetNumber('mew 6')).toEqual({ set: 'mew', num: '6' })
+    expect(game.parseSetNumber('MEW 006/165')).toEqual({ set: 'MEW', num: '006' })
+    expect(game.parseSetNumber('brs TG05 / TG30')).toEqual({ set: 'brs', num: 'TG05' })
+    expect(game.parseSetNumber('swshp swsh001')).toEqual({ set: 'swshp', num: 'swsh001' })
+    expect(game.parseSetNumber('charizard ex')).toBeNull()
+  })
+
+  test('find a padded number with or without its zeros', () => {
+    for (const typed of ['6', '006']) {
+      expect(findBySetNumber(data.bySetNumber, data.sets, 'mew', typed)).toEqual([charizard])
+    }
+    expect(suggest(data, 'mew 7').items[0]).toMatchObject({ type: 'lookup', printing: squirtle })
+    expect(filterPrintings([squirtle, charizard], '7', data.sets)).toEqual([squirtle])
+  })
+
+  test('match a sheet row’s number to its printing', () => {
+    const row = deckRow({ cardId: '1', set: 'mew', collectorNumber: '007' })
+    expect(ownedCards([row], data)[0]!.printing).toEqual(squirtle)
+  })
+})
+
+describe('deck info', () => {
+  const card = (p: typeof squirtle, quantity: number) =>
+    deckRow({ row: Number(p.id), key: p.id, cardId: p.id, set: p.set, collectorNumber: p.num, name: p.name, quantity })
+
+  test('counts Pokémon by stage and type, and names Trainers and Energy', () => {
+    const rows = [card(squirtle, 4), card(charizard, 2), card(iono, 3), card(energy, 8), deckRow({ row: 9, cardId: 'gone', quantity: 1 })]
+    const [types, stages, colors, trainers, energies] = game.deckInfo(ownedCards(rows, data))
+    expect(types).toMatchObject({ rows: [{ label: 'Pokémon', cards: 6 }, { label: 'Trainers', cards: 3 }, { label: 'Energy', cards: 8 }, { label: 'Not in card data', cards: 1 }] })
+    expect(stages).toMatchObject({ rows: [{ label: 'Basic', cards: 4 }, { label: 'Stage 1', cards: 0 }, { label: 'Stage 2', cards: 2 }] })
+    expect(colors).toMatchObject({ rows: [{ label: 'Fire', cards: 2 }, { label: 'Water', cards: 4 }] })
+    expect(trainers).toMatchObject({ groups: [{ label: 'Supporter', cards: 3, names: [{ label: 'Iono', cards: 3 }] }] })
+    expect(energies).toMatchObject({ groups: [{ label: 'Basic Energy', cards: 8 }] })
+  })
+})
+
+test('the Details column says which version a card is', () => {
+  expect(detailsText(squirtle)).toBe('')
+  const art = printing(5, 'Squirtle', { Number: '170/165', Rarity: 'Illustration Rare', 'Card Type': 'Water' })
+  expect(detailsText(art)).toBe('Illustration Rare')
+})

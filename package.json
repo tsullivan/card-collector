@@ -11,6 +11,10 @@
     "preview": "vite preview",
     "data": "node scripts/build-data.ts",
     "predev": "npm run data",
+    "dev:pokemon": "GAME=pokemon vite",
+    "dev:pokemon:fake": "GAME=pokemon vite --mode fake",
+    "data:pokemon": "GAME=pokemon node scripts/build-data.ts",
+    "predev:pokemon": "npm run data:pokemon",
     "test": "vitest run"
   },
   "dependencies": {
