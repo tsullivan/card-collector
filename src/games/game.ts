@@ -2,7 +2,8 @@
  * Everything that differs between card games, as the app sees it. Shared code reads it from
  * `@game`, which Vite points at `src/games/<GAME>`, and knows nothing else about any game.
  */
-import type { Finish } from '../lib/data/types.ts'
+import type { Condition } from '../lib/cards.ts'
+import type { Finish, Kind } from '../lib/data/types.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import type { SetNumberQuery } from '../lib/parseQuery.ts'
@@ -61,4 +62,29 @@ export interface Game extends GameMeta {
   /** What a deck holds, after its value. Given every row in the deck. */
   deckInfo(cards: OwnedCard[]): InfoSection[]
   text: GameText
+}
+
+/** One row of a sample deck, looked up by name in the card data. */
+export interface Sample {
+  name: string
+  qty: number
+  finish?: Finish
+  condition?: Condition
+  language?: string
+  /** The main kind if left out. */
+  kind?: Kind
+}
+
+/** What a game's `fake.ts` gives the pretend Google, which only `npm run dev:fake` uses. */
+export interface FakeData {
+  sheetName: string
+  longSheetName: string
+  /** The sheet the pretend file picker picks. */
+  friendSheetName: string
+  /** Deck tabs: the usual ones, with long names, and many of them. */
+  decks: { usual: string[]; long: string[]; many: string[] }
+  /** A note on a tab's first cell, by tab name. */
+  notes: Record<string, string>
+  /** Cards by tab name, for the tabs that exist. */
+  samples: Record<string, Sample[]>
 }

@@ -4,14 +4,17 @@
  * stored settings and queue are separate from the real app's. Dropped from production builds.
  *
  * Add `?fake=` with any of these, separated by commas, to change what's shown:
- *   signedin   start signed in, with Tim's sheet chosen
+ *   signedin   start signed in, with a sheet chosen
  *   longname   long sheet and deck names
  *   decks      many decks
  *   expired    the sign-in ends a few seconds after the page loads
  *
- * Tim's Collection, Hit List and Night Shift hold sample cards from the loaded card data,
- * for Trade. One row's printing isn't in the card data.
+ * The game's `fake.ts` names the sheets and decks and fills some with sample cards from the
+ * loaded card data, for Trade. One row's printing isn't in the card data.
  */
+import { game } from '@game'
+import { fake } from '@game/fake.ts'
+import type { Sample } from '../games/game.ts'
 import { FakeSheetsApi } from '../test/fakeSheetsApi.ts'
 import { GoogleAuth } from '../lib/google/auth.ts'
 import type { GisApi } from '../lib/google/auth.ts'
@@ -21,9 +24,8 @@ import type { PickerApi } from '../lib/google/picker.ts'
 import { COLLECTION_COLUMNS, createSheetsApi, sheetSerial } from '../lib/google/sheetsApi.ts'
 import { loadCardData } from '../lib/data/load.ts'
 import type { CardData } from '../lib/data/load.ts'
-import type { Finish } from '../lib/data/types.ts'
+import { kindOf, mainKind } from '../lib/data/kinds.ts'
 import { buildPayload } from '../lib/entryPayload.ts'
-import type { Condition } from '../lib/cards.ts'
 import { writePref } from '../lib/prefs.ts'
 import { sortedPrintings } from '../lib/suggestions.ts'
 
@@ -34,47 +36,12 @@ const HENRY = 'fake-henry'
 
 type Cell = string | number | null
 
-interface Sample {
-  name: string
-  qty: number
-  finish?: Finish
-  condition?: Condition
-  language?: string
-  token?: boolean
-}
-
-const SAMPLES: Record<string, Sample[]> = {
-  Collection: [
-    { name: 'Lightning Bolt', qty: 4 },
-    { name: 'Lightning Bolt', qty: 1, finish: 'foil', condition: 'LP' },
-    { name: 'Counterspell', qty: 2 },
-    { name: 'Llanowar Elves', qty: 3, condition: 'MP' },
-    { name: 'Sol Ring', qty: 1, finish: 'foil' },
-    { name: 'Brainstorm', qty: 4, language: 'ja' },
-    { name: 'Delver of Secrets', qty: 2 },
-    { name: 'Swords to Plowshares', qty: 1 },
-    { name: 'Dark Ritual', qty: 3 },
-    { name: 'Giant Growth', qty: 6, condition: 'HP' },
-    { name: 'Goblin', qty: 5, token: true },
-    { name: 'Treasure', qty: 8, token: true },
-  ],
-  'Hit List': [
-    { name: 'Thoughtseize', qty: 1 },
-    { name: 'Fatal Push', qty: 2, finish: 'foil' },
-  ],
-  'Night Shift': [
-    { name: 'Kor Skyfisher', qty: 4 },
-    { name: 'Ninja of the Deep Hours', qty: 3 },
-    { name: 'Snap', qty: 2 },
-  ],
-}
-
 /** Sheet rows for the samples the card data has, in the app's column order. */
 function sampleRows(data: CardData, samples: Sample[], clock: number): Cell[][] {
   const rows: Cell[][] = []
   for (const sample of samples) {
-    const entry = data.namesByKey.get(`${sample.token ? 'token' : 'card'}|${sample.name}`)
-    const finish = sample.finish ?? 'nonfoil'
+    const entry = data.namesByKey.get(`${sample.kind ?? mainKind()}|${sample.name}`)
+    const finish = sample.finish ?? game.finishes[0]!.id
     const printing = entry && sortedPrintings(entry).find((p) => p.finishes.includes(finish) && p.lang === 'en')
     if (!printing) continue
     const p = buildPayload(
@@ -98,33 +65,27 @@ export function createFakeSession(search: string): GoogleSession {
   const long = flags.has('longname')
 
   const sheets = new FakeSheetsApi()
-  const timName = long ? 'Tim and Henry’s shared Magic collection, all formats, 2026' : 'Tim MTG Collection'
-  const decks = long
-    ? ['Henry’s Night Shift Pauper deck (sideboard to fix)', 'Hit List']
-    : flags.has('decks')
-      ? ['Hit List', 'Night Shift', 'Burn', 'Elves', 'Mono White Weenie', 'Pauper Affinity', 'Standard Control',
-         'Kitchen Table', 'Goblins', 'Reanimator', 'Tokens', 'Draft Leftovers']
-      : ['Hit List', 'Night Shift']
+  const timName = long ? fake.longSheetName : fake.sheetName
+  const decks = long ? fake.decks.long : flags.has('decks') ? fake.decks.many : fake.decks.usual
   sheets.addBook(TIM, timName, ['Collection', 'Log', ...decks])
   for (const deck of decks) sheets.put(TIM, deck, [COLLECTION_COLUMNS])
-  const nightShift = sheets.tab(TIM, 'Night Shift')
-  if (nightShift) {
-    nightShift.notes['0:0'] =
-      'White-Blue Ninjas · Pauper. Bounce with Kor Skyfisher and Ninja of the Deep Hours.'
+  for (const [tab, note] of Object.entries(fake.notes)) {
+    const sheet = sheets.tab(TIM, tab)
+    if (sheet) sheet.notes['0:0'] = note
   }
-  sheets.addBook(HENRY, 'Henry MTG Collection')
+  sheets.addBook(HENRY, fake.friendSheetName)
 
   // Reads wait for the sample cards, which need the card data.
   const seeded = loadCardData()
     .then((data) => {
       const clock = sheetSerial(new Date(), 'America/Phoenix')
-      for (const [deck, samples] of Object.entries(SAMPLES)) {
+      for (const [deck, samples] of Object.entries(fake.samples)) {
         if (!sheets.tab(TIM, deck)) continue
         const rows = sampleRows(data, samples, clock)
         if (deck === 'Collection') {
           rows.push([
-            'Mystery Promo', 'Card', '', 'pxyz', 'Unknown Promos', '7', 'nonfoil', 'NM', 'en', 1, null,
-            'not-in-card-data', '', '', clock, clock, 'not-in-card-data|nonfoil|NM|en',
+            'Mystery Promo', kindOf(mainKind()).label, '', 'pxyz', 'Unknown Promos', '7', game.finishes[0]!.id, 'NM', 'en', 1, null,
+            'not-in-card-data', '', '', clock, clock, `not-in-card-data|${game.finishes[0]!.id}|NM|en`,
           ])
         }
         sheets.put(TIM, deck, [COLLECTION_COLUMNS, ...rows])
@@ -155,7 +116,7 @@ export function createFakeSession(search: string): GoogleSession {
     fetch: (async () => new Response(JSON.stringify({ email: EMAIL }))) as typeof fetch,
   })
 
-  // "Choose from Google Drive" picks Henry's sheet.
+  // "Choose from Google Drive" picks a friend's sheet.
   const pickerApi: PickerApi = {
     ViewId: { SPREADSHEETS: 's' },
     DocsViewMode: { LIST: 'l' },
@@ -177,7 +138,7 @@ export function createFakeSession(search: string): GoogleSession {
       build() {
         return {
           setVisible: () =>
-            void setTimeout(() => this.done({ action: 'picked', docs: [{ id: HENRY, name: 'Henry MTG Collection' }] }), 300),
+            void setTimeout(() => this.done({ action: 'picked', docs: [{ id: HENRY, name: fake.friendSheetName }] }), 300),
         }
       }
     },
