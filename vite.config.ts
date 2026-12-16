@@ -21,6 +21,8 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { '@game': gameDir } },
   // Google only accepts sign-ins from the exact address registered for the app.
   server: { port: mode === 'fake' ? meta.fakePort : meta.port, strictPort: true },
+  // So `npm run preview` serves a build there too. It takes `strictPort` from above.
+  preview: { port: meta.port },
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'apps-script/**/*.test.ts'],
   },

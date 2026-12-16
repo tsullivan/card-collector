@@ -27,6 +27,7 @@ sign-ins from the address you register. Until Google is set up (next section), t
 | `npm run data` | Refreshes card data only |
 | `npm test` | Runs the tests. They never contact Scryfall or Google |
 | `npm run build` | Type-checks and bundles (see the warning below) |
+| `npm run preview` | Serves the built app at <http://localhost:5173>. Stop `npm run dev` first |
 | `npm run lint` | Lints |
 
 ## Card data
@@ -334,6 +335,8 @@ spreadsheet: the app won't write into a tab made for Magic, or the other way rou
 | `npm run dev:pokemon` | Refreshes card data if needed, then starts the app |
 | `npm run data:pokemon` | Refreshes card data only |
 | `npm run dev:pokemon:fake` | Pretend sheets at port 5176 |
+| `npm run build:pokemon` | Type-checks and bundles into `dist/`, replacing a Magic build |
+| `npm run preview:pokemon` | Serves the built app at <http://localhost:5175>. Stop `npm run dev:pokemon` first |
 
 **Card data** comes from [TCGCSV](https://tcgcsv.com/docs), a free daily copy of TCGplayer's sets,
 cards, pictures and prices. It's one person's project, not an official TCGplayer service, so it
