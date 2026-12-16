@@ -12,8 +12,10 @@
  * The game's `fake.ts` names the sheets and decks and fills some with sample cards from the
  * loaded card data, for Trade. One row's printing isn't in the card data.
  */
-import { game } from '@game'
-import { fake } from '@game/fake.ts'
+import { game } from '../games/current.ts'
+import { fake as mtg } from '../games/mtg/fake.ts'
+import { fake as pokemon } from '../games/pokemon/fake.ts'
+import type { GameId } from '../games/ids.ts'
 import type { Sample } from '../games/game.ts'
 import { FakeSheetsApi } from '../test/fakeSheetsApi.ts'
 import { GoogleAuth } from '../lib/google/auth.ts'
@@ -61,6 +63,7 @@ function sampleRows(data: CardData, samples: Sample[], clock: number): Cell[][] 
 }
 
 export function createFakeSession(search: string): GoogleSession {
+  const fake = { mtg, pokemon }[game.id as GameId]
   const flags = new Set((new URLSearchParams(search).get('fake') ?? '').split(',').map((f) => f.trim()))
   const long = flags.has('longname')
 

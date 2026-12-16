@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
 import { finishesOf, finishLabel, languageChoices, priceFor, variantBadges } from '../lib/cards.ts'

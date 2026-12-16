@@ -1,6 +1,7 @@
 /**
  * Refreshes a game's bulk card file (at most once a day) and builds
- * public/data/<game>/index.json from it. Run with `npm run data`; `GAME` picks the game.
+ * public/data/<game>/index.json from it. `npm run data` does every game; `npm run data -- pokemon`
+ * does one.
  *
  * Must only use TypeScript syntax that Node can strip.
  */
@@ -10,6 +11,7 @@ import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
+import { GAME_IDS } from '../src/games/ids.ts'
 import type { CardSource, Net } from '../src/games/types.ts'
 import { SCHEMA_VERSION } from '../src/lib/data/types.ts'
 import type { IndexFile, StatusFile } from '../src/lib/data/types.ts'
@@ -271,12 +273,26 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(import.meta.dirname, '..')
-  const game = process.env.GAME || 'mtg'
-  const { source } = (await import(`../src/games/${game}/source.ts`)) as { source: CardSource }
-  const outcome = await runBuild({
-    source,
-    cacheDir: join(root, 'data-cache', game),
-    outDir: join(root, 'public', 'data', game),
-  })
-  if (!outcome.ok) process.exitCode = 1
+  const asked = process.argv.slice(2)
+  const unknown = asked.filter((id) => !(GAME_IDS as readonly string[]).includes(id))
+  if (unknown.length) {
+    console.error(`No game called ${unknown.join(', ')}. The games are: ${GAME_IDS.join(', ')}.`)
+    process.exit(1)
+  }
+  const games = asked.length ? asked : GAME_IDS
+  let failed = 0
+  for (const game of games) {
+    const { source } = (await import(`../src/games/${game}/source.ts`)) as { source: CardSource }
+    const say = (to: (line: string) => void) => (line: string) => to(`${game}: ${line}`)
+    const outcome = await runBuild({
+      source,
+      cacheDir: join(root, 'data-cache', game),
+      outDir: join(root, 'public', 'data', game),
+      log: say(console.log),
+      warn: say(console.warn),
+    })
+    if (!outcome.ok) failed++
+  }
+  // One game without data still leaves the others usable, so `npm run dev` goes ahead.
+  if (failed === games.length) process.exitCode = 1
 }

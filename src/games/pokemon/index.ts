@@ -33,8 +33,6 @@ export const game: Game = {
   companionSet: () => undefined,
   deckInfo,
   text: {
-    devCommand: 'npm run dev:pokemon',
-    dataCommand: 'npm run data:pokemon',
     searchLabel: 'Search cards',
     searchPlaceholder: 'Name, set code, or both. Also mew 6, or 3x pikachu',
     emptyEntry: 'Search for a card to see what Enter will add.',

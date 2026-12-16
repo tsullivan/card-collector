@@ -1,5 +1,5 @@
 /** What the search box offers, and which printings each choice opens. */
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import { initialHighlight } from './cards.ts'
 import type { CardData } from './data/load.ts'
 import { kindOrder, mainKind, namesOf } from './data/kinds.ts'

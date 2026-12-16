@@ -1,5 +1,5 @@
 /** Readable wording for Recent Entries and the entry details dialog. */
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import type { Entry } from './sheets/queue.ts'
 
 export function statusText(entry: Entry): string {

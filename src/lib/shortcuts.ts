@@ -1,5 +1,5 @@
 /** Keyboard shortcuts for the help popover, by mode. */
-import { game } from '@game'
+import { game } from '../games/current.ts'
 
 const { examples } = game.text
 

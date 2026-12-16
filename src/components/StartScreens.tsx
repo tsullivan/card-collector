@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import type { Connection } from '../hooks/useConnection.ts'
 import { Logo } from './Logo.tsx'
 import { Modal } from './Modal.tsx'
@@ -35,7 +35,7 @@ export function SetupNeeded() {
       <p role="alert" className="mt-4 rounded-md bg-red-100 px-3 py-2 text-red-900 dark:bg-red-950 dark:text-red-100">
         Google isn’t set up. Add <code>VITE_GOOGLE_CLIENT_ID</code>, <code>VITE_GOOGLE_API_KEY</code>{' '}
         and <code>VITE_GOOGLE_APP_ID</code> to <code>.env.local</code>, then restart{' '}
-        <code>{game.text.devCommand}</code>. The README has the steps.
+        <code>npm run dev</code>. The README has the steps.
       </p>
     </Shell>
   )

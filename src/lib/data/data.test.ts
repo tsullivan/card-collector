@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { game } from '@game'
+import { game } from '../../games/current.ts'
 import { indexFile, printing, setMap, token } from '../../test/fixtures.ts'
 import { initialHighlight, defaultFinish, defaultLanguage, languageChoices, priceFor, variantBadges } from '../cards.ts'
 import { backoffDelay } from '../backoff.ts'

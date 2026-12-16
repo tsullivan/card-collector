@@ -1,5 +1,5 @@
 /** Name matching and ranking for cards and tokens. */
-import { game } from '@game'
+import { game } from '../../games/current.ts'
 import { mainKind, namesOf } from './kinds.ts'
 import type { Kind, Printing } from './types.ts'
 

@@ -1,5 +1,5 @@
 /** Display and default rules for one printing. */
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import { compareNumbers } from './data/lookup.ts'
 import { matchesPreferred } from './data/sets.ts'
 import type { SetMap } from './data/sets.ts'

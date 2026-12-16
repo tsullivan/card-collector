@@ -1,5 +1,6 @@
 /** The shared search and lookup, run with the Pokémon game in place of the default. */
-import { describe, expect, test, vi } from 'vitest'
+import '../../test/pokemon.ts'
+import { describe, expect, test } from 'vitest'
 import { detailsText } from '../../lib/cards.ts'
 import { prepareCardData } from '../../lib/data/load.ts'
 import { findBySetNumber } from '../../lib/data/lookup.ts'
@@ -9,8 +10,6 @@ import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
 import { printing } from './fixtures.ts'
 import { game } from './index.ts'
-
-vi.mock('@game', () => import('./index.ts'))
 
 const squirtle = printing(1, 'Squirtle', { Number: '007/165', Rarity: 'Common', 'Card Type': 'Water', HP: '60', Stage: 'Basic' })
 const charizard = printing(2, 'Charizard ex', { Number: '006/165', Rarity: 'Double Rare', 'Card Type': 'Fire', HP: '330', Stage: 'Stage 2' }, ['Holofoil'])

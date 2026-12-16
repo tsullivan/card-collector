@@ -1,5 +1,5 @@
 /** The sheet's layout and the cell values written into it, shared by every kind of write. */
-import { game } from '@game'
+import { game } from '../../games/current.ts'
 
 export type Json = Record<string, unknown>
 

@@ -1,4 +1,4 @@
-import { game } from '@game'
+import { game } from '../games/current.ts'
 
 /**
  * The app's name as lettering. The SVG picks its own colour for light and dark mode, and as an

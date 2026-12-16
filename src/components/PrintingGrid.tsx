@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { RefObject } from 'react'
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
 import { CardGrid } from './CardGrid.tsx'

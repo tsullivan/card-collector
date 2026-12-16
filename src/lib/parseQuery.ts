@@ -1,5 +1,5 @@
 /** Quantity prefix and set + collector number pattern in the search box. */
-import { game } from '@game'
+import { game } from '../games/current.ts'
 
 export interface SetNumberQuery {
   set: string

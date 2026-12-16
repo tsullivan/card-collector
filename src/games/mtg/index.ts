@@ -45,8 +45,6 @@ export const game: Game = {
   },
   deckInfo,
   text: {
-    devCommand: 'npm run dev',
-    dataCommand: 'npm run data',
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
     emptyEntry: 'Search for a card or token to see what Enter will add.',

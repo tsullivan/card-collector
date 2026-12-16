@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import type { InfoSection } from '../games/game.ts'
 import type { DeckDescription } from '../hooks/useDeckDescription.ts'
 import { deckStats } from '../lib/deckStats.ts'

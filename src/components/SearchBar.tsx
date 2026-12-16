@@ -1,5 +1,5 @@
 import type { KeyboardEvent, RefObject } from 'react'
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import { kindOf } from '../lib/data/kinds.ts'
 import type { CardData } from '../lib/data/load.ts'
 import type { Kind } from '../lib/data/types.ts'

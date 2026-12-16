@@ -1,7 +1,7 @@
 /** The workspace: header, messages and footer around the current mode. */
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { game } from '@game'
+import { game } from './games/current.ts'
 import { SearchMode } from './SearchMode.tsx'
 import { Columns } from './components/Columns.tsx'
 import { ModeMenu } from './components/ModeMenu.tsx'
@@ -86,7 +86,7 @@ function QueueBanners({
   }
   if (state.paused === 'not_configured') {
     banners.push({
-      text: `Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart ${game.text.devCommand}.`,
+      text: `Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart npm run dev.`,
     })
   }
   if (state.storageError) {

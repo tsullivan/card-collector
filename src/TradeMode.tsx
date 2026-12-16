@@ -1,7 +1,7 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { game } from '@game'
+import { game } from './games/current.ts'
 import { CardGrid } from './components/CardGrid.tsx'
 import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'

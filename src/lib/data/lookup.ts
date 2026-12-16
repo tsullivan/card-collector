@@ -1,5 +1,5 @@
 /** Printings of one name, and set + collector number lookup. */
-import { game } from '@game'
+import { game } from '../../games/current.ts'
 import { kindOf } from './kinds.ts'
 import { parentCode } from './sets.ts'
 import type { SetMap } from './sets.ts'

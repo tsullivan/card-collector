@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { game } from '@game'
+import { game } from '../games/current.ts'
 import {
   finishesOf,
   finishLabel,

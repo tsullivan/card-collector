@@ -1,6 +1,6 @@
 /**
- * Everything that differs between card games, as the app sees it. Shared code reads it from
- * `@game`, which Vite points at `src/games/<GAME>`, and knows nothing else about any game.
+ * Everything that differs between card games, as the app sees it. Shared code reads the page's
+ * game from `current.ts`, and knows nothing else about any game.
  */
 import type { Condition } from '../lib/cards.ts'
 import type { Finish, Kind } from '../lib/data/types.ts'
@@ -10,9 +10,6 @@ import type { SetNumberQuery } from '../lib/parseQuery.ts'
 import type { GameMeta } from './types.ts'
 
 export interface GameText {
-  /** The commands that start the app and refresh its card data, for messages. */
-  devCommand: string
-  dataCommand: string
   /** The search box's accessible name and placeholder. */
   searchLabel: string
   searchPlaceholder: string

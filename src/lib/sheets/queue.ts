@@ -3,6 +3,7 @@
  * storage, and the attempt count is saved before each request, so a reload
  * never forgets that something may have reached the sheet.
  */
+import { storagePrefix } from '../../games/current.ts'
 import { backoffDelay } from '../backoff.ts'
 import { DEFAULT_DECK, sameDeck } from '../decks.ts'
 import type {
@@ -15,7 +16,7 @@ import type {
   Transport,
 } from './transport.ts'
 
-export const STORAGE_KEY = 'mtg-typeahead.queue.v1'
+export const STORAGE_KEY = `${storagePrefix()}queue.v1`
 export const MAX_ATTEMPTS = 8
 export const REQUEST_TIMEOUT_MS = 30_000
 export const HISTORY_LIMIT = 200

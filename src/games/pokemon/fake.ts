@@ -1,4 +1,4 @@
-/** The pretend Pokémon sheets for `npm run dev:pokemon:fake`. */
+/** The pretend Pokémon sheets for `npm run dev:fake`. */
 import type { FakeData } from '../game.ts'
 
 export const fake: FakeData = {

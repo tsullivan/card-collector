@@ -1,5 +1,5 @@
 /** The game's kinds of printing, such as cards and tokens. */
-import { game } from '@game'
+import { game } from '../../games/current.ts'
 import type { KindDef } from '../../games/types.ts'
 import type { Kind, Printing } from './types.ts'
 
