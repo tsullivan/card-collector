@@ -139,7 +139,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 >
                   {versions.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {versionLabel(v, data.sets)}
+                      {versionLabel(v)}
                     </option>
                   ))}
                 </select>
@@ -149,7 +149,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 <p>Version</p>
                 <p className="font-medium">
                   {version && data
-                    ? versionLabel(version, data.sets)
+                    ? versionLabel(version)
                     : `#${original.collectorNumber}`}
                 </p>
               </div>

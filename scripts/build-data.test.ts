@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { rawCard, rawSets } from '../src/test/fixtures.ts'
+import { rawCard, rawSets } from '../src/games/mtg/fixtures.ts'
+import { source } from '../src/games/mtg/source.ts'
 import { runBuild } from './build-data.ts'
 
 const lines = (cards: number, tokens: number) =>
@@ -48,6 +49,7 @@ const fakeFetch = (async (input: unknown) => {
 
 const build = () =>
   runBuild({
+    source,
     cacheDir: join(dir, 'cache'),
     outDir: join(dir, 'out'),
     fetch: fakeFetch,

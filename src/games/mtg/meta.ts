@@ -7,4 +7,8 @@ export const meta: GameMeta = {
   port: 5173,
   fakePort: 5174,
   source: { name: 'Scryfall', url: 'https://scryfall.com' },
+  kinds: [
+    { id: 'card', label: 'Card', plural: 'cards' },
+    { id: 'token', label: 'Token', plural: 'tokens' },
+  ],
 }

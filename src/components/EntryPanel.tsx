@@ -3,7 +3,7 @@ import type { KeyboardEvent, RefObject } from 'react'
 import { game } from '@game'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
-import { FINISH_LABELS, finishesOf, languageChoices, priceFor, tokenDetails, variantBadges } from '../lib/cards.ts'
+import { FINISH_LABELS, finishesOf, languageChoices, priceFor, variantBadges } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
@@ -58,7 +58,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
   onImageError: () => void
 }) {
   const set = sets?.get(printing.set)
-  const details = tokenDetails(printing)
+  const details = printing.faces ?? []
   return (
     <>
       <PrintingImage
@@ -89,7 +89,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
         <div key={i} className="mt-2 text-sm">
           <p className="font-medium">
             {details.length > 1 && `${face.name}: `}
-            {[face.pt, face.colors].filter(Boolean).join(' · ')}
+            {[face.stats, face.colors].filter(Boolean).join(' · ')}
           </p>
           {face.text && (
             <p className="whitespace-pre-line text-muted">{face.text}</p>

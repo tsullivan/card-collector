@@ -1,5 +1,5 @@
 /** What a deck holds, in total: its value, card types and colors. */
-import { colorNames, priceFor } from './cards.ts'
+import { priceFor } from './cards.ts'
 import type { OwnedCard } from './owned.ts'
 
 export interface Tally {
@@ -34,6 +34,9 @@ export interface DeckStats {
 }
 
 const WUBRG = ['W', 'U', 'B', 'R', 'G']
+const COLOR_NAMES: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }
+const colorNames = (colors: string[]) =>
+  colors.length ? colors.map((c) => COLOR_NAMES[c] ?? c).join('/') : 'Colorless'
 
 /** Today's price for the row's finish, or else the one the sheet recorded. */
 function priceOf(card: OwnedCard): number | null {

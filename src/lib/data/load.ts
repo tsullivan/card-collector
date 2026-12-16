@@ -1,4 +1,5 @@
 /** Fetches, checks and groups the card index. */
+import { game } from '@game'
 import { buildSetIndex, buildSetNumberIndex } from './lookup.ts'
 import type { SetNumberIndex } from './lookup.ts'
 import { groupNames } from './rank.ts'
@@ -55,7 +56,7 @@ function isIndexFile(value: unknown): value is IndexFile {
 
 export async function loadCardData(
   doFetch: typeof fetch = fetch,
-  url = '/data/index.json',
+  url = `/data/${game.id}/index.json`,
 ): Promise<CardData> {
   let parsed: unknown
   try {
@@ -73,7 +74,7 @@ export async function loadCardData(
 /** Time of the last successful check, or null if unknown. */
 export async function loadStatus(
   doFetch: typeof fetch = fetch,
-  url = '/data/status.json',
+  url = `/data/${game.id}/status.json`,
 ): Promise<StatusFile | null> {
   try {
     const response = await doFetch(url, { cache: 'no-store' })

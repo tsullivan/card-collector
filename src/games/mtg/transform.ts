@@ -1,5 +1,8 @@
-/** Eligibility and compaction of Scryfall records. Used by the build script. */
-import type { Finish, ImagePair, Kind, Prices, Printing, SetInfo, TokenFace } from './types.ts'
+/**
+ * Eligibility and reading of Scryfall records. Everything special about a Magic printing is
+ * worked out here, into the fields every game has.
+ */
+import type { CardFace, ImagePair, Kind, Printing, SetInfo } from '../../lib/data/types.ts'
 
 interface RawImageUris {
   normal?: string
@@ -45,10 +48,22 @@ const REQUIRED = [
   'games', 'finishes', 'scryfall_uri',
 ] as const
 
-/** Today's date in the local time zone, as YYYY-MM-DD. */
-export function localDate(now: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+const REGULAR_SET_TYPES = new Set(['core', 'expansion', 'masters', 'draft_innovation', 'commander'])
+const SPECIAL_EFFECTS = ['showcase', 'extendedart', 'inverted', 'etched']
+const PRICE_KEYS = { nonfoil: 'usd', foil: 'usd_foil', etched: 'usd_etched' } as const
+
+const COLOR_NAMES: Record<string, string> = {
+  W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green',
+}
+
+export function colorNames(colors: string[]): string {
+  return colors.length ? colors.map((c) => COLOR_NAMES[c] ?? c).join('/') : 'Colorless'
+}
+
+/** `double_faced_token` → `Double faced token`. */
+function words(code: string): string {
+  const spaced = code.replace(/_/g, ' ')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 export function flavorNameOf(raw: RawCard): string {
@@ -84,35 +99,76 @@ export function imagesOf(raw: RawCard): ImagePair[] {
     .filter((p): p is ImagePair => p !== null)
 }
 
-function tokenFaces(raw: RawCard): TokenFace[] {
+function tokenFaces(raw: RawCard): CardFace[] {
   const faces: RawFace[] = raw.card_faces?.length ? raw.card_faces : [raw]
   const single = faces.length === 1
   return faces.map((face) => {
-    const out: TokenFace = {
-      name: face.name ?? raw.name ?? '',
-      typeLine: face.type_line ?? (single ? typeLineOf(raw) : ''),
-      colors: face.colors ?? raw.colors ?? [],
-      text: face.oracle_text ?? (single ? (raw.oracle_text ?? '') : ''),
-    }
     const power = face.power ?? (single ? raw.power : undefined)
     const toughness = face.toughness ?? (single ? raw.toughness : undefined)
-    if (power !== undefined) out.power = power
-    if (toughness !== undefined) out.toughness = toughness
-    return out
+    return {
+      name: face.name ?? raw.name ?? '',
+      typeLine: face.type_line ?? (single ? typeLineOf(raw) : ''),
+      stats: power !== undefined && toughness !== undefined ? `${power}/${toughness}` : '',
+      colors: colorNames(face.colors ?? raw.colors ?? []),
+      text: face.oracle_text ?? (single ? (raw.oracle_text ?? '') : ''),
+    }
   })
 }
 
-function compactPrices(raw: RawCard): Prices {
-  const out: Prices = {}
-  for (const key of ['usd', 'usd_foil', 'usd_etched'] as const) {
+function pricesOf(raw: RawCard): Printing['prices'] {
+  const out: Printing['prices'] = {}
+  for (const [finish, key] of Object.entries(PRICE_KEYS)) {
     const value = raw.prices?.[key]
-    if (value) out[key] = value
+    if (value) out[finish as keyof typeof PRICE_KEYS] = value
   }
   return out
 }
 
+/** How a printing looks, as Scryfall records it. */
+export interface Looks {
+  layout: string
+  border: string
+  effects?: string[]
+  fullArt?: boolean
+  promo?: boolean
+}
+
+/** What a printing's looks amount to: its badges, its details rows and whether it's ordinary. */
+export function describeLooks(
+  printing: Pick<Printing, 'set' | 'kind' | 'finishes'>,
+  looks: Looks,
+  sets: ReadonlyMap<string, SetInfo>,
+): Pick<Printing, 'badges' | 'regular' | 'facts'> {
+  const { finishes } = printing
+  const { border, effects } = looks
+  const badges: string[] = []
+  if (finishes.length === 1 && finishes[0] === 'foil') badges.push('Foil only')
+  if (finishes.includes('etched') || effects?.includes('etched')) badges.push('Etched')
+  if (border === 'borderless') badges.push('Borderless')
+  if (effects?.includes('showcase')) badges.push('Showcase')
+  if (effects?.includes('extendedart')) badges.push('Extended art')
+  if (looks.fullArt) badges.push('Full art')
+  if (looks.promo) badges.push('Promo')
+
+  // A token goes by its parent set's type.
+  const code = printing.kind === 'token' ? (sets.get(printing.set)?.parent ?? printing.set) : printing.set
+  const regular =
+    REGULAR_SET_TYPES.has(sets.get(code)?.type ?? '') &&
+    printing.set !== 'plst' &&
+    (border === 'black' || border === 'white') &&
+    !looks.promo &&
+    !looks.fullArt &&
+    !effects?.some((e) => SPECIAL_EFFECTS.includes(e))
+
+  const facts: [string, string][] = [['Layout', words(looks.layout)]]
+  if (border) facts.push(['Border', words(border)])
+  if (effects?.length) facts.push(['Frame effects', effects.map(words).join(', ')])
+
+  return { ...(badges.length ? { badges } : {}), ...(regular ? { regular } : {}), facts }
+}
+
 /** Throws if a required field is missing. Returns null for ineligible records. */
-export function transform(raw: RawCard, today: string): Printing | null {
+export function transform(raw: RawCard, today: string, sets: ReadonlyMap<string, SetInfo>): Printing | null {
   for (const field of REQUIRED) {
     // Reversible cards and the like still carry all of these at the top level.
     if (raw[field] === undefined || raw[field] === null) {
@@ -130,27 +186,30 @@ export function transform(raw: RawCard, today: string): Printing | null {
     num: raw.collector_number!,
     released: raw.released_at!,
     lang: raw.lang!,
-    layout: raw.layout!,
     type: typeLineOf(raw),
     finishes: raw.finishes!.filter(
-      (f): f is Finish => f === 'nonfoil' || f === 'foil' || f === 'etched',
+      (f): f is Printing['finishes'][number] => f in PRICE_KEYS,
     ),
-    prices: compactPrices(raw),
+    prices: pricesOf(raw),
     images: imagesOf(raw),
     url: raw.scryfall_uri!,
-    border: raw.border_color ?? '',
   }
   const flavor = flavorNameOf(raw)
   if (flavor) out.flavorName = flavor
   // Double-faced cards only list colors on their faces.
   const colors = raw.colors ?? raw.card_faces?.[0]?.colors
   if (colors?.length) out.colors = colors
-  if (raw.edhrec_rank !== undefined) out.rank = raw.edhrec_rank
-  if (raw.frame_effects?.length) out.effects = raw.frame_effects
-  if (raw.full_art) out.fullArt = true
-  if (raw.promo) out.promo = true
+  // EDHREC ranks cards; a token's rank would put it among them.
+  if (kind === 'card' && raw.edhrec_rank !== undefined) out.rank = raw.edhrec_rank
   if (kind === 'token') out.faces = tokenFaces(raw)
-  return out
+  const looks = {
+    layout: raw.layout!,
+    border: raw.border_color ?? '',
+    effects: raw.frame_effects,
+    fullArt: raw.full_art,
+    promo: raw.promo,
+  }
+  return Object.assign(out, describeLooks(out, looks, sets))
 }
 
 export interface RawSet {

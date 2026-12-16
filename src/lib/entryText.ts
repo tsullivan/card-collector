@@ -54,9 +54,3 @@ export function languageText(code: string): string {
   const name = LANGUAGE_NAMES[code]
   return name ? `${name} (${code})` : code
 }
-
-/** `double_faced_token` → `Double faced token`. */
-export function words(code: string): string {
-  const spaced = code.replace(/_/g, ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
-}

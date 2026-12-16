@@ -2,6 +2,7 @@
  * What a card game tells the build script and Vite. Node loads this side of a game, so nothing
  * here may need the browser. The app's side is in `game.ts`.
  */
+import type { Kind, Printing, SetInfo } from '../lib/data/types.ts'
 
 export interface GameMeta {
   /** The game's folder under src/games, and under public/data and data-cache. */
@@ -14,4 +15,40 @@ export interface GameMeta {
   fakePort: number
   /** Where cards and prices come from. Also names the sheet's ID and URL columns. */
   source: { name: string; url: string }
+  /** The kinds of printing, the main one first. */
+  kinds: readonly KindDef[]
+}
+
+export interface KindDef {
+  id: Kind
+  /** Written in the sheet's Kind column, and shown on suggestions. */
+  label: string
+  /** For the build's counts and messages. */
+  plural: string
+}
+
+export interface Net {
+  /** A JSON reply. After a 429, no requests are made for a while. */
+  json(url: string): Promise<unknown>
+  sleep(ms: number): Promise<void>
+}
+
+/** Where a game's cards come from. `scripts/build-data.ts` does the caching and checks around it. */
+export interface CardSource {
+  /** The service's name, for messages. */
+  name: string
+  kinds: readonly KindDef[]
+  /**
+   * Bump when eligibility rules change. The build script then skips the
+   * "at least 90% of the previous counts" check once.
+   */
+  filterVersion: number
+  /** File names in the cache folder. */
+  files: { cards: string; sets: string }
+  /** What there is now, and where to download it. */
+  latest(net: Net): Promise<{ updatedAt: string; cardsUrl: string; sets: unknown }>
+  /** The sets, from `latest`'s reply. Throws if it isn't usable. */
+  readSets(body: unknown): SetInfo[]
+  /** The printings in a downloaded card file that were out by `today` (YYYY-MM-DD). */
+  readCards(file: string, sets: SetInfo[], today: string): Promise<Printing[]>
 }

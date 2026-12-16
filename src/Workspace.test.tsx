@@ -553,7 +553,7 @@ describe('+1', () => {
       printing('m10', '350', 'Lightning Bolt', {
         border: 'borderless',
         finishes: ['foil'],
-        prices: { usd_foil: '9.00' },
+        prices: { foil: '9.00' },
       }),
       printing('m10', '400', 'Lightning Bolt', { lang: 'ja' }),
       printing('fdc', '163', 'Lightning Bolt', { released: '2026-10-02' }),

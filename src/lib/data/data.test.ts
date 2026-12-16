@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { indexFile, printing, setMap, token } from '../../test/fixtures.ts'
-import { initialHighlight, defaultFinish, defaultLanguage, isRegular, languageChoices, priceFor, variantBadges } from '../cards.ts'
+import { initialHighlight, defaultFinish, defaultLanguage, languageChoices, priceFor, variantBadges } from '../cards.ts'
 import { backoffDelay } from '../backoff.ts'
 import { parseQuery } from '../parseQuery.ts'
 import { filterPrintings, sortedPrintings, suggest } from '../suggestions.ts'
@@ -160,14 +160,14 @@ describe('versions', () => {
       printing('fdc', '163'),
       token('tm10', '2', 'Soldier'),
       token('tm10', '10', 'Soldier', {
-        faces: [{ name: 'Soldier', typeLine: 'Token', power: '2', toughness: '2', colors: ['R'], text: '' }],
+        faces: [{ name: 'Soldier', typeLine: 'Token', stats: '2/2', colors: 'Red', text: '' }],
       }),
       token('tm10', '3', ['Goblin', 'Soldier']),
     ]),
   )
   const byId = (id: string) => data.names.flatMap((n) => n.printings).find((p) => p.id === id)!
   const labels = (id: string) =>
-    sameSetVersions(data, byId(id)).map((p) => versionLabel(p, data.sets))
+    sameSetVersions(data, byId(id)).map((p) => versionLabel(p))
 
   test('lists the same set only, in number order', () => {
     expect(labels('m10-146')).toEqual([
@@ -186,7 +186,7 @@ describe('versions', () => {
 
 describe('cards and sets', () => {
   test('prices follow the finish and may be blank', () => {
-    const p = printing('m10', '1', 'x', { prices: { usd: '1.00' } })
+    const p = printing('m10', '1', 'x', { prices: { nonfoil: '1.00' } })
     expect(priceFor(p, 'nonfoil')).toBe('1.00')
     expect(priceFor(p, 'foil')).toBe('')
   })
@@ -257,8 +257,8 @@ describe('cards and sets', () => {
   })
 
   test("a token uses its parent set's type", () => {
-    expect(isRegular(token('tm10', '1', 'a'), setMap)).toBe(true)
-    expect(isRegular(token('tgk1', '1', 'a'), setMap)).toBe(false)
+    expect(token('tm10', '1', 'a').regular).toBe(true)
+    expect(token('tgk1', '1', 'a').regular).toBeUndefined()
   })
 
   test('filters by set, parent set, set name, number, power/toughness and color', () => {

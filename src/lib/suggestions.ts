@@ -1,5 +1,5 @@
 /** What the search box offers, and which printings each choice opens. */
-import { colorNames, initialHighlight, powerToughness } from './cards.ts'
+import { initialHighlight } from './cards.ts'
 import type { CardData } from './data/load.ts'
 import { compareNumbers, comparePrintings, findBySetNumber } from './data/lookup.ts'
 import { groupNames, normalize, searchNames } from './data/rank.ts'
@@ -150,8 +150,8 @@ export function filterTerms(filter: string): string[] {
 
 /**
  * Whether a printing matches one grid filter word: the set code, parent set code, set name,
- * collector number or flavor name; for tokens, also power/toughness or a color. With `byName`,
- * the card's name instead of the set's.
+ * collector number or flavor name; for described faces (tokens), also their numbers, such as
+ * power/toughness, or a color. With `byName`, the card's name instead of the set's.
  */
 export function printingMatches(p: Printing, term: string, sets: SetMap, byName = false): boolean {
   const parent = parentCode(p.set, sets)
@@ -166,8 +166,8 @@ export function printingMatches(p: Printing, term: string, sets: SetMap, byName 
   if (word && p.flavorName && ` ${normalize(p.flavorName)}`.includes(` ${word}`)) return true
   return !!p.faces?.some(
     (face) =>
-      powerToughness(face) === term ||
-      colorNames(face.colors).toLowerCase().split('/').some((c) => c.startsWith(term)),
+      face.stats === term ||
+      face.colors.toLowerCase().split('/').some((c) => c.startsWith(term)),
   )
 }
 

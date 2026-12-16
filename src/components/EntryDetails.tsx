@@ -5,11 +5,10 @@ import {
   FINISH_LABELS,
   finishesOf,
   priceFor,
-  tokenDetails,
   variantBadges,
 } from '../lib/cards.ts'
 import type { Printing } from '../lib/data/types.ts'
-import { conditionText, languageText, statusText, words } from '../lib/entryText.ts'
+import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
 import { Modal } from './Modal.tsx'
 
@@ -78,7 +77,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
 
   const close = () => dialogRef.current?.close()
 
-  const faces = printing ? tokenDetails(printing) : []
+  const faces = printing?.faces ?? []
   const badges = printing ? variantBadges(printing) : []
   const images = printing?.images.length
     ? printing.images.map((i) => i.large)
@@ -110,16 +109,9 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
         return `${FINISH_LABELS[f]} ${price ? `$${price}` : '—'}`
       })
       .join(' · ')
-    printingRows.push(
-      ['Printed language', languageText(printing.lang)],
-      ['Layout', words(printing.layout)],
-    )
-    if (printing.border) printingRows.push(['Border', words(printing.border)])
-    if (printing.effects) {
-      printingRows.push(['Frame effects', printing.effects.map(words).join(', ')])
-    }
+    printingRows.push(['Printed language', languageText(printing.lang)], ...(printing.facts ?? []))
     sourceRows.push(['Released', printing.released], ['Prices in card data', prices])
-    if (printing.kind === 'card' && printing.rank !== undefined) {
+    if (printing.rank !== undefined) {
       sourceRows.push([game.text.rankLabel, printing.rank])
     }
   } else if (payload.details) {
@@ -169,7 +161,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
                 <h3 className="font-semibold">{face.name}</h3>
                 <p className="text-sm">{face.typeLine}</p>
                 <p className="text-sm font-medium">
-                  {[face.pt, face.colors].filter(Boolean).join(' · ')}
+                  {[face.stats, face.colors].filter(Boolean).join(' · ')}
                 </p>
                 {face.text && <p className="mt-1 text-sm whitespace-pre-line">{face.text}</p>}
               </section>
