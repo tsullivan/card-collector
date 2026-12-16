@@ -1,5 +1,7 @@
 /** Printings of one name, and set + collector number lookup. */
-import { parentCode, tokenSetCodeFor } from './sets.ts'
+import { game } from '@game'
+import { kindOf } from './kinds.ts'
+import { parentCode } from './sets.ts'
 import type { SetMap } from './sets.ts'
 import type { Printing } from './types.ts'
 
@@ -41,7 +43,7 @@ export function buildSetIndex(printings: Printing[], sets: SetMap): Map<string, 
   }
   for (const printing of printings) {
     add(printing.set, printing)
-    const parent = printing.kind === 'token' ? parentCode(printing.set, sets) : undefined
+    const parent = kindOf(printing.kind).underParentSet ? parentCode(printing.set, sets) : undefined
     if (parent && parent !== printing.set) add(parent, printing)
   }
   return index
@@ -66,7 +68,7 @@ function findOne(index: SetNumberIndex, set: string, num: string): Printing[] {
 
 /**
  * Matches for a set + number lookup. For a parent set code, the card comes
- * first and the parent's token with the same number second.
+ * first and, in Magic, the parent's token with the same number second.
  */
 export function findBySetNumber(
   index: SetNumberIndex,
@@ -76,6 +78,6 @@ export function findBySetNumber(
 ): Printing[] {
   const code = set.toLowerCase()
   const direct = findOne(index, code, num)
-  const tokenCode = tokenSetCodeFor(code, sets)
-  return tokenCode ? [...direct, ...findOne(index, tokenCode, num)] : direct
+  const companion = game.companionSet(code, sets)
+  return companion ? [...direct, ...findOne(index, companion, num)] : direct
 }

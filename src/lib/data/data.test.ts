@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { game } from '@game'
 import { indexFile, printing, setMap, token } from '../../test/fixtures.ts'
 import { initialHighlight, defaultFinish, defaultLanguage, languageChoices, priceFor, variantBadges } from '../cards.ts'
 import { backoffDelay } from '../backoff.ts'
@@ -8,7 +9,7 @@ import { sameSetVersions, versionLabel } from '../versions.ts'
 import { DATA_ERROR_MESSAGE, loadCardData, prepareCardData } from './load.ts'
 import { buildSetNumberIndex, comparePrintings, findBySetNumber } from './lookup.ts'
 import { searchNames } from './rank.ts'
-import { preferredSetFor, tokenSetCodeFor } from './sets.ts'
+import { preferredSetFor } from './sets.ts'
 
 describe('loading', () => {
   const load = (response: Response) => loadCardData((async () => response) as typeof fetch)
@@ -212,8 +213,8 @@ describe('cards and sets', () => {
     expect(preferredSetFor(token('smsh', '1', 'a'), setMap)).toBe('msh')
     expect(preferredSetFor(token('tgk1', '1', 'a'), setMap)).toBe('tgk1')
     expect(preferredSetFor(printing('tm10', '1'), setMap)).toBe('tm10')
-    expect(tokenSetCodeFor('m10', setMap)).toBe('tm10')
-    expect(tokenSetCodeFor('msh', setMap)).toBeUndefined()
+    expect(game.companionSet('m10', setMap)).toBe('tm10')
+    expect(game.companionSet('msh', setMap)).toBeUndefined()
   })
 
   test('orders newest first, then set, then natural collector number', () => {

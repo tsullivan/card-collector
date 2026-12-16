@@ -12,7 +12,8 @@ export type SheetAction = 'appended' | 'merged' | 'adjusted' | 'deleted'
 export interface EntryPayload {
   cardId: string
   name: string
-  kind: 'Card' | 'Token'
+  /** The kind's label, such as "Card" or "Token". */
+  kind: string
   details: string
   set: string
   setName: string

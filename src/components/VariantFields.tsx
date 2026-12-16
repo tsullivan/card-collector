@@ -1,4 +1,4 @@
-import { CONDITIONS, FINISH_LABELS } from '../lib/cards.ts'
+import { CONDITIONS, finishLabel } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
 import type { Finish } from '../lib/data/types.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
@@ -30,7 +30,7 @@ export function VariantFields(props: Props) {
         >
           {props.finishes.map((f) => (
             <option key={f} value={f}>
-              {FINISH_LABELS[f]}
+              {finishLabel(f)}
             </option>
           ))}
         </select>

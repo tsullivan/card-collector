@@ -1,4 +1,5 @@
 /** Display and default rules for one printing. */
+import { game } from '@game'
 import { compareNumbers } from './data/lookup.ts'
 import { matchesPreferred } from './data/sets.ts'
 import type { SetMap } from './data/sets.ts'
@@ -7,14 +8,11 @@ import type { Finish, ImagePair, Printing } from './data/types.ts'
 export const CONDITIONS = ['NM', 'LP', 'MP', 'HP', 'DMG'] as const
 export type Condition = (typeof CONDITIONS)[number]
 
-export const LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht', 'ph']
+export const LANGUAGES = game.languages.map((l) => l.code)
 
-export const FINISH_LABELS: Record<Finish, string> = {
-  nonfoil: 'Nonfoil',
-  foil: 'Foil',
-  etched: 'Etched',
+export function finishLabel(finish: Finish): string {
+  return game.finishes.find((f) => f.id === finish)?.label ?? finish
 }
-const FINISH_ORDER: Finish[] = ['nonfoil', 'foil', 'etched']
 
 export function imagesFor(printing: Printing): ImagePair[] {
   return printing.images
@@ -27,11 +25,11 @@ export function priceFor(printing: Printing, finish: Finish): string {
 
 /** The printing's finishes in cycling order. */
 export function finishesOf(printing: Printing): Finish[] {
-  return FINISH_ORDER.filter((f) => printing.finishes.includes(f))
+  return game.finishes.map((f) => f.id).filter((f) => printing.finishes.includes(f))
 }
 
 export function defaultFinish(printing: Printing): Finish {
-  return finishesOf(printing)[0] ?? 'nonfoil'
+  return finishesOf(printing)[0] ?? game.finishes[0]!.id
 }
 
 export function nextFinish(printing: Printing, current: Finish): Finish {

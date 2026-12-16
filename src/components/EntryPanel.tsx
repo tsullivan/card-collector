@@ -3,8 +3,9 @@ import type { KeyboardEvent, RefObject } from 'react'
 import { game } from '@game'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
-import { FINISH_LABELS, finishesOf, languageChoices, priceFor, variantBadges } from '../lib/cards.ts'
+import { finishesOf, finishLabel, languageChoices, priceFor, variantBadges } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
+import { kindOf } from '../lib/data/kinds.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
@@ -74,9 +75,9 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
         {set?.name ?? printing.set} · {printing.set.toUpperCase()} #{printing.num}
       </p>
       <div className="mt-1 flex flex-wrap gap-1">
-        {printing.kind === 'token' && (
+        {kindOf(printing.kind).marked && (
           <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-            Token
+            {kindOf(printing.kind).label}
           </span>
         )}
         {variantBadges(printing).map((badge) => (
@@ -135,7 +136,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
   if (!card) return <p className="py-16 text-center text-sm text-muted">{props.emptyText}</p>
   const rows: [string, string][] = [
     ['Quantity', String(card.quantity)],
-    ['Finish', FINISH_LABELS[card.finish] ?? card.finish],
+    ['Finish', finishLabel(card.finish)],
     ['Condition', conditionText(card.condition)],
     ['Language', languageText(card.language)],
     ['Price each, when added', card.priceUsd ? `$${card.priceUsd}` : 'Not recorded'],

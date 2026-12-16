@@ -25,6 +25,14 @@ export interface KindDef {
   label: string
   /** For the build's counts and messages. */
   plural: string
+  /** Listed under each face's name, as double-faced tokens are, rather than the full name. */
+  byFace?: boolean
+  /** Also belongs to its set's parent set, as a token does to the set it came with. */
+  underParentSet?: boolean
+  /** Tagged apart from the main kind in suggestions and the panel. */
+  marked?: boolean
+  /** Places kept for it among the suggestions when the main kind would fill them all. */
+  reserved?: number
 }
 
 export interface Net {

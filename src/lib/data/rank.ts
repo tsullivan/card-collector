@@ -1,4 +1,6 @@
 /** Name matching and ranking for cards and tokens. */
+import { game } from '@game'
+import { mainKind, namesOf } from './kinds.ts'
 import type { Kind, Printing } from './types.ts'
 
 export interface NameEntry {
@@ -6,7 +8,7 @@ export interface NameEntry {
   key: string
   name: string
   kind: Kind
-  /** Best EDHREC rank among the printings (cards only). */
+  /** Best popularity rank among the printings, when the game ranks them. */
   rank?: number
   /** In file order; sort with comparePrintings before showing. */
   printings: Printing[]
@@ -17,7 +19,6 @@ export interface NameEntry {
 }
 
 export const SUGGESTION_LIMIT = 10
-export const RESERVED_TOKEN_PLACES = 3
 
 /** Lower case, without accents or punctuation. */
 export function normalize(text: string): string {
@@ -34,8 +35,8 @@ export function normalize(text: string): string {
 const faceNames = (name: string) => name.split(' // ')
 
 /**
- * Groups cards by full name (collapsing `A // A` into `A`) and tokens by each
- * face name.
+ * Groups printings by kind and name: cards by full name (collapsing `A // A` into `A`), and
+ * tokens by each face name.
  */
 export function groupNames(printings: Printing[]): NameEntry[] {
   const groups = new Map<string, NameEntry>()
@@ -55,19 +56,12 @@ export function groupNames(printings: Printing[]): NameEntry[] {
       groups.set(key, entry)
     }
     entry.printings.push(printing)
-    if (kind === 'card' && printing.rank !== undefined) {
+    if (printing.rank !== undefined) {
       entry.rank = Math.min(entry.rank ?? Infinity, printing.rank)
     }
   }
   for (const printing of printings) {
-    if (printing.kind === 'card') {
-      const faces = faceNames(printing.name)
-      const same = faces.every((f) => f === faces[0])
-      add('card', same ? faces[0] : printing.name, printing)
-    } else {
-      const names = printing.faces?.map((f) => f.name) ?? faceNames(printing.name)
-      for (const name of new Set(names)) add('token', name, printing)
-    }
+    for (const name of namesOf(printing)) add(printing.kind, name, printing)
   }
   return [...groups.values()]
 }
@@ -84,7 +78,7 @@ function tierOf(entry: NameEntry, query: string, words: string[]): number {
 
 /** For exact matches: ranked card, then token, then unranked card. */
 function exactOrder(entry: NameEntry): number {
-  if (entry.kind === 'token') return 1
+  if (entry.kind !== mainKind()) return 1
   return entry.rank !== undefined ? 0 : 2
 }
 
@@ -117,16 +111,17 @@ export function searchNames(
   })
 
   const top = matches.slice(0, limit)
-  // Keep up to a few places for matching tokens, replacing the lowest cards.
-  const inTop = top.filter((m) => m.entry.kind === 'token').length
-  const extra = matches
-    .slice(limit)
-    .filter((m) => m.entry.kind === 'token')
-    .slice(0, Math.max(0, RESERVED_TOKEN_PLACES - inTop))
-  if (extra.length) {
+  // Keep up to a few places for other matching kinds, such as tokens, replacing the lowest cards.
+  for (const { id, reserved } of game.kinds) {
+    if (!reserved) continue
+    const inTop = top.filter((m) => m.entry.kind === id).length
+    const extra = matches
+      .slice(limit)
+      .filter((m) => m.entry.kind === id)
+      .slice(0, Math.max(0, reserved - inTop))
     let toDrop = extra.length
     for (let i = top.length - 1; i >= 0 && toDrop > 0; i--) {
-      if (top[i].entry.kind === 'card') {
+      if (top[i].entry.kind === mainKind()) {
         top.splice(i, 1)
         toDrop--
       }

@@ -3,8 +3,8 @@ import { usePanelImage } from '../hooks/usePanelImage.ts'
 import {
   defaultFinish,
   defaultLanguage,
-  FINISH_LABELS,
   finishesOf,
+  finishLabel,
   LANGUAGES,
   languageChoices,
 } from '../lib/cards.ts'
@@ -167,8 +167,8 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
             />
             {finish !== wantedFinish && (
               <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-300">
-                {FINISH_LABELS[wantedFinish]} isn’t available for this version, so{' '}
-                {FINISH_LABELS[finish]} is selected.
+                {finishLabel(wantedFinish)} isn’t available for this version, so{' '}
+                {finishLabel(finish)} is selected.
               </p>
             )}
             <p className="text-sm">

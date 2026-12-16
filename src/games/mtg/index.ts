@@ -12,6 +12,35 @@ export const game: Game = {
   disclaimer:
     'This app isn’t produced or endorsed by Scryfall. Magic: The Gathering is © Wizards of the Coast.',
   defaultSheetName: 'My MTG Collection',
+  finishes: [
+    { id: 'nonfoil', label: 'Nonfoil' },
+    { id: 'foil', label: 'Foil' },
+    { id: 'etched', label: 'Etched' },
+  ],
+  languages: [
+    { code: 'en', name: 'English' },
+    { code: 'es', name: 'Spanish' },
+    { code: 'fr', name: 'French' },
+    { code: 'de', name: 'German' },
+    { code: 'it', name: 'Italian' },
+    { code: 'pt', name: 'Portuguese' },
+    { code: 'ja', name: 'Japanese' },
+    { code: 'ko', name: 'Korean' },
+    { code: 'ru', name: 'Russian' },
+    { code: 'zhs', name: 'Simplified Chinese' },
+    { code: 'zht', name: 'Traditional Chinese' },
+    { code: 'ph', name: 'Phyrexian' },
+  ],
+  // Set codes are 2–6 letters or digits, and collector numbers have a digit somewhere.
+  parseSetNumber(text) {
+    const match = /^([a-z0-9]{2,6})\s+(\S*\d\S*)$/i.exec(text.trim())
+    return match ? { set: match[1]!, num: match[2]! } : null
+  },
+  // `tm10` for `m10`, but only when `tm10` really is a token set under `m10`.
+  companionSet(code, sets) {
+    const info = sets.get(`t${code}`)
+    return info?.type === 'token' && info.parent === code ? info.code : undefined
+  },
   text: {
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',

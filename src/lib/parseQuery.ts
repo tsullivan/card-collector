@@ -1,4 +1,5 @@
 /** Quantity prefix and set + collector number pattern in the search box. */
+import { game } from '@game'
 
 export interface SetNumberQuery {
   set: string
@@ -15,7 +16,6 @@ export interface ParsedQuery {
 
 // The space is required, so set codes such as 2xm, 10e and 40k aren't quantities.
 const QUANTITY = /^\s*([1-9]\d?)x?\s+/i
-const SET_NUMBER = /^([a-z0-9]{2,6})\s+(\S*\d\S*)$/i
 
 export function parseQuantity(input: string): { qty: number | null; text: string } {
   const match = QUANTITY.exec(input)
@@ -23,12 +23,7 @@ export function parseQuantity(input: string): { qty: number | null; text: string
   return { qty: Number(match[1]), text: input.slice(match[0].length) }
 }
 
-export function parseSetNumber(text: string): SetNumberQuery | null {
-  const match = SET_NUMBER.exec(text.trim())
-  return match ? { set: match[1], num: match[2] } : null
-}
-
 export function parseQuery(input: string): ParsedQuery {
   const { qty, text } = parseQuantity(input)
-  return { qty, text, lookup: parseSetNumber(text) }
+  return { qty, text, lookup: game.parseSetNumber(text) }
 }

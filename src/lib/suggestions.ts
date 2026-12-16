@@ -1,13 +1,14 @@
 /** What the search box offers, and which printings each choice opens. */
+import { game } from '@game'
 import { initialHighlight } from './cards.ts'
 import type { CardData } from './data/load.ts'
+import { kindOrder, mainKind, namesOf } from './data/kinds.ts'
 import { compareNumbers, comparePrintings, findBySetNumber } from './data/lookup.ts'
 import { groupNames, normalize, searchNames } from './data/rank.ts'
 import type { NameEntry } from './data/rank.ts'
 import { parentCode } from './data/sets.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
-import { parseSetNumber } from './parseQuery.ts'
 
 export type Suggestion =
   | { type: 'lookup'; key: string; entry: NameEntry; printing: Printing }
@@ -24,12 +25,7 @@ export interface Suggestions {
 
 /** The name group a printing's grid opens under. */
 export function entryFor(data: CardData, printing: Printing): NameEntry | undefined {
-  const faces = printing.name.split(' // ')
-  if (printing.kind === 'token') {
-    return data.namesByKey.get(`token|${printing.faces?.[0]?.name ?? faces[0]}`)
-  }
-  const name = faces.every((f) => f === faces[0]) ? faces[0] : printing.name
-  return data.namesByKey.get(`card|${name}`)
+  return data.namesByKey.get(`${printing.kind}|${namesOf(printing)[0]}`)
 }
 
 const sortedCache = new WeakMap<NameEntry, Printing[]>()
@@ -41,13 +37,13 @@ function setEntry(data: CardData, code: string, printings: Printing[]): NameEntr
   let entry = setEntries.get(printings)
   if (!entry) {
     const name = data.sets.get(code)?.name ?? code.toUpperCase()
-    entry = { key: `set|${code}`, name, kind: 'card', printings, norm: normalize(name), faceNorms: [] }
+    entry = { key: `set|${code}`, name, kind: mainKind(), printings, norm: normalize(name), faceNorms: [] }
     setEntries.set(printings, entry)
     sortedCache.set(
       entry,
       [...printings].sort(
         (a, b) =>
-          Number(a.kind === 'token') - Number(b.kind === 'token') ||
+          kindOrder(a.kind) - kindOrder(b.kind) ||
           compareNumbers(a.num, b.num) ||
           comparePrintings(a, b),
       ),
@@ -85,7 +81,7 @@ function splitSetCode(data: CardData, text: string) {
 const asName = (entry: NameEntry): Suggestion => ({ type: 'name', key: entry.key, entry })
 
 export function suggest(data: CardData, text: string): Suggestions {
-  const query = parseSetNumber(text)
+  const query = game.parseSetNumber(text)
   const hits: Suggestion[] = []
   if (query) {
     for (const printing of findBySetNumber(data.bySetNumber, data.sets, query.set, query.num)) {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FINISH_LABELS } from '../lib/cards.ts'
-import type { Finish } from '../lib/data/types.ts'
+import { finishLabel } from '../lib/cards.ts'
 import { canDismiss, canRetry, canUndo } from '../lib/transferHistory.ts'
 import type { Sending, TransferItem, TransferRecord } from '../lib/transferHistory.ts'
 
@@ -54,7 +53,7 @@ function Unclear({ s, now, onRetry, onDismiss }: { s: Sending; now: number; onRe
 }
 
 function itemText(item: TransferItem): string {
-  return `${item.set.toUpperCase()} #${item.collectorNumber} · ${FINISH_LABELS[item.finish as Finish] ?? item.finish} · ${item.condition} · ${item.language}`
+  return `${item.set.toUpperCase()} #${item.collectorNumber} · ${finishLabel(item.finish)} · ${item.condition} · ${item.language}`
 }
 
 /** Moved cards, newest transfer first, each card with its own Undo. */

@@ -9,6 +9,6 @@ export const meta: GameMeta = {
   source: { name: 'Scryfall', url: 'https://scryfall.com' },
   kinds: [
     { id: 'card', label: 'Card', plural: 'cards' },
-    { id: 'token', label: 'Token', plural: 'tokens' },
+    { id: 'token', label: 'Token', plural: 'tokens', byFace: true, underParentSet: true, marked: true, reserved: 3 },
   ],
 }

@@ -1,6 +1,8 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { game } from '@game'
+import { kindOf } from '../lib/data/kinds.ts'
 import type { CardData } from '../lib/data/load.ts'
+import type { Kind } from '../lib/data/types.ts'
 import type { Suggestion, Suggestions } from '../lib/suggestions.ts'
 
 interface Props {
@@ -28,16 +30,18 @@ interface Props {
   placeholder?: string
 }
 
-function KindTag({ kind }: { kind: 'card' | 'token' | 'set' }) {
+/** A suggestion's kind, or "Set" for everything in a set. */
+function KindTag({ kind }: { kind: Kind | null }) {
+  const def = kind === null ? null : kindOf(kind)
   return (
     <span
       className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${
-        kind === 'token'
+        def?.marked
           ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100'
           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
       }`}
     >
-      {{ card: 'Card', token: 'Token', set: 'Set' }[kind]}
+      {def?.label ?? 'Set'}
     </span>
   )
 }
@@ -146,7 +150,7 @@ export function SearchBar(props: Props) {
                     {item.set.toUpperCase()} · all {item.entry.printings.length}
                   </span>
                 </span>
-                <KindTag kind="set" />
+                <KindTag kind={null} />
               </>
             ) : (
               <>

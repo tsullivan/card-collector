@@ -7,8 +7,10 @@
 /** Bump when the index shape changes: cached data is rebuilt and old indexes are rejected. */
 export const SCHEMA_VERSION = 5
 
-export type Finish = 'nonfoil' | 'foil' | 'etched'
-export type Kind = 'card' | 'token'
+/** A finish's id, one of the game's `finishes`. */
+export type Finish = string
+/** A kind's id, one of the game's `kinds`. */
+export type Kind = string
 
 export interface ImagePair {
   normal: string
@@ -42,7 +44,7 @@ export interface Printing {
   colors?: string[]
   finishes: Finish[]
   /** USD by finish. A finish without a price is left out. */
-  prices: Partial<Record<Finish, string>>
+  prices: Record<Finish, string>
   /** One entry for the whole card, or one per face. May be empty. */
   images: ImagePair[]
   url: string

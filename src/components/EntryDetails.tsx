@@ -2,8 +2,8 @@ import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '@game'
 import {
-  FINISH_LABELS,
   finishesOf,
+  finishLabel,
   priceFor,
   variantBadges,
 } from '../lib/cards.ts'
@@ -87,7 +87,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Deck', payload.deck],
     ...(payload.sheetName ? [['Sheet', payload.sheetName] as [string, string]] : []),
     ['Quantity', payload.quantity],
-    ['Finish', FINISH_LABELS[payload.finish]],
+    ['Finish', finishLabel(payload.finish)],
     ['Condition', conditionText(payload.condition)],
     ['Language', languageText(payload.language)],
     ['Price each, when added', payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'],
@@ -106,7 +106,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     const prices = finishesOf(printing)
       .map((f) => {
         const price = priceFor(printing, f)
-        return `${FINISH_LABELS[f]} ${price ? `$${price}` : '—'}`
+        return `${finishLabel(f)} ${price ? `$${price}` : '—'}`
       })
       .join(' · ')
     printingRows.push(['Printed language', languageText(printing.lang)], ...(printing.facts ?? []))
