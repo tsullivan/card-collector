@@ -199,6 +199,17 @@ describe('saving', () => {
     expect(fake.logRows('other')).toHaveLength(0)
   })
 
+  test('another game’s collection is never written into, read or listed', async () => {
+    const theirs = COLLECTION_COLUMNS.map((name) => name.replace('Scryfall', 'TCGplayer'))
+    fake.addBook('other', 'Other', ['Collection', 'Log', 'Charizard'])
+    fake.put('other', 'Collection', [theirs])
+    fake.put('other', 'Charizard', [theirs])
+    expect(await send(make(), { sheetId: 'other' })).toMatchObject({ type: 'rejected', code: 'not_a_deck' })
+    expect(fake.tab('other', 'Collection')!.rows).toEqual([theirs])
+    expect(await make().readDeck('other', 'Charizard', signal())).toMatchObject({ type: 'not_a_deck' })
+    expect(await make().listDecks('other', signal())).toEqual({ type: 'ok', decks: ['Collection'] })
+  })
+
   test('a Log tab that holds something else holds the sheet’s entries, and is left alone', async () => {
     fake.addBook('other', 'Other')
     fake.put('other', 'Log', [['Date', 'Note'], ['Monday', 'Pauper night']])

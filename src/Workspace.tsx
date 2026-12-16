@@ -86,7 +86,7 @@ function QueueBanners({
   }
   if (state.paused === 'not_configured') {
     banners.push({
-      text: 'Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart npm run dev.',
+      text: `Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart ${game.text.devCommand}.`,
     })
   }
   if (state.storageError) {

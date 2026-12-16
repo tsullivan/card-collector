@@ -18,7 +18,7 @@ export function comparePrintings(a: Printing, b: Printing): number {
   return compareNumbers(a.num, b.num)
 }
 
-const lookupKey = (set: string, num: string) => `${set.toLowerCase()} ${num.toLowerCase()}`
+const lookupKey = (set: string, num: string) => `${set.toLowerCase()} ${game.numberKey(num.toLowerCase())}`
 
 export type SetNumberIndex = ReadonlyMap<string, Printing[]>
 

@@ -17,7 +17,7 @@ export const COLLECTION_COLUMNS = [
 ]
 export const LOG_COLUMNS = ['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result']
 /** 0-based column numbers. */
-export const COL = { quantity: 9, price: 10, added: 14, updated: 15, key: 16 }
+export const COL = { quantity: 9, price: 10, id: 11, added: 14, updated: 15, key: 16 }
 /** Columns that hold numbers or dates; the rest are text, so `+2 Mace` can't become a formula. */
 export const NUMBER_COLUMNS = [9, 10, 14, 15]
 
@@ -35,6 +35,14 @@ export const CELL_FIELDS = 'userEnteredValue,userEnteredFormat.numberFormat'
 /** Whether a header row is the app's: its first column and the given one match. */
 export function hasColumns(header: unknown[], columns: string[], other: number): boolean {
   return header[0] === columns[0] && header[other] === columns[other]
+}
+
+/**
+ * Whether a header row is a deck tab's for this game. The card ID column is checked too, so that
+ * one game's app never writes into another's sheet.
+ */
+export function isDeckHeader(header: unknown[]): boolean {
+  return hasColumns(header, COLLECTION_COLUMNS, COL.key) && header[COL.id] === COLLECTION_COLUMNS[COL.id]
 }
 
 export const blank = (cells: unknown[]) => cells.every((c) => c === '' || c === null || c === undefined)

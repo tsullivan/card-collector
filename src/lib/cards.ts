@@ -50,11 +50,16 @@ export function variantBadges(printing: Printing): string[] {
   return printing.badges ?? []
 }
 
-/** The sheet's Details column: each face's numbers and colors, such as token power/toughness. */
-export function detailsText(printing: Printing): string {
+/** Each face's numbers and colors, such as token power/toughness. */
+export function facesText(printing: Printing): string {
   return (printing.faces ?? [])
     .map((face) => [face.stats, face.colors].filter(Boolean).join(' '))
     .join(' // ')
+}
+
+/** The sheet's Details column. */
+export function detailsText(printing: Printing): string {
+  return printing.details ?? facesText(printing)
 }
 
 export interface HighlightOptions {

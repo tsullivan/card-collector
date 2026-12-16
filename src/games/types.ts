@@ -35,9 +35,12 @@ export interface KindDef {
   reserved?: number
 }
 
+/** The build script's network. After a 429 reply, it makes no requests for a while. */
 export interface Net {
-  /** A JSON reply. After a 429, no requests are made for a while. */
   json(url: string): Promise<unknown>
+  text(url: string): Promise<string>
+  /** Streams a large file to disk. */
+  save(url: string, path: string): Promise<void>
   sleep(ms: number): Promise<void>
 }
 
@@ -53,8 +56,10 @@ export interface CardSource {
   filterVersion: number
   /** File names in the cache folder. */
   files: { cards: string; sets: string }
-  /** What there is now, and where to download it. */
-  latest(net: Net): Promise<{ updatedAt: string; cardsUrl: string; sets: unknown }>
+  /** Ends the "Downloading…" message, when the download takes a while. */
+  downloadNote?: string
+  /** What there is now. `download` puts it all in one card file, for `readCards`. */
+  latest(net: Net): Promise<{ updatedAt: string; sets: unknown; download(path: string): Promise<void> }>
   /** The sets, from `latest`'s reply. Throws if it isn't usable. */
   readSets(body: unknown): SetInfo[]
   /** The printings in a downloaded card file that were out by `today` (YYYY-MM-DD). */

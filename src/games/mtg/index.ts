@@ -32,6 +32,7 @@ export const game: Game = {
     { code: 'zht', name: 'Traditional Chinese' },
     { code: 'ph', name: 'Phyrexian' },
   ],
+  numberKey: (num) => num,
   // Set codes are 2–6 letters or digits, and collector numbers have a digit somewhere.
   parseSetNumber(text) {
     const match = /^([a-z0-9]{2,6})\s+(\S*\d\S*)$/i.exec(text.trim())
@@ -44,6 +45,8 @@ export const game: Game = {
   },
   deckInfo,
   text: {
+    devCommand: 'npm run dev',
+    dataCommand: 'npm run data',
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
     emptyEntry: 'Search for a card or token to see what Enter will add.',

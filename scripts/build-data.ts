@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
-import type { CardSource } from '../src/games/types.ts'
+import type { CardSource, Net } from '../src/games/types.ts'
 import { SCHEMA_VERSION } from '../src/lib/data/types.ts'
 import type { IndexFile, StatusFile } from '../src/lib/data/types.ts'
 
@@ -172,7 +172,7 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
   // A recent check means no network, unless there's nothing to rebuild from.
   const checkDue = !(age >= 0 && age < CHECK_INTERVAL_MS) || (needsRebuild && !haveCache)
 
-  const apiJson = async (url: string): Promise<unknown> => {
+  const apiGet = async (url: string): Promise<Response> => {
     const response = await doFetch(url, {
       headers: HEADERS,
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
@@ -183,26 +183,35 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
       throw new Error(`${source.name} returned 429 (rate limited). Not retrying; pausing API requests for 5 minutes.`)
     }
     if (!response.ok) throw new Error(`${source.name} ${new URL(url).pathname} returned HTTP ${response.status}`)
-    return response.json()
+    return response
   }
 
-  const refresh = async () => {
-    const { updatedAt, cardsUrl, sets } = await source.latest({ json: apiJson, sleep })
-    await writeFile(paths.newSets, JSON.stringify(sets))
-
-    if (updatedAt === state.sourceUpdatedAt && (await exists(paths.cards))) {
-      await readSets(paths.newSets)
-      await rename(paths.newSets, paths.sets)
-    } else {
-      log(`Downloading ${source.name}'s card file…`)
-      const response = await doFetch(cardsUrl, {
+  const net: Net = {
+    sleep,
+    json: async (url) => (await apiGet(url)).json(),
+    text: async (url) => (await apiGet(url)).text(),
+    async save(url, path) {
+      const response = await doFetch(url, {
         headers: { ...HEADERS, Accept: '*/*' },
         signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       })
       if (!response.ok || !response.body) {
         throw new Error(`The card file download returned HTTP ${response.status}`)
       }
-      await pipeline(Readable.fromWeb(response.body), createWriteStream(paths.newCards))
+      await pipeline(Readable.fromWeb(response.body), createWriteStream(path))
+    },
+  }
+
+  const refresh = async () => {
+    const { updatedAt, sets, download } = await source.latest(net)
+    await writeFile(paths.newSets, JSON.stringify(sets))
+
+    if (updatedAt === state.sourceUpdatedAt && (await exists(paths.cards))) {
+      await readSets(paths.newSets)
+      await rename(paths.newSets, paths.sets)
+    } else {
+      log(`Downloading ${source.name}'s card file…${source.downloadNote ?? ''}`)
+      await download(paths.newCards)
       await build(paths.newCards, paths.newSets, updatedAt)
       await rename(paths.newCards, paths.cards)
       await rename(paths.newSets, paths.sets)

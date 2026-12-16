@@ -54,6 +54,8 @@ export interface Printing {
   badges?: string[]
   /** An ordinary version, which the printing grid highlights first. */
   regular?: true
+  /** What the sheet's Details column says, when it isn't made from `faces`. */
+  details?: string
   /** Faces worth describing under the picture (in Magic, a token's). */
   faces?: CardFace[]
   /** More rows for the entry details, such as the border. */

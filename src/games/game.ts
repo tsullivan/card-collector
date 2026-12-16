@@ -10,6 +10,9 @@ import type { SetNumberQuery } from '../lib/parseQuery.ts'
 import type { GameMeta } from './types.ts'
 
 export interface GameText {
+  /** The commands that start the app and refresh its card data, for messages. */
+  devCommand: string
+  dataCommand: string
   /** The search box's accessible name and placeholder. */
   searchLabel: string
   searchPlaceholder: string
@@ -55,6 +58,8 @@ export interface Game extends GameMeta {
   /** The plain one first: it goes without saying on a deck's row. Option/Alt+F cycles in this order. */
   finishes: readonly { id: Finish; label: string }[]
   languages: readonly { code: string; name: string }[]
+  /** A collector number as it's compared, so that "7" finds a printed "007" where a game pads them. */
+  numberKey(num: string): string
   /** A set and collector number typed in the search box, or null for anything else. */
   parseSetNumber(text: string): SetNumberQuery | null
   /** Another set that a number lookup in this one also searches, such as its token set. */

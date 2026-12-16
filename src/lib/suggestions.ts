@@ -155,7 +155,8 @@ export function printingMatches(p: Printing, term: string, sets: SetMap, byName 
   const word = normalize(term)
   // Every printing in a set grid has the same set code, so it can't narrow anything.
   if (!byName && (p.set.startsWith(term) || parent?.startsWith(term))) return true
-  if (p.num.toLowerCase().startsWith(term)) return true
+  const num = p.num.toLowerCase()
+  if (num.startsWith(term) || game.numberKey(num) === game.numberKey(term)) return true
   // "1/1" is power/toughness, not two words of a set name.
   if (!term.includes('/') && word && label.includes(` ${word}`)) return true
   // A printed alternate name, such as Snap's "Kushala Daora's Fury".

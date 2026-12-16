@@ -1,5 +1,5 @@
 /** The same card's versions within one set, such as regular and borderless. */
-import { detailsText, variantBadges } from './cards.ts'
+import { facesText, variantBadges } from './cards.ts'
 import type { CardData } from './data/load.ts'
 import { kindOf } from './data/kinds.ts'
 import { compareNumbers } from './data/lookup.ts'
@@ -27,7 +27,7 @@ export function versionLabel(printing: Printing): string {
   ].join(', ')
   const parts = [`#${printing.num}${special ? ` ${special}` : ''}`]
   // One set can have different tokens with the same name.
-  parts.push(detailsText(printing))
+  parts.push(facesText(printing))
   if (printing.lang !== 'en') parts.push(languageText(printing.lang))
   return parts.filter(Boolean).join(' · ')
 }
