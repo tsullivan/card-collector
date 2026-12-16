@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '@game'
+import type { InfoSection } from '../games/game.ts'
 import type { DeckDescription } from '../hooks/useDeckDescription.ts'
 import { deckStats } from '../lib/deckStats.ts'
 import type { OwnedCard } from '../lib/owned.ts'
@@ -32,21 +33,67 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** A deck's description, value, types, lands and colors. */
+function SectionBody({ section }: { section: InfoSection }) {
+  if (section.type === 'counts') {
+    return (
+      <>
+        <dl className="mt-1">
+          {section.rows.map(({ label, cards }) => (
+            <div key={label} className="flex justify-between border-b border-slate-200 py-1 dark:border-slate-800">
+              <dt>{label}</dt>
+              <dd className="font-semibold tabular-nums">{cards}</dd>
+            </div>
+          ))}
+        </dl>
+        {section.note && <p className="mt-1 text-sm text-muted">{section.note}</p>}
+      </>
+    )
+  }
+  if (section.type === 'groups') {
+    if (!section.groups.length) return <p className="text-sm text-muted">{section.empty}</p>
+    return (
+      <ul className="mt-1">
+        {section.groups.map((group) => (
+          <li key={group.label} className="py-1">
+            <div className="flex justify-between gap-3">
+              <span>{group.label}</span>
+              <span className="font-semibold tabular-nums">{group.cards}</span>
+            </div>
+            <div className="text-sm text-muted">
+              {group.names.map((name) => `${name.cards}× ${name.label}`).join(', ')}
+            </div>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  if (!section.rows.length) return <p className="text-sm text-muted">{section.empty}</p>
+  const most = Math.max(...section.rows.map((r) => r.cards), 1)
+  return (
+    <ul className="mt-1">
+      {section.rows.map((row) => (
+        <li key={row.label} className="grid grid-cols-[9rem_1fr_2.5rem] items-center gap-2 py-1">
+          <span>{row.label}</span>
+          <span aria-hidden="true">
+            <span
+              className="block h-3 rounded-r bg-indigo-600 dark:bg-indigo-400"
+              style={{ width: `${(row.cards / most) * 100}%` }}
+            />
+          </span>
+          <span className="text-right font-semibold tabular-nums">{row.cards}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A deck's description and value, then what the game says it holds. */
 export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onClose }: Props) {
   const stats = useMemo(() => deckStats(cards), [cards])
+  const sections = useMemo(() => game.deckInfo(cards), [cards])
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
-  const types: [string, number][] = [
-    ['Lands', stats.lands],
-    ['Creatures', stats.creatures],
-    ['Artifacts', stats.artifacts],
-    ['Other spells', stats.otherSpells],
-  ]
-  if (stats.tokens) types.push(['Tokens', stats.tokens])
-  if (stats.unknown) types.push(['Not in card data', stats.unknown])
-  const most = Math.max(...stats.colors.map((c) => c.cards), 1)
   const asOf = new Date(pricesUpdatedAt)
 
   return (
@@ -87,60 +134,11 @@ export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onCl
           </p>
         </Section>
 
-        <Section title="Card types">
-          <dl className="mt-1">
-            {types.map(([label, n]) => (
-              <div key={label} className="flex justify-between border-b border-slate-200 py-1 dark:border-slate-800">
-                <dt>{label}</dt>
-                <dd className="font-semibold tabular-nums">{n}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-1 text-sm text-muted">
-            Each card counts once: artifact creatures as creatures, artifact lands as lands.
-          </p>
-        </Section>
-
-        <Section title="Land types">
-          {stats.landTypes.length ? (
-            <ul className="mt-1">
-              {stats.landTypes.map((type) => (
-                <li key={type.label} className="py-1">
-                  <div className="flex justify-between gap-3">
-                    <span>{type.label}</span>
-                    <span className="font-semibold tabular-nums">{type.cards}</span>
-                  </div>
-                  <div className="text-sm text-muted">
-                    {type.names.map((land) => `${land.cards}× ${land.label}`).join(', ')}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">No lands.</p>
-          )}
-        </Section>
-
-        <Section title="Colors of nonland cards">
-          {stats.colors.length ? (
-            <ul className="mt-1">
-              {stats.colors.map((color) => (
-                <li key={color.label} className="grid grid-cols-[9rem_1fr_2.5rem] items-center gap-2 py-1">
-                  <span>{color.label}</span>
-                  <span aria-hidden="true">
-                    <span
-                      className="block h-3 rounded-r bg-indigo-600 dark:bg-indigo-400"
-                      style={{ width: `${(color.cards / most) * 100}%` }}
-                    />
-                  </span>
-                  <span className="text-right font-semibold tabular-nums">{color.cards}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">No nonland cards.</p>
-          )}
-        </Section>
+        {sections.map((section) => (
+          <Section key={section.title} title={section.title}>
+            <SectionBody section={section} />
+          </Section>
+        ))}
       </div>
     </Modal>
   )

@@ -4,6 +4,7 @@
  */
 import type { Finish } from '../lib/data/types.ts'
 import type { SetMap } from '../lib/data/sets.ts'
+import type { OwnedCard } from '../lib/owned.ts'
 import type { SetNumberQuery } from '../lib/parseQuery.ts'
 import type { GameMeta } from './types.ts'
 
@@ -29,6 +30,20 @@ export interface GameText {
   }
 }
 
+export interface Tally {
+  label: string
+  cards: number
+}
+
+/** A part of a deck's info, which the dialog just lays out. */
+export type InfoSection = { title: string } & (
+  | { type: 'counts'; rows: Tally[]; note?: string }
+  /** Counts, each with what makes it up, such as land types and their lands. */
+  | { type: 'groups'; groups: (Tally & { names: Tally[] })[]; empty: string }
+  /** Counts with a bar each, such as colors. */
+  | { type: 'bars'; rows: Tally[]; empty: string }
+)
+
 export interface Game extends GameMeta {
   logo: { url: string; width: number; height: number }
   /** A shape shown faintly behind the page. */
@@ -43,5 +58,7 @@ export interface Game extends GameMeta {
   parseSetNumber(text: string): SetNumberQuery | null
   /** Another set that a number lookup in this one also searches, such as its token set. */
   companionSet(code: string, sets: SetMap): string | undefined
+  /** What a deck holds, after its value. Given every row in the deck. */
+  deckInfo(cards: OwnedCard[]): InfoSection[]
   text: GameText
 }

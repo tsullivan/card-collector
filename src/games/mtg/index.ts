@@ -1,5 +1,6 @@
 /** Magic: The Gathering. */
 import type { Game } from '../game.ts'
+import { deckInfo } from './deckInfo.ts'
 import logoUrl from './logo.svg'
 import watermarkUrl from './mana-symbols.svg'
 import { meta } from './meta.ts'
@@ -41,6 +42,7 @@ export const game: Game = {
     const info = sets.get(`t${code}`)
     return info?.type === 'token' && info.parent === code ? info.code : undefined
   },
+  deckInfo,
   text: {
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
