@@ -5,6 +5,9 @@ a few letters, press Enter, check the printing, and press Enter again. Saving ha
 background. You sign in with Google and choose which spreadsheet the cards go to, so one person or
 several (on the same computer) can each use their own sheet.
 
+The same app also runs as **Card Collector Pokémon**. See [Pokémon](#pokémon). The rest of this
+page describes the Magic one.
+
 ## Setup
 
 Needs Node 26 (`nvm use` reads `.nvmrc`).
@@ -270,7 +273,7 @@ seconds, the printing's details appear in its place.
 
 ## Looking at the interface with fake data (dev only)
 
-`npm run dev:fake` starts a second dev server at `http://localhost:5174` with a pretend Google:
+`npm run dev:fake` (Pokémon: `npm run dev:pokemon:fake`, port 5176) starts a second dev server at `http://localhost:5174` with a pretend Google:
 no sign-in, no real sheets, nothing written anywhere. It uses its own address, so its settings and
 queue stay separate from the real app's. Add `?fake=` with any of these, separated by commas:
 
@@ -290,9 +293,10 @@ pretend "Henry MTG Collection". Fake mode is left out of production builds.
 
 ## Games
 
-Everything about Magic is in `src/games/mtg/`. The rest of the app works for any collectible card
-game and imports the game only as `@game`. The `GAME` environment variable picks the folder
-(`mtg` if unset) for `npm run dev`, `npm run dev:fake`, `npm run data` and `npm run build`.
+Each game has its own folder, `src/games/mtg/` and `src/games/pokemon/`. The rest of the app works
+for any collectible card game and imports the game only as `@game`. The `GAME` environment variable
+picks the folder (`mtg` if unset) for `npm run dev`, `npm run dev:fake`, `npm run data` and
+`npm run build`. The `:pokemon` commands set it for you.
 
 A game's folder holds:
 
@@ -305,8 +309,46 @@ A game's folder holds:
 
 `src/games/types.ts` and `src/games/game.ts` say what each must provide. A printing has the same
 fields for every game, so anything special about a card is worked out in `source.ts` when the index
-is built, not in the app. Only `mtg` exists. For another game, TypeScript still checks against
-`src/games/mtg/` (see `paths` in `tsconfig.app.json`), and the shared tests use Magic's fixtures.
+is built, not in the app. TypeScript checks the shared code against `src/games/mtg/` (see `paths`
+in `tsconfig.app.json`), and the shared tests use Magic's fixtures. Pokémon's own tests are beside
+its code.
+
+### Pokémon
+
+```sh
+npm run dev:pokemon
+```
+
+It opens at <http://localhost:5175>. Before the first sign-in, add that address to the same Google
+Cloud project as Magic:
+
+1. **Google Auth Platform → Clients** → your web client → **Authorized JavaScript origins**: add
+   `http://localhost:5175`.
+2. **APIs & Services → Credentials** → your API key → **Websites**: add `http://localhost:5175/*`.
+
+`.env.local` stays as it is. Then sign in and choose **Create a new sheet**. Keep Pokémon in its own
+spreadsheet: the app won't write into a tab made for Magic, or the other way round.
+
+| Command | What it does |
+|---|---|
+| `npm run dev:pokemon` | Refreshes card data if needed, then starts the app |
+| `npm run data:pokemon` | Refreshes card data only |
+| `npm run dev:pokemon:fake` | Pretend sheets at port 5176 |
+
+**Card data** comes from [TCGCSV](https://tcgcsv.com/docs), a free daily copy of TCGplayer's sets,
+cards, pictures and prices. It's one person's project, not an official TCGplayer service, so it
+could change or stop. A refresh asks for each set in turn (about 450 requests, about a minute), at
+most once a day. Data is kept in `data-cache/pokemon/` and `public/data/pokemon/`.
+
+**Where it differs from Magic:**
+
+- Set and number: `mew 6` and `mew 006/165` both find Scarlet & Violet 151 number 006. Set codes
+  are the ones TCGplayer uses, which mostly match the printed ones.
+- Finishes are Normal, Unlimited, Holo, Unlimited holo, Reverse holo, 1st Edition and 1st Edition
+  holo. A card offers the ones TCGplayer prices, or Normal, Holo and Reverse holo if it prices none.
+- There's no popularity ranking, so names are suggested in alphabetical order.
+- The sheet's `Details` column names the version (`Illustration Rare`, `Master Ball Pattern`).
+- English cards only.
 
 ## Testing sheet failures (dev only)
 
