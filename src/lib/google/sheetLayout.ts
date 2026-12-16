@@ -1,5 +1,6 @@
 /** The sheet's layout and the cell values written into it, shared by every kind of write. */
 import { game } from '../../games/current.ts'
+import type { SheetTime } from './sheetTime.ts'
 
 export type Json = Record<string, unknown>
 
@@ -26,9 +27,12 @@ export const text = (value: string): Json => ({
   userEnteredFormat: { numberFormat: { type: 'TEXT' } },
 })
 export const number = (value: number): Json => ({ userEnteredValue: { numberValue: value } })
-export const date = (serial: number): Json => ({
+/** A date and time, shown with its zone, as in `12/16/2026 17:05:00 "UTC"`. */
+export const date = ({ serial, zone }: SheetTime): Json => ({
   userEnteredValue: { numberValue: serial },
-  userEnteredFormat: { numberFormat: { type: 'DATE_TIME' } },
+  userEnteredFormat: {
+    numberFormat: { type: 'DATE_TIME', pattern: `m/d/yyyy h:mm:ss${zone ? ` "${zone}"` : ''}` },
+  },
 })
 export const CELL_FIELDS = 'userEnteredValue,userEnteredFormat.numberFormat'
 

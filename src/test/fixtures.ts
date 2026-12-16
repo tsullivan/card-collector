@@ -63,6 +63,7 @@ export function deckRow(overrides: Partial<DeckRow> = {}): DeckRow {
     cardUrl: 'https://scryfall.com/card/m10/146',
     imageUrl: 'https://img/m10-146-n.jpg',
     firstAdded: null,
+    firstAddedZone: '',
     lastUpdated: null,
     ...overrides,
   }

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeSheetsApi } from '../../test/fakeSheetsApi.ts'
 import { payload } from '../../test/fixtures.ts'
 import type { EntryPayload, Reply, TransferRequest } from '../sheets/transport.ts'
-import { COLLECTION_COLUMNS, createSheetsApi, sheetSerial } from './sheetsApi.ts'
+import { COLLECTION_COLUMNS, createSheetsApi } from './sheetsApi.ts'
+import { sheetSerial } from './sheetTime.ts'
 
 const BOOK = 'sheet-1'
 const NAME = 0
@@ -171,6 +172,23 @@ describe('saving', () => {
     expect(sheetSerial(NOW, 'UTC')).toBeCloseTo(46355.222789, 5)
     // An unknown zone falls back to UTC rather than failing the save.
     expect(sheetSerial(NOW, 'Nowhere/Land')).toBeCloseTo(46355.222789, 5)
+  })
+
+  test.each([
+    ['America/Phoenix', 'MST'],
+    // What a sheet made by the app is set to.
+    ['Etc/GMT', 'UTC'],
+    ['Nowhere/Land', 'UTC'],
+  ])('every time written to a %s sheet says %s', async (timeZone, zone) => {
+    fake.addBook(BOOK, 'Test sheet', [], timeZone)
+    const api = make()
+    await send(api)
+    await send(api)
+    const pattern = `m/d/yyyy h:mm:ss "${zone}"`
+    const deck = fake.tab(BOOK, 'Collection')!.patterns
+    const log = fake.tab(BOOK, 'Log')!.patterns
+    // First Added, Last Updated, and each Log row's Time.
+    expect([deck['1:14'], deck['1:15'], log['1:1'], log['2:1']]).toEqual([pattern, pattern, pattern, pattern])
   })
 
   test('tab names match without regard to case, and quote marks are handled', async () => {
@@ -494,7 +512,7 @@ describe('reading a deck', () => {
       row: 2, key: 'abc|foil|LP|ja', name: 'Lightning Bolt', kind: 'Card', details: '', set: 'm10',
       setName: 'Magic 2010', collectorNumber: '146', finish: 'foil', condition: 'LP', language: 'ja',
       quantity: 4, priceUsd: '2.5', cardId: 'abc', cardUrl: 'https://scryfall.com/card/m10/146',
-      imageUrl: 'https://img/n.jpg', firstAdded: 46000.5, lastUpdated: 46001.25,
+      imageUrl: 'https://img/n.jpg', firstAdded: 46000.5, firstAddedZone: 'MST', lastUpdated: 46001.25,
     })
   })
 
@@ -660,6 +678,17 @@ describe('transferring', () => {
     expect(bolt.slice(0, 9)).toEqual(['Bolt', 'Card', '', 'm10', 'Magic 2010', '146', 'nonfoil', 'NM', 'en'])
     expect([bolt[PRICE], bolt[14], bolt[KEY]]).toEqual([1.5, 46000, key('bolt')])
     expect(bolt[UPDATED]).toBeCloseTo(sheetSerial(NOW, 'America/Phoenix'))
+  })
+
+  test('a copied row’s dates are each named for what the zone was then', async () => {
+    fake.books.get(MOVES)!.timeZone = 'America/New_York'
+    const bolt = card('Bolt', 'bolt', 2, '146')
+    bolt[14] = sheetSerial(new Date('2026-07-15T12:00:00Z'), 'America/New_York')
+    fake.put(MOVES, 'Box', [COLLECTION_COLUMNS, bolt])
+    await transfer([{ key: key('bolt'), quantity: 1, seen: 2 }])
+    // Added in summer and moved in winter. It's Hit List's third row.
+    const { patterns } = fake.tab(MOVES, 'Hit List')!
+    expect([patterns['2:14'], patterns['2:15']]).toEqual(['m/d/yyyy h:mm:ss "EDT"', 'm/d/yyyy h:mm:ss "EST"'])
   })
 
   test('writes one Log row per moved card, with the source deck’s quantities', async () => {

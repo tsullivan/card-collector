@@ -92,7 +92,9 @@ describe('owned cards', () => {
   test('describes a row and its date', () => {
     const [card] = ownedCards([deckRow({ finish: 'foil', condition: 'LP', quantity: 3 })], data)
     expect(describeOwned(card)).toBe('3× Lightning Bolt (M10 #146, Foil, LP, en)')
-    expect(sheetDateText(46000.75)).toBe(new Date(Date.UTC(2025, 11, 9)).toLocaleDateString(undefined, { timeZone: 'UTC' }))
-    expect(sheetDateText(null)).toBe('')
+    const day = new Date(Date.UTC(2025, 11, 9)).toLocaleDateString(undefined, { timeZone: 'UTC' })
+    expect(sheetDateText(46000.75, 'UTC')).toBe(`${day} UTC`)
+    expect(sheetDateText(46000.75, '')).toBe(day)
+    expect(sheetDateText(null, '')).toBe('')
   })
 })

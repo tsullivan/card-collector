@@ -92,6 +92,8 @@ export interface DeckRow {
   imageUrl: string
   /** Spreadsheet dates (days since 1899-12-30), or null if the cell is empty. */
   firstAdded: number | null
+  /** What the sheet's time zone was called when the card was first added, or ''. */
+  firstAddedZone: string
   lastUpdated: number | null
 }
 

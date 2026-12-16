@@ -91,7 +91,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Condition', conditionText(payload.condition)],
     ['Language', languageText(payload.language)],
     ['Price each, when added', payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'],
-    ['Added', new Date(createdAt).toLocaleString()],
+    ['Added', new Date(createdAt).toLocaleString(undefined, { timeZoneName: 'short' })],
     ['Status', statusText(entry)],
   ]
   // A failed entry's reason is already part of its status.
