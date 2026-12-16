@@ -1,12 +1,17 @@
-# Card Collector MTG
+# Card Collector
 
-A local app for typing a physical Magic: The Gathering collection into a private Google Sheet. Type
+A local app for typing a physical Magic: The Gathering or Pokémon collection into a private Google Sheet. Type
 a few letters, press Enter, check the printing, and press Enter again. Saving happens in the
 background. You sign in with Google and choose which spreadsheet the cards go to, so one person or
 several (on the same computer) can each use their own sheet.
 
-The same app also runs as **Card Collector Pokémon**. See [Pokémon](#pokémon). The rest of this
-page describes the Magic one.
+Each game has its own address, and <http://localhost:5173> lets you choose:
+
+- <http://localhost:5173/mtg>: **Card Collector MTG**
+- <http://localhost:5173/pokemon>: **Card Collector Pokémon**
+
+The two keep separate queues, settings and recent sheets, and can be open in two tabs at once.
+Where this page speaks of Magic's cards, see [Pokémon](#pokémon) for the differences.
 
 ## Setup
 
@@ -17,23 +22,24 @@ npm install
 npm run dev
 ```
 
-The first `npm run dev` downloads Scryfall's daily card file (about 81 MB) and builds the card
-index. Open <http://localhost:5173> in Chrome. The address is fixed, because Google only accepts
+The first `npm run dev` downloads Scryfall's daily card file (about 81 MB) and Pokémon's card data
+(about a minute), and builds both card indexes. Open <http://localhost:5173> in Chrome. The address is fixed, because Google only accepts
 sign-ins from the address you register. Until Google is set up (next section), the app says so.
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Refreshes card data if needed, then starts the app |
-| `npm run data` | Refreshes card data only |
+| `npm run data` | Refreshes card data only. `npm run data -- pokemon` (or `mtg`) does one game |
 | `npm test` | Runs the tests. They never contact Scryfall or Google |
 | `npm run build` | Type-checks and bundles (see the warning below) |
-| `npm run preview` | Serves the built app at <http://localhost:5173>. Stop `npm run dev` first |
+| `npm run preview` | Serves the built app, both games, at <http://localhost:5173>. Stop `npm run dev` first |
 | `npm run lint` | Lints |
 
 ## Card data
 
-`npm run data` runs by hand and before every `npm run dev`. It builds `public/data/mtg/` and keeps
-the downloaded files in `data-cache/mtg/`.
+`npm run data` runs by hand and before every `npm run dev`. For each game it builds
+`public/data/<game>/` and keeps the downloaded files in `data-cache/<game>/`. This section
+describes Magic; see [Pokémon](#pokémon) for the other.
 
 - Within 24 hours of the last successful check, it uses no network.
 - After that, it asks Scryfall for the bulk file list and set list, and downloads the card file
@@ -274,9 +280,10 @@ seconds, the printing's details appear in its place.
 
 ## Looking at the interface with fake data (dev only)
 
-`npm run dev:fake` (Pokémon: `npm run dev:pokemon:fake`, port 5176) starts a second dev server at `http://localhost:5174` with a pretend Google:
+`npm run dev:fake` starts a second dev server at `http://localhost:5174` with a pretend Google:
 no sign-in, no real sheets, nothing written anywhere. It uses its own address, so its settings and
-queue stay separate from the real app's. Add `?fake=` with any of these, separated by commas:
+queue stay separate from the real app's. Add `?fake=` to the landing page or a game's address, such
+as `/pokemon?fake=signedin`, with any of these, separated by commas:
 
 | Value | Effect |
 |---|---|
@@ -287,7 +294,7 @@ queue stay separate from the real app's. Add `?fake=` with any of these, separat
 
 Tim's Collection, Hit List and Night Shift decks hold sample cards from the loaded card data, for
 Trade. One Collection row's printing isn't in the card data, to show how such a row
-looks.
+looks. Pokémon's are its Collection, Charizard ex and Trade Binder.
 
 Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
 pretend "Henry MTG Collection". Fake mode is left out of production builds.
@@ -295,48 +302,30 @@ pretend "Henry MTG Collection". Fake mode is left out of production builds.
 ## Games
 
 Each game has its own folder, `src/games/mtg/` and `src/games/pokemon/`. The rest of the app works
-for any collectible card game and imports the game only as `@game`. The `GAME` environment variable
-picks the folder (`mtg` if unset) for `npm run dev`, `npm run dev:fake`, `npm run data` and
-`npm run build`. The `:pokemon` commands set it for you.
+for any collectible card game. `src/main.tsx` reads the game from the address, loads its folder and
+sets it in `src/games/current.ts`, where shared code reads it. To add a game, add its folder, name
+it in `ids.ts` and `registry.ts`, and give it a link on `src/Landing.tsx` and sample sheets in
+`src/dev/fakeSession.ts`.
 
 A game's folder holds:
 
 | File | What it gives |
 |---|---|
-| `meta.ts` | Name, ports, card source and kinds (Magic: card and token). Read by Node too |
+| `meta.ts` | Name, card source and kinds (Magic: card and token). Read by Node too |
 | `source.ts` | Where the card data comes from, and how each record becomes a printing |
 | `index.ts` | Logo, wording, finishes, languages, set + number form and deck info |
 | `fake.ts` | Sample sheets for `npm run dev:fake` |
 
 `src/games/types.ts` and `src/games/game.ts` say what each must provide. A printing has the same
 fields for every game, so anything special about a card is worked out in `source.ts` when the index
-is built, not in the app. TypeScript checks the shared code against `src/games/mtg/` (see `paths`
-in `tsconfig.app.json`), and the shared tests use Magic's fixtures. Pokémon's own tests are beside
-its code.
+is built, not in the app. The shared tests run as Magic (`src/test/setup.ts`). Pokémon's own tests
+are beside its code.
 
 ### Pokémon
 
-```sh
-npm run dev:pokemon
-```
-
-It opens at <http://localhost:5175>. Before the first sign-in, add that address to the same Google
-Cloud project as Magic:
-
-1. **Google Auth Platform → Clients** → your web client → **Authorized JavaScript origins**: add
-   `http://localhost:5175`.
-2. **APIs & Services → Credentials** → your API key → **Websites**: add `http://localhost:5175/*`.
-
-`.env.local` stays as it is. Then sign in and choose **Create a new sheet**. Keep Pokémon in its own
-spreadsheet: the app won't write into a tab made for Magic, or the other way round.
-
-| Command | What it does |
-|---|---|
-| `npm run dev:pokemon` | Refreshes card data if needed, then starts the app |
-| `npm run data:pokemon` | Refreshes card data only |
-| `npm run dev:pokemon:fake` | Pretend sheets at port 5176 |
-| `npm run build:pokemon` | Type-checks and bundles into `dist/`, replacing a Magic build |
-| `npm run preview:pokemon` | Serves the built app at <http://localhost:5175>. Stop `npm run dev:pokemon` first |
+It's at <http://localhost:5173/pokemon>, and signs in with the same Google setup as Magic. Choose
+**Create a new sheet** the first time. Keep Pokémon in its own spreadsheet: the app won't write into
+a tab made for Magic, or the other way round.
 
 **Card data** comes from [TCGCSV](https://tcgcsv.com/docs), a free daily copy of TCGplayer's sets,
 cards, pictures and prices. It's one person's project, not an official TCGplayer service, so it
