@@ -141,7 +141,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
     ['Language', languageText(card.language)],
     ['Price each, when added', card.priceUsd ? `$${card.priceUsd}` : 'Not recorded'],
   ]
-  if (card.firstAdded !== null) rows.push(['First added', sheetDateText(card.firstAdded)])
+  if (card.firstAdded !== null) rows.push(['First added', sheetDateText(card.firstAdded, card.firstAddedZone)])
   return (
     <>
       {card.printing ? (

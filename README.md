@@ -111,6 +111,8 @@ seven days after they agree to it, so expect to see this screen again about week
   from a click, so it can't be renewed in the background. Pressing Reconnect sends everything that
   was waiting.
 - **Decks are per sheet.** Each sheet has its own deck tabs, deck menu and selected deck.
+- **Times** in a sheet are in the sheet's time zone, and each one says which, such as `UTC` or
+  `MST`. A sheet the app creates is set to UTC. Times written before this was added have no label.
 - A sheet someone else owns must be shared with that account as an **Editor** before it can be
   picked.
 - **If the app can't open a sheet** (deleted, unshared, or not chosen in this account's picker),
@@ -327,6 +329,13 @@ most once a day. Data is kept in `data-cache/pokemon/` and `public/data/pokemon/
 - There's no popularity ranking, so names are suggested in alphabetical order.
 - The sheet's `Details` column names the version (`Illustration Rare`, `Master Ball Pattern`).
 - English cards only.
+
+## Known issues
+
+- **Changing a sheet's time zone** (**File → Settings** in Google Sheets) doesn't convert the times
+  already in it. Their own labels stay right, but the app's **First added** date, and a First Added
+  date copied by a transfer, then name the new zone.
+- **Some Magic promo numbers need the zero.** `prwk a05` finds the card, but `prwk a5` doesn't.
 
 ## Testing sheet failures (dev only)
 

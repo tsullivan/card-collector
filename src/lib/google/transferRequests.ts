@@ -16,6 +16,8 @@ import {
   text,
 } from './sheetLayout.ts'
 import type { Json, Tab } from './sheetLayout.ts'
+import { sheetTimeAt } from './sheetTime.ts'
+import type { SheetTime } from './sheetTime.ts'
 
 /** A row the write changes or deletes, to check afterwards that it still held its card. */
 export interface WrittenRow {
@@ -40,8 +42,10 @@ export interface TransferInput {
   fromRows: unknown[][]
   toRows: unknown[][]
   log: Tab
-  /** Spreadsheet date for First Added on new rows and Last Updated. */
-  clock: number
+  /** Now, for First Added on new rows and Last Updated. */
+  clock: SheetTime
+  /** The sheet's, for naming the zone of a date copied with its row. */
+  timeZone: string
 }
 
 interface Found {
@@ -75,14 +79,14 @@ const nameOf = (cells: unknown[], key: string) => {
 }
 
 /** A new destination row: a copy of the source row, with its own quantity and time. */
-function copyRow(source: unknown[], quantity: number, clock: number): Json[] {
+function copyRow(source: unknown[], quantity: number, clock: SheetTime, timeZone: string): Json[] {
   return COLLECTION_COLUMNS.map((_, i): Json => {
     if (i === COL.quantity) return number(quantity)
     if (i === COL.updated) return date(clock)
     const value = source[i] ?? ''
     if (NUMBER_COLUMNS.includes(i)) {
       if (typeof value !== 'number') return {}
-      return i === COL.added ? date(value) : number(value)
+      return i === COL.added ? date(sheetTimeAt(value, timeZone)) : number(value)
     }
     // Text, as an entry writes it, so `+2 Mace` can't become a formula.
     return text(String(value))
@@ -94,7 +98,8 @@ const refuse = (code: string, message: string): TransferPlan => ({
   reply: { type: 'rejected', code, message },
 })
 
-export function transferRequests({ request, from, to, fromRows, toRows, log, clock }: TransferInput): TransferPlan {
+export function transferRequests(input: TransferInput): TransferPlan {
+  const { request, from, to, fromRows, toRows, log, clock, timeZone } = input
   const { id, moves, undoOf } = request
   const sources = index(fromRows)
   const targets = index(toRows)
@@ -176,7 +181,7 @@ export function transferRequests({ request, from, to, fromRows, toRows, log, clo
       updates.push(cellAt(to, target.row, COL.quantity, number(after)), cellAt(to, target.row, COL.updated, date(clock)))
       written.push({ tab: to, row: target.row, key, deleted: false, copies: target.copies })
     } else {
-      appends.push({ values: copyRow(sources.get(key)!.cells, after, clock) })
+      appends.push({ values: copyRow(sources.get(key)!.cells, after, clock, timeZone) })
     }
   }
   for (const [key, after] of fromNow) {

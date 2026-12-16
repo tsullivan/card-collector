@@ -13,6 +13,8 @@ interface Tab {
   hidden: number[]
   /** The number format given with each cell, by "row:column" (0-based). */
   formats: Record<string, string>
+  /** The number format's pattern, by "row:column", where one was given. */
+  patterns: Record<string, string>
   /** Cell notes, by "row:column" (0-based). */
   notes: Record<string, string>
 }
@@ -68,7 +70,7 @@ export class FakeSheetsApi {
     if (book.tabs.some((t) => t.title.toLowerCase() === title.toLowerCase())) {
       throw new RequestError(400, `A sheet with the name "${title}" already exists.`)
     }
-    const tab: Tab = { sheetId: book.nextId++, title, rows: [], frozen: 0, hidden: [], formats: {}, notes: {} }
+    const tab: Tab = { sheetId: book.nextId++, title, rows: [], frozen: 0, hidden: [], formats: {}, patterns: {}, notes: {} }
     book.tabs.push(tab)
     return tab
   }
@@ -241,8 +243,9 @@ export class FakeSheetsApi {
     while (cells.length <= column) cells.push(null)
     const entered = cell.userEnteredValue as { stringValue?: string; numberValue?: number } | undefined
     cells[column] = entered?.stringValue ?? entered?.numberValue ?? null
-    const format = cell.userEnteredFormat?.numberFormat?.type
-    if (format) tab.formats[`${row}:${column}`] = format
+    const format = cell.userEnteredFormat?.numberFormat
+    if (format?.type) tab.formats[`${row}:${column}`] = format.type
+    if (format?.pattern) tab.patterns[`${row}:${column}`] = format.pattern
   }
 
   private apply(book: Book, request: Record<string, any>): Record<string, unknown> {

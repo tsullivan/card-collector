@@ -34,7 +34,8 @@ function input(moves: [string, number][], fromRows: unknown[][], toRows: unknown
     fromRows,
     toRows,
     log,
-    clock: 46000,
+    clock: { serial: 46000, zone: 'MST' },
+    timeZone: 'America/Phoenix',
   }
 }
 

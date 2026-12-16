@@ -13,6 +13,8 @@
  * the tab meanwhile), and, on a retry, that the entry wasn't applied twice.
  */
 import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
+import { sheetTime, sheetTimeAt } from './sheetTime.ts'
+import type { SheetTime } from './sheetTime.ts'
 import type { Finish } from '../data/types.ts'
 import type {
   DeckDescriptions,
@@ -119,37 +121,6 @@ const quote = (title: string) => `'${title.replace(/'/g, "''")}'`
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const findTab = (book: Book, title: string) =>
   book.tabs.find((t) => t.title === title) ?? book.tabs.find((t) => same(t.title, title))
-
-/** A spreadsheet date: days since 1899-12-30, as the clock reads in the sheet's time zone. */
-export function sheetSerial(date: Date, timeZone: string): number {
-  let parts: Intl.DateTimeFormatPart[]
-  try {
-    parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-    }).formatToParts(date)
-  } catch {
-    parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'UTC',
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-    }).formatToParts(date)
-  }
-  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value)
-  const ms = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
-  return ms / 86_400_000 + 25_569
-}
 
 export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
   const doFetch = deps.fetch ?? ((input, init) => fetch(input, init))
@@ -381,8 +352,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         }
       }
     }
-    const clock = sheetSerial(now(), book.timeZone)
-    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock })
+    const clock = sheetTime(now(), book.timeZone)
+    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock, timeZone: book.timeZone })
     if (!plan.ok) return plan.reply
     const requests = [
       ...(toRows.length ? [] : headerRequests(to, COLLECTION_COLUMNS, COL.key)),
@@ -543,7 +514,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const index = keyColumn.indexOf(key, 1)
     const row = index > 0 ? index + 1 : 0
     const before = row ? Number(column(quantities)[index]) || 0 : 0
-    const clock = sheetSerial(now(), book.timeZone)
+    const clock = sheetTime(now(), book.timeZone)
     const requests: Json[] = []
     if (empty) requests.push(...headerRequests(deck, COLLECTION_COLUMNS, COL.key))
     if (idColumn.length === 0) requests.push(...headerRequests(log, LOG_COLUMNS, null))
@@ -656,7 +627,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     key: string,
     after: number,
     op: 'add' | 'adjust',
-    clock: number,
+    clock: SheetTime,
   ): Json[] {
     if (after === 0) return row ? [deleteRow(deck, row)] : []
     const price = entry.priceUsd === '' ? null : Number(entry.priceUsd)
@@ -673,7 +644,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       entry.cardUrl, entry.imageUrl, clock, clock, key,
     ].map((value, i): Json => {
       if (value === null) return {}
-      if (NUMBER_COLUMNS.includes(i)) return i >= 14 ? date(value as number) : number(value as number)
+      if (typeof value === 'object') return date(value)
+      if (NUMBER_COLUMNS.includes(i)) return number(value as number)
       return text(String(value))
     })
     return [{ appendCells: { sheetId: deck.sheetId, rows: [{ values }], fields: CELL_FIELDS } }]
@@ -715,7 +687,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       }
       const rows = values
         .slice(1)
-        .map((cells, i) => deckRow(cells, i + 2))
+        .map((cells, i) => deckRow(cells, i + 2, book.timeZone))
         .filter((row): row is DeckRow => row !== null)
       return { type: 'ok', deck: tab.title, rows }
     } catch (error) {
@@ -811,13 +783,14 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
 }
 
 /** A deck tab's row, or null for a blank row or one with no cards or no Key. */
-function deckRow(cells: unknown[], row: number): DeckRow | null {
+function deckRow(cells: unknown[], row: number, timeZone: string): DeckRow | null {
   const text = (i: number) => (cells[i] === undefined || cells[i] === null ? '' : String(cells[i]))
   const numberAt = (i: number) => (typeof cells[i] === 'number' ? (cells[i] as number) : null)
   const quantity = Number(cells[COL.quantity]) || 0
   const key = text(COL.key)
   if (!key || quantity <= 0) return null
   const price = numberAt(COL.price)
+  const added = numberAt(COL.added)
   return {
     row,
     key,
@@ -835,7 +808,8 @@ function deckRow(cells: unknown[], row: number): DeckRow | null {
     cardId: text(11),
     cardUrl: text(12),
     imageUrl: text(13),
-    firstAdded: numberAt(COL.added),
+    firstAdded: added,
+    firstAddedZone: added === null ? '' : sheetTimeAt(added, timeZone).zone,
     lastUpdated: numberAt(COL.updated),
   }
 }
