@@ -15,7 +15,7 @@ export interface CardData {
   namesByKey: ReadonlyMap<string, NameEntry>
   sets: SetMap
   bySetNumber: SetNumberIndex
-  /** What each set code lists: its printings, plus tokens from its token sets. */
+  /** What each set code lists: its printings, plus kinds that belong under it, such as tokens. */
   bySet: ReadonlyMap<string, Printing[]>
   sourceUpdatedAt: string
 }

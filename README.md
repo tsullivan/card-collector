@@ -28,7 +28,8 @@ sign-ins from the address you register. Until Google is set up (next section), t
 
 ## Card data
 
-`npm run data` runs by hand and before every `npm run dev`.
+`npm run data` runs by hand and before every `npm run dev`. It builds `public/data/mtg/` and keeps
+the downloaded files in `data-cache/mtg/`.
 
 - Within 24 hours of the last successful check, it uses no network.
 - After that, it asks Scryfall for the bulk file list and set list, and downloads the card file
@@ -44,7 +45,7 @@ The browser makes no requests to `api.scryfall.com`. Searching uses the local in
 from Scryfall's file servers.
 
 If a build is rejected because the card or token count dropped by more than 10% and you know the
-drop is real, delete `data-cache/state.json` and run `npm run data` again.
+drop is real, delete `data-cache/mtg/state.json` and run `npm run data` again.
 
 ## Google sign-in and sheets
 
@@ -286,6 +287,26 @@ looks.
 
 Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
 pretend "Henry MTG Collection". Fake mode is left out of production builds.
+
+## Games
+
+Everything about Magic is in `src/games/mtg/`. The rest of the app works for any collectible card
+game and imports the game only as `@game`. The `GAME` environment variable picks the folder
+(`mtg` if unset) for `npm run dev`, `npm run dev:fake`, `npm run data` and `npm run build`.
+
+A game's folder holds:
+
+| File | What it gives |
+|---|---|
+| `meta.ts` | Name, ports, card source and kinds (Magic: card and token). Read by Node too |
+| `source.ts` | Where the card data comes from, and how each record becomes a printing |
+| `index.ts` | Logo, wording, finishes, languages, set + number form and deck info |
+| `fake.ts` | Sample sheets for `npm run dev:fake` |
+
+`src/games/types.ts` and `src/games/game.ts` say what each must provide. A printing has the same
+fields for every game, so anything special about a card is worked out in `source.ts` when the index
+is built, not in the app. Only `mtg` exists. For another game, TypeScript still checks against
+`src/games/mtg/` (see `paths` in `tsconfig.app.json`), and the shared tests use Magic's fixtures.
 
 ## Testing sheet failures (dev only)
 
