@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { loadCodeGs } from '../../test/fakeAppsScript.ts'
+import { FakeSheetsApi } from '../../test/fakeSheetsApi.ts'
 import { payload } from '../../test/fixtures.ts'
 import { statusText } from '../entryText.ts'
 import { faultyFetch, parseFaults } from '../devFaults.ts'
+import { createSheetsApi } from '../google/sheetsApi.ts'
 import { holdSingleTab } from '../singleTab.ts'
 import { HISTORY_LIMIT, MAX_ATTEMPTS, recentEntries, SETTLE_MS, SheetQueue, STORAGE_KEY } from './queue.ts'
 import type { QueueItem } from './queue.ts'
-import { classifyDecksReply, classifyReply, createDeckLister, createTransport, scriptEntry } from './transport.ts'
 import type { DeckLister, DecksReply, Reply, SendRequest, Transport } from './transport.ts'
 
 beforeEach(() => vi.useFakeTimers())
@@ -45,6 +45,17 @@ function makeQueue(transport: Transport | null, storage = memoryStorage()) {
   return new SheetQueue({ storage, transport, random: () => 1, uuid: () => `q${++ids}` })
 }
 const run = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+/** The app's own way of saving, into a stand-in for Google with two empty sheets. */
+function google() {
+  const fake = new FakeSheetsApi()
+  fake.addBook('sheet-1')
+  fake.addBook('sheet-2')
+  const api = createSheetsApi({ getToken: () => fake.token, fetch: fake.fetch })
+  /** A save that doesn't go through the queue, as from another computer. */
+  const save = (id: string, entry: QueueItem['payload']) =>
+    api.transport({ id, op: 'add', entry }, new AbortController().signal)
+  return { fake, api, save }
+}
 const items = (q: SheetQueue) => q.getSnapshot().items
 const entry = (q: SheetQueue, i = 0) => recentEntries(items(q))[i]
 /** Long enough for every retry. */
@@ -209,15 +220,6 @@ describe('queue', () => {
     expect(items(q)[0]).toMatchObject({ status: 'unknown', needsCheck: true, error: 'Check Moopsy' })
   })
 
-  test('suggests checking the deployment after repeated non-JSON replies', async () => {
-    const s = scripted({ type: 'temporary', message: 'html', nonJson: true })
-    const q = makeQueue(s.transport)
-    q.start()
-    q.add(payload())
-    await run(10_000)
-    expect(q.getSnapshot().nonJsonReplies).toBe(true)
-  })
-
   describe('undo', () => {
     test('never sent: removed without contacting the sheet', async () => {
       const s = scripted(OK)
@@ -329,19 +331,17 @@ describe('queue', () => {
     })
 
     test('a lost reply followed by undo leaves the original quantity', async () => {
-      const gs = loadCodeGs()
-      gs.doPost({ token: 'secret', id: 'before', op: 'add', entry: scriptEntry(payload({ quantity: 4 })) })
-      const sheetFetch = (async (_url: unknown, init?: RequestInit) =>
-        new Response(JSON.stringify(gs.doPost(init!.body as string)))) as typeof fetch
-      const faulty = faultyFetch(sheetFetch, parseFaults('?faults=sheets:lostreplyx1'))
-      const q = makeQueue(createTransport('https://sheet', 'secret', faulty))
+      const { fake, api, save } = google()
+      await save('before', payload({ quantity: 4 }))
+      fake.loseNextBatchReply = true
+      const q = makeQueue(api.transport)
       q.start()
       q.add(payload({ quantity: 2 }))
       await run()
-      expect(gs.rows()[0][9]).toBe(6)
+      expect(fake.rows('sheet-1')[0][9]).toBe(6)
       q.undo(items(q)[0].id)
       await run(EXHAUST)
-      expect(gs.rows()[0][9]).toBe(4)
+      expect(fake.rows('sheet-1')[0][9]).toBe(4)
       expect(entry(q).undo).toBe('undone')
     })
   })
@@ -460,7 +460,7 @@ describe('queue', () => {
     })
   })
 
-  test('sends nothing when the web app URL is missing', async () => {
+  test('sends nothing when Google isn’t set up', async () => {
     const q = makeQueue(null)
     q.start()
     q.add(payload())
@@ -519,15 +519,13 @@ describe('queue', () => {
 })
 
 describe('sheet totals and +1', () => {
-  /** A queue saving into the real Code.gs. `fail` answers the next requests. */
+  /** A queue saving into a sheet. `fail` answers the next requests. */
   function sheetQueue(storage = memoryStorage()) {
-    const gs = loadCodeGs()
-    const real = createTransport('https://sheet', 'secret', (async (_u: unknown, init?: RequestInit) =>
-      new Response(JSON.stringify(gs.doPost(init!.body as string)))) as typeof fetch)
+    const { fake, api } = google()
     const fail: Reply[] = []
-    const q = makeQueue(async (request, signal) => fail.shift() ?? real(request, signal), storage)
+    const q = makeQueue(async (request, signal) => fail.shift() ?? api.transport(request, signal), storage)
     q.start()
-    return { gs, q, fail }
+    return { fake, q, fail }
   }
   const totals = (q: SheetQueue) => recentEntries(items(q)).map((e) => e.sheetTotal)
   const addOne = async (q: SheetQueue, overrides = {}) => {
@@ -536,7 +534,7 @@ describe('sheet totals and +1', () => {
   }
 
   test('only the newest entry for a row shows its total, including after undo', async () => {
-    const { q, gs } = sheetQueue()
+    const { q, fake } = sheetQueue()
     await addOne(q)
     expect(totals(q)).toEqual([1])
     await addOne(q)
@@ -545,7 +543,7 @@ describe('sheet totals and +1', () => {
     await run()
     expect(totals(q)).toEqual([1, null])
     expect(statusText(entry(q))).toBe('undone · sheet total 1')
-    expect(gs.rows()[0][9]).toBe(1)
+    expect(fake.rows('sheet-1')[0][9]).toBe(1)
   })
 
   test('different rows have their own totals', async () => {
@@ -606,10 +604,10 @@ describe('sheet totals and +1', () => {
   })
 
   test('is hidden after a failed undo shows the sheet differs', async () => {
-    const { q, gs } = sheetQueue()
+    const { q, fake } = sheetQueue()
     await addOne(q)
     // The row is deleted by hand, so the undo finds nothing.
-    gs.sheets.get('Collection')!.rows.splice(1)
+    fake.tab('sheet-1', 'Collection')!.rows.splice(1)
     q.undo(entry(q).item.id)
     await run()
     expect(entry(q).undo).toBe('undo_failed')
@@ -654,16 +652,9 @@ describe('sheet totals and +1', () => {
 })
 
 describe('decks', () => {
-  /** The real Code.gs behind the old transport, which knows one sheet. */
   function sheet() {
-    const gs = loadCodeGs()
-    const doFetch = (async (_url: unknown, init?: RequestInit) =>
-      new Response(JSON.stringify(gs.doPost(init!.body as string)))) as typeof fetch
-    return {
-      gs,
-      transport: createTransport('https://sheet', 'secret', doFetch),
-      listDecks: createDeckLister('https://sheet', 'secret', doFetch),
-    }
+    const { fake, api, save } = google()
+    return { fake, save, transport: api.transport, listDecks: api.listDecks }
   }
   function makeDeckQueue(
     transport: Transport,
@@ -678,7 +669,7 @@ describe('decks', () => {
 
   test('learns the deck tabs, then writes each deck to its tab', async () => {
     const s = sheet()
-    s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: scriptEntry(payload({ deck: 'Elves' })) })
+    await s.save('x', payload({ deck: 'Elves' }))
     const q = makeDeckQueue(s.transport, s.listDecks)
     expect(q.getSnapshot().sheetDecks).toBeNull()
     expect((await q.syncDecks())?.type).toBe('ok')
@@ -690,13 +681,13 @@ describe('decks', () => {
     // Saving the first card made the Burn tab.
     expect(q.getSnapshot().sheetDecks).toEqual(['Collection', 'Elves', 'Burn'])
     expect(items(q).map((i) => i.status)).toEqual(['saved', 'saved'])
-    expect(s.gs.rows('Burn')[0][9]).toBe(2)
-    expect(s.gs.rows()).toHaveLength(1)
+    expect(s.fake.rows('sheet-1', 'Burn')[0][9]).toBe(2)
+    expect(s.fake.rows('sheet-1')).toHaveLength(1)
     // An undo goes to the same tab.
     q.undo(items(q)[0].id)
     await run()
-    expect(s.gs.rows('Burn')).toHaveLength(0)
-    expect(s.gs.rows()).toHaveLength(1)
+    expect(s.fake.rows('sheet-1', 'Burn')).toHaveLength(0)
+    expect(s.fake.rows('sheet-1')).toHaveLength(1)
   })
 
   test('entries are not held up while the deck list is slow', async () => {
@@ -717,7 +708,7 @@ describe('decks', () => {
     q.add(payload())
     await run(EXHAUST)
     expect(q.getSnapshot().paused).toBe('bad_token')
-    expect(s.gs.rows()).toHaveLength(0)
+    expect(s.fake.rows('sheet-1')).toHaveLength(0)
   })
 
   test("a manual sync updates the list, reports failures, and doesn't hold up entries", async () => {
@@ -728,7 +719,7 @@ describe('decks', () => {
     )
     q.start()
     await run()
-    s.gs.doPost({ token: 'secret', id: 'x', op: 'add', entry: scriptEntry(burn()) })
+    await s.save('x', burn())
     expect(await q.syncDecks()).toEqual({ type: 'ok', decks: ['Collection', 'Burn'] })
     expect(q.getSnapshot().sheetDecks).toEqual(['Collection', 'Burn'])
 
@@ -924,42 +915,18 @@ describe('decks', () => {
     expect(recentEntries(items(q)).map((e) => e.sheetTotal)).toEqual([3, 2])
   })
 
-  test.each([
-    [200, '{"ok":true,"decks":["Collection","Burn"]}', 'ok'],
-    [200, '{"ok":true,"decks":[1]}', 'temporary'],
-    [200, '{"ok":false,"code":"invalid","retryable":false,"message":"Bad operation"}', 'unsupported'],
-    [200, '{"ok":false,"code":"bad_token","retryable":false}', 'bad_token'],
-    [200, '{"ok":false,"code":"internal","retryable":true}', 'temporary'],
-    [200, '<html>Error</html>', 'temporary'],
-    [503, '', 'temporary'],
-  ])('classifies the deck list reply %s %s', (status, body, type) => {
-    expect(classifyDecksReply(status, body).type).toBe(type)
-  })
 })
 
-describe('replies', () => {
-  test.each([
-    [200, '{"ok":false,"code":"bad_token","retryable":false}', 'bad_token'],
-    [200, '{"ok":false,"code":"needs_check","retryable":false}', 'needs_check'],
-    [200, '{"ok":false,"code":"missing_row","retryable":false}', 'rejected'],
-    [200, '{"ok":false,"code":"invalid","retryable":false}', 'rejected'],
-    [200, '{"ok":false,"code":"busy","retryable":true}', 'temporary'],
-    [200, '<html>Error</html>', 'temporary'],
-    [200, '{"ok":true,"action":"merged","quantity":2}', 'ok'],
-    [200, 'null', 'temporary'],
-    [503, '', 'temporary'],
-  ])('classifies status %s %s', (status, body, type) => {
-    expect(classifyReply(status, body).type).toBe(type)
-  })
-
-  test('posts as text/plain to skip the CORS pre-check', async () => {
-    const calls: RequestInit[] = []
-    const transport = createTransport('https://sheet', 't', (async (_u: unknown, i?: RequestInit) => {
-      calls.push(i!)
-      return new Response('{"ok":true,"action":"appended","quantity":1}')
-    }) as typeof fetch)
-    await transport({ id: '1', op: 'add', entry: payload() }, new AbortController().signal)
-    expect(calls[0].headers).toEqual({ 'Content-Type': 'text/plain;charset=utf-8' })
+describe('fault injection', () => {
+  test('a lost reply still sends the request', async () => {
+    const sent: unknown[] = []
+    const faulty = faultyFetch((async (url: unknown) => {
+      sent.push(url)
+      return new Response('ok')
+    }) as typeof fetch, parseFaults('?faults=sheets:lostreplyx1'))
+    await expect(faulty('https://sheet')).rejects.toThrow('lost reply')
+    expect(sent).toEqual(['https://sheet'])
+    expect(await (await faulty('https://sheet')).text()).toBe('ok')
   })
 
   test('parses fault lists', () => {

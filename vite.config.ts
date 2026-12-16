@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
   // So `npm run preview` serves a build there too. It takes `strictPort` from above.
   preview: { port: 5173 },
   test: {
-    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'apps-script/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     setupFiles: ['src/test/setup.ts'],
   },
 }))

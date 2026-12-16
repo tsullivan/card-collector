@@ -1,6 +1,6 @@
 /**
- * Saves entries through the Google Sheets API, as the signed-in person. It does
- * what apps-script/Code.gs did, with the same sheet layout:
+ * Saves entries through the Google Sheets API, as the signed-in person. The sheet's
+ * layout:
  *
  * - each deck is a tab, `Collection` is the default, and `Log` records every change;
  * - a deck's description is the note on its tab's first header cell, and isn't logged;
@@ -13,7 +13,6 @@
  * the tab meanwhile), and, on a retry, that the entry wasn't applied twice.
  */
 import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
-import { classifyReply } from '../sheets/transport.ts'
 import type { Finish } from '../data/types.ts'
 import type {
   DeckDescriptions,
@@ -24,6 +23,7 @@ import type {
   EntryPayload,
   MoveResult,
   Reply,
+  SheetAction,
   Transferer,
   TransferReply,
   TransferRequest,
@@ -94,6 +94,25 @@ export interface SheetsApi {
   descriptions: DeckDescriptions
   /** A new spreadsheet with the Collection and Log tabs. Throws with a message you can show. */
   createSpreadsheet(title: string): Promise<PickedSheet>
+}
+
+const ACTIONS: SheetAction[] = ['appended', 'merged', 'adjusted', 'deleted']
+
+/** A finished save's result, as the Log tab keeps it: what was done, or why it was refused. */
+function loggedReply(result: string): Reply {
+  let data: { ok?: unknown; action?: unknown; quantity?: unknown; code?: unknown; message?: unknown } | null = null
+  try {
+    data = JSON.parse(result)
+  } catch {
+    // Unreadable, so it's checked by hand.
+  }
+  if (data?.ok === true && ACTIONS.includes(data.action as SheetAction)) {
+    return { type: 'ok', action: data.action as SheetAction, quantity: Number(data.quantity) }
+  }
+  if (data?.ok === false && typeof data.code === 'string') {
+    return { type: 'rejected', code: data.code, message: typeof data.message === 'string' ? data.message : data.code }
+  }
+  return { type: 'needs_check' }
 }
 
 const quote = (title: string) => `'${title.replace(/'/g, "''")}'`
@@ -505,7 +524,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     if (seen > 0) {
       const [[done]] = await batchGet(sheetId, [`${logRef}!H${seen + 1}:I${seen + 1}`], 'ROWS', signal, fresh)
       const [status, result] = done ?? []
-      if (status === 'done' && typeof result === 'string') return classifyReply(200, result)
+      if (status === 'done' && typeof result === 'string') return loggedReply(result)
       return { type: 'needs_check' }
     }
 
