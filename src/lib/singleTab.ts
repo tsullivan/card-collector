@@ -1,5 +1,7 @@
+import { storagePrefix } from '../games/current.ts'
+
 /** Allows one active tab at a time, using an exclusive lock held for the tab's life. */
-export const LOCK_NAME = 'mtg-typeahead.active-tab'
+export const LOCK_NAME = `${storagePrefix()}active-tab`
 
 export interface LockCallbacks {
   /** Another tab holds the lock; this one is waiting. */

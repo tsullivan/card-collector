@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
+import { game } from '../games/current.ts'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
-import { FINISH_LABELS, finishesOf, languageChoices, priceFor, tokenDetails, variantBadges } from '../lib/cards.ts'
+import { finishesOf, finishLabel, languageChoices, priceFor, variantBadges } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
+import { kindOf } from '../lib/data/kinds.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
@@ -57,7 +59,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
   onImageError: () => void
 }) {
   const set = sets?.get(printing.set)
-  const details = tokenDetails(printing)
+  const details = printing.faces ?? []
   return (
     <>
       <PrintingImage
@@ -73,9 +75,9 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
         {set?.name ?? printing.set} · {printing.set.toUpperCase()} #{printing.num}
       </p>
       <div className="mt-1 flex flex-wrap gap-1">
-        {printing.kind === 'token' && (
+        {kindOf(printing.kind).marked && (
           <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-            Token
+            {kindOf(printing.kind).label}
           </span>
         )}
         {variantBadges(printing).map((badge) => (
@@ -88,7 +90,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
         <div key={i} className="mt-2 text-sm">
           <p className="font-medium">
             {details.length > 1 && `${face.name}: `}
-            {[face.pt, face.colors].filter(Boolean).join(' · ')}
+            {[face.stats, face.colors].filter(Boolean).join(' · ')}
           </p>
           {face.text && (
             <p className="whitespace-pre-line text-muted">{face.text}</p>
@@ -134,7 +136,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
   if (!card) return <p className="py-16 text-center text-sm text-muted">{props.emptyText}</p>
   const rows: [string, string][] = [
     ['Quantity', String(card.quantity)],
-    ['Finish', FINISH_LABELS[card.finish] ?? card.finish],
+    ['Finish', finishLabel(card.finish)],
     ['Condition', conditionText(card.condition)],
     ['Language', languageText(card.language)],
     ['Price each, when added', card.priceUsd ? `$${card.priceUsd}` : 'Not recorded'],
@@ -163,9 +165,9 @@ function ReadonlyPanel(props: ReadonlyProps) {
       </dl>
       <p className="mt-3 text-center text-sm text-muted">
         Select cards, then Transfer to move them.{' '}
-        {card.scryfallUrl && (
-          <a className="underline" href={card.scryfallUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
-            Scryfall page
+        {card.cardUrl && (
+          <a className="underline" href={card.cardUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
+            {game.source.name} page
           </a>
         )}
       </p>
@@ -207,7 +209,7 @@ function EntryForm(props: EntryProps) {
   if (!printing || !settings) {
     return (
       <p className="py-16 text-center text-sm text-muted">
-        Search for a card or token to see what Enter will add.
+        {game.text.emptyEntry}
       </p>
     )
   }
@@ -265,7 +267,7 @@ function EntryForm(props: EntryProps) {
       <p className="mt-1 text-center text-sm text-muted">
         Shift+Enter in the grid edits these first.{' '}
         <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
-          Scryfall page
+          {game.source.name} page
         </a>
       </p>
     </div>

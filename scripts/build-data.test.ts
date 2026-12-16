@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { rawCard, rawSets } from '../src/test/fixtures.ts'
+import { rawCard, rawSets } from '../src/games/mtg/fixtures.ts'
+import { source } from '../src/games/mtg/source.ts'
+import { rawGroup, rawPrice, rawProduct } from '../src/games/pokemon/fixtures.ts'
+import { source as pokemon } from '../src/games/pokemon/source.ts'
 import { runBuild } from './build-data.ts'
 
 const lines = (cards: number, tokens: number) =>
@@ -48,6 +51,7 @@ const fakeFetch = (async (input: unknown) => {
 
 const build = () =>
   runBuild({
+    source,
     cacheDir: join(dir, 'cache'),
     outDir: join(dir, 'out'),
     fetch: fakeFetch,
@@ -139,5 +143,84 @@ describe('build script', () => {
     later(2 / 60)
     expect((await build()).ok).toBe(true)
     expect(calls.length).toBeGreaterThan(0)
+  })
+})
+
+describe('a source with a request per set', () => {
+  /** The second set's group ID. Its prices fail while `failures` lasts. */
+  let second: number
+  let failures: number
+  let status: number
+
+  const tcgcsv = (async (input: unknown) => {
+    const url = String(input)
+    calls.push(url)
+    if (url.endsWith('/last-updated.txt')) return new Response('2026-11-28T20:00:00+0000\n')
+    if (url.endsWith('/groups')) {
+      const groups = [rawGroup(), rawGroup({ groupId: second, name: 'SV: Black Bolt', abbreviation: 'BLK' })]
+      return Response.json({ success: true, results: groups })
+    }
+    if (url.endsWith(`/${second}/prices`) && failures-- > 0) return new Response('', { status })
+    const id = url.includes(`/${second}/`) ? 2 : 1
+    return Response.json({ success: true, results: url.endsWith('/products') ? [rawProduct(id)] : [rawPrice(id)] })
+  }) as typeof fetch
+
+  const buildPokemon = () =>
+    runBuild({
+      source: pokemon,
+      cacheDir: join(dir, 'cache'),
+      outDir: join(dir, 'out'),
+      fetch: tcgcsv,
+      now: () => clock,
+      sleep: async () => {},
+      log: () => {},
+      warn: () => {},
+    })
+
+  beforeEach(() => {
+    second = 24000
+    failures = 0
+    status = 503
+  })
+
+  test('downloads every set into one card file', async () => {
+    expect(await buildPokemon()).toMatchObject({ ok: true, downloaded: true, counts: { cards: 2 } })
+    expect(calls).toHaveLength(6)
+    expect(JSON.parse(index())).toMatchObject({
+      sourceUpdatedAt: '2026-11-28T20:00:00.000Z',
+      sets: [{ code: 'mew' }, { code: 'blk' }],
+      printings: [{ id: '1', set: 'mew' }, { id: '2', set: 'blk' }],
+    })
+  })
+
+  test('tries a failed request once more', async () => {
+    failures = 1
+    expect(await buildPokemon()).toMatchObject({ ok: true, downloaded: true, warnings: [] })
+  })
+
+  test('tries again for a set whose ID has 429 in it, as that isn’t a rate limit', async () => {
+    second = 1429
+    failures = 1
+    expect(await buildPokemon()).toMatchObject({ ok: true, downloaded: true, warnings: [] })
+  })
+
+  test('keeps the old index when a set keeps failing, and doesn’t retry a rate limit', async () => {
+    await buildPokemon()
+    const before = index()
+    calls = []
+    later(25)
+    // Unchanged data isn't downloaded again.
+    expect(await buildPokemon()).toMatchObject({ downloaded: false, warnings: [] })
+    expect(calls).toHaveLength(2)
+
+    rmSync(join(dir, 'cache'), { recursive: true })
+    failures = 9
+    status = 429
+    calls = []
+    later(25)
+    const outcome = await buildPokemon()
+    expect(outcome.warnings[0]).toContain('429')
+    expect(calls.filter((c) => c.endsWith('/24000/prices'))).toHaveLength(1)
+    expect(JSON.parse(index()).printings).toEqual(JSON.parse(before).printings)
   })
 })

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:fake": "vite --mode fake --port 5174 --strictPort",
+    "dev:fake": "vite --mode fake",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",

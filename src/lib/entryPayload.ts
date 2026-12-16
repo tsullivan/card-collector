@@ -1,6 +1,7 @@
 /** Builds what gets queued for the sheet. Every way of adding uses this. */
 import { detailsText, priceFor } from './cards.ts'
 import type { Condition } from './cards.ts'
+import { kindOf } from './data/kinds.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Finish, Printing } from './data/types.ts'
 import type { EntryPayload } from './sheets/transport.ts'
@@ -26,9 +27,9 @@ export function buildPayload(
   target: Target,
 ): EntryPayload {
   return {
-    scryfallId: printing.id,
+    cardId: printing.id,
     name: printing.name,
-    kind: printing.kind === 'token' ? 'Token' : 'Card',
+    kind: kindOf(printing.kind).label,
     details: detailsText(printing),
     set: printing.set,
     setName: sets.get(printing.set)?.name ?? '',
@@ -38,7 +39,7 @@ export function buildPayload(
     language: settings.language,
     quantity: settings.qty,
     priceUsd: priceFor(printing, settings.finish),
-    scryfallUrl: printing.url,
+    cardUrl: printing.url,
     imageUrl: printing.images[0]?.normal ?? '',
     deck: target.deck,
     sheetId: target.sheetId,

@@ -1,5 +1,7 @@
 /** Printings of one name, and set + collector number lookup. */
-import { parentCode, tokenSetCodeFor } from './sets.ts'
+import { game } from '../../games/current.ts'
+import { kindOf } from './kinds.ts'
+import { parentCode } from './sets.ts'
 import type { SetMap } from './sets.ts'
 import type { Printing } from './types.ts'
 
@@ -16,7 +18,7 @@ export function comparePrintings(a: Printing, b: Printing): number {
   return compareNumbers(a.num, b.num)
 }
 
-const lookupKey = (set: string, num: string) => `${set.toLowerCase()} ${num.toLowerCase()}`
+const lookupKey = (set: string, num: string) => `${set.toLowerCase()} ${game.numberKey(num.toLowerCase())}`
 
 export type SetNumberIndex = ReadonlyMap<string, Printing[]>
 
@@ -41,7 +43,7 @@ export function buildSetIndex(printings: Printing[], sets: SetMap): Map<string, 
   }
   for (const printing of printings) {
     add(printing.set, printing)
-    const parent = printing.kind === 'token' ? parentCode(printing.set, sets) : undefined
+    const parent = kindOf(printing.kind).underParentSet ? parentCode(printing.set, sets) : undefined
     if (parent && parent !== printing.set) add(parent, printing)
   }
   return index
@@ -57,16 +59,21 @@ export function findById(
   return index.get(lookupKey(set, num))?.find((p) => p.id === id)
 }
 
-/** Exact-case collector number first; otherwise every match ignoring case. */
+/**
+ * Exact-case collector number first; otherwise every match ignoring case. Where a game pads
+ * numbers, "3" and "003" are both exact: one set can print both, on different cards.
+ */
 function findOne(index: SetNumberIndex, set: string, num: string): Printing[] {
   const candidates = index.get(lookupKey(set, num)) ?? []
-  const exact = candidates.filter((p) => p.num === num)
-  return exact.length ? exact : candidates
+  const same = candidates.filter((p) => game.numberKey(p.num) === game.numberKey(num))
+  if (!same.length) return candidates
+  // As typed first.
+  return [...same.filter((p) => p.num === num), ...same.filter((p) => p.num !== num)]
 }
 
 /**
  * Matches for a set + number lookup. For a parent set code, the card comes
- * first and the parent's token with the same number second.
+ * first and, in Magic, the parent's token with the same number second.
  */
 export function findBySetNumber(
   index: SetNumberIndex,
@@ -76,6 +83,6 @@ export function findBySetNumber(
 ): Printing[] {
   const code = set.toLowerCase()
   const direct = findOne(index, code, num)
-  const tokenCode = tokenSetCodeFor(code, sets)
-  return tokenCode ? [...direct, ...findOne(index, tokenCode, num)] : direct
+  const companion = game.companionSet(code, sets)
+  return companion ? [...direct, ...findOne(index, companion, num)] : direct
 }

@@ -4,11 +4,12 @@
  * saved before it's made, so a reload never forgets that something may have reached the sheet,
  * and a retry reuses the id, so the sheet's Log can tell that it already happened.
  */
+import { storagePrefix } from '../games/current.ts'
 import { SETTLE_MS, REQUEST_TIMEOUT_MS } from './sheets/queue.ts'
 import type { Transferer, TransferReply, TransferRequest } from './sheets/transport.ts'
 import type { TransferMove } from './transfer.ts'
 
-export const TRANSFERS_KEY = 'mtg-typeahead.transfers.v1'
+export const TRANSFERS_KEY = `${storagePrefix()}transfers.v1`
 /** Finished transfers kept for the list. */
 export const TRANSFER_LIMIT = 50
 

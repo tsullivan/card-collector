@@ -42,6 +42,7 @@ import {
   deleteRow,
   hasColumns,
   headerRequests,
+  isDeckHeader,
   LOG_COLUMNS,
   LOG_SHEET,
   number,
@@ -353,7 +354,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     if (first > 0) return await loggedTransfer(sheetId, ref(log), first + 1, request, signal, fresh)
 
     for (const [tab, rows] of [[from, fromRows], [to, toRows]] as const) {
-      if (rows.length && !hasColumns(rows[0], COLLECTION_COLUMNS, COL.key)) {
+      if (rows.length && !isDeckHeader(rows[0])) {
         return {
           type: 'rejected',
           code: 'not_a_deck',
@@ -511,7 +512,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     // Collection too: any spreadsheet can be chosen, and its Collection tab may be someone's own.
     const deckHeader = headerRow(deckHead)
     const empty = blank(deckHeader) && keyColumn.length === 0 && column(quantities).length === 0
-    if (!empty && !hasColumns(deckHeader, COLLECTION_COLUMNS, COL.key)) {
+    if (!empty && !isDeckHeader(deckHeader)) {
       return {
         type: 'rejected',
         code: 'not_a_deck',
@@ -519,7 +520,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       }
     }
 
-    const key = [entry.scryfallId, entry.finish, entry.condition, entry.language].join('|')
+    const key = [entry.cardId, entry.finish, entry.condition, entry.language].join('|')
     const index = keyColumn.indexOf(key, 1)
     const row = index > 0 ? index + 1 : 0
     const before = row ? Number(column(quantities)[index]) || 0 : 0
@@ -649,8 +650,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
     const values = [
       entry.name, entry.kind, entry.details, entry.set, entry.setName, entry.collectorNumber,
-      entry.finish, entry.condition, entry.language, after, price, entry.scryfallId,
-      entry.scryfallUrl, entry.imageUrl, clock, clock, key,
+      entry.finish, entry.condition, entry.language, after, price, entry.cardId,
+      entry.cardUrl, entry.imageUrl, clock, clock, key,
     ].map((value, i): Json => {
       if (value === null) return {}
       if (NUMBER_COLUMNS.includes(i)) return i >= 14 ? date(value as number) : number(value as number)
@@ -673,10 +674,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         headers.push(...got.map((rows) => rows[0] ?? []))
       }
       // Only tabs with the app's header row are decks, so other tabs are left alone.
-      const decks = names.filter((_, i) => {
-        const header = headers[i] ?? []
-        return header[0] === COLLECTION_COLUMNS[0] && header[COL.key] === COLLECTION_COLUMNS[COL.key]
-      })
+      const decks = names.filter((_, i) => isDeckHeader(headers[i] ?? []))
       return { type: 'ok', decks: [DEFAULT_DECK, ...decks] }
     } catch (error) {
       return decksFailure(error)
@@ -690,7 +688,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       // A new deck's tab is made with its first card or description.
       if (!tab) return { type: 'ok', deck, rows: [] }
       const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
-      if (values.length && !hasColumns(values[0], COLLECTION_COLUMNS, COL.key)) {
+      if (values.length && !isDeckHeader(values[0])) {
         return {
           type: 'not_a_deck',
           message: `The tab “${tab.title}” holds something else, so it can’t be shown as a deck.`,
@@ -738,7 +736,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         if (!tab) return { type: 'temporary', message: 'The tab isn’t there yet' }
         // As with cards, only a deck or an empty tab is written into.
         const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
-        if (values.length && !hasColumns(values[0], COLLECTION_COLUMNS, COL.key)) {
+        if (values.length && !isDeckHeader(values[0])) {
           return { type: 'not_a_deck', message: `The tab “${tab.title}” holds something else, so it isn’t written to.` }
         }
         const note = {
@@ -815,8 +813,8 @@ function deckRow(cells: unknown[], row: number): DeckRow | null {
     language: text(8),
     quantity,
     priceUsd: price === null ? text(COL.price) : String(price),
-    scryfallId: text(11),
-    scryfallUrl: text(12),
+    cardId: text(11),
+    cardUrl: text(12),
     imageUrl: text(13),
     firstAdded: numberAt(COL.added),
     lastUpdated: numberAt(COL.updated),

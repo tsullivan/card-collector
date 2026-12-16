@@ -1,4 +1,5 @@
 /** Readable wording for Recent Entries and the entry details dialog. */
+import { game } from '../games/current.ts'
 import type { Entry } from './sheets/queue.ts'
 
 export function statusText(entry: Entry): string {
@@ -34,29 +35,8 @@ export function conditionText(code: string): string {
   return name ? `${name} (${code})` : code
 }
 
-const LANGUAGE_NAMES: Record<string, string> = {
-  en: 'English',
-  es: 'Spanish',
-  fr: 'French',
-  de: 'German',
-  it: 'Italian',
-  pt: 'Portuguese',
-  ja: 'Japanese',
-  ko: 'Korean',
-  ru: 'Russian',
-  zhs: 'Simplified Chinese',
-  zht: 'Traditional Chinese',
-  ph: 'Phyrexian',
-}
-
-/** Some printings use codes outside this list; those are shown as they are. */
+/** Some printings use codes outside the game's list; those are shown as they are. */
 export function languageText(code: string): string {
-  const name = LANGUAGE_NAMES[code]
+  const name = game.languages.find((l) => l.code === code)?.name
   return name ? `${name} (${code})` : code
-}
-
-/** `double_faced_token` → `Double faced token`. */
-export function words(code: string): string {
-  const spaced = code.replace(/_/g, ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }

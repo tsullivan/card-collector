@@ -1,6 +1,7 @@
 /** The workspace: header, messages and footer around the current mode. */
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { game } from './games/current.ts'
 import { SearchMode } from './SearchMode.tsx'
 import { Columns } from './components/Columns.tsx'
 import { ModeMenu } from './components/ModeMenu.tsx'
@@ -85,7 +86,7 @@ function QueueBanners({
   }
   if (state.paused === 'not_configured') {
     banners.push({
-      text: 'Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart npm run dev.',
+      text: `Entries are queued but not sent: Google isn’t set up. Add the VITE_GOOGLE_… values to .env.local, then restart npm run dev.`,
     })
   }
   if (state.storageError) {
@@ -275,11 +276,10 @@ export function Workspace({
       )}
       <footer className="pt-2 text-xs text-muted">
         Card data and images from{' '}
-        <a className="underline" href="https://scryfall.com" target="_blank" rel="noreferrer">
-          Scryfall
+        <a className="underline" href={game.source.url} target="_blank" rel="noreferrer">
+          {game.source.name}
         </a>
-        . This app isn’t produced or endorsed by Scryfall. Magic: The Gathering is © Wizards of the
-        Coast.
+        . {game.disclaimer}
       </footer>
       {newDeckOpen && (
         <NewDeckDialog

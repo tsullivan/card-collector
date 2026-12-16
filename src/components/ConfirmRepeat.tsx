@@ -3,8 +3,8 @@ import { usePanelImage } from '../hooks/usePanelImage.ts'
 import {
   defaultFinish,
   defaultLanguage,
-  FINISH_LABELS,
   finishesOf,
+  finishLabel,
   LANGUAGES,
   languageChoices,
 } from '../lib/cards.ts'
@@ -34,7 +34,7 @@ interface Props {
 
 /** Confirms adding one more card, which may differ a little from the original. */
 export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Props) {
-  const [versionId, setVersionId] = useState(original.scryfallId)
+  const [versionId, setVersionId] = useState(original.cardId)
   // What you picked is kept, even while a version can't offer it.
   const [wantedFinish, setWantedFinish] = useState<Finish>(original.finish)
   const [condition, setCondition] = useState(original.condition as Condition)
@@ -49,7 +49,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
 
   const versions = data && printing ? sameSetVersions(data, printing) : []
   const version = versions.find((v) => v.id === versionId) ?? printing
-  const isOriginal = versionId === original.scryfallId
+  const isOriginal = versionId === original.cardId
 
   let finishes: Finish[] = version ? finishesOf(version) : [original.finish]
   // The card data may have changed since; what was added stays on offer.
@@ -139,7 +139,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 >
                   {versions.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {versionLabel(v, data.sets)}
+                      {versionLabel(v)}
                     </option>
                   ))}
                 </select>
@@ -149,7 +149,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 <p>Version</p>
                 <p className="font-medium">
                   {version && data
-                    ? versionLabel(version, data.sets)
+                    ? versionLabel(version)
                     : `#${original.collectorNumber}`}
                 </p>
               </div>
@@ -167,8 +167,8 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
             />
             {finish !== wantedFinish && (
               <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-300">
-                {FINISH_LABELS[wantedFinish]} isn’t available for this version, so{' '}
-                {FINISH_LABELS[finish]} is selected.
+                {finishLabel(wantedFinish)} isn’t available for this version, so{' '}
+                {finishLabel(finish)} is selected.
               </p>
             )}
             <p className="text-sm">

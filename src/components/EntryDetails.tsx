@@ -1,14 +1,14 @@
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { game } from '../games/current.ts'
 import {
-  FINISH_LABELS,
   finishesOf,
+  finishLabel,
   priceFor,
-  tokenDetails,
   variantBadges,
 } from '../lib/cards.ts'
 import type { Printing } from '../lib/data/types.ts'
-import { conditionText, languageText, statusText, words } from '../lib/entryText.ts'
+import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
 import { Modal } from './Modal.tsx'
 
@@ -77,7 +77,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
 
   const close = () => dialogRef.current?.close()
 
-  const faces = printing ? tokenDetails(printing) : []
+  const faces = printing?.faces ?? []
   const badges = printing ? variantBadges(printing) : []
   const images = printing?.images.length
     ? printing.images.map((i) => i.large)
@@ -87,7 +87,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Deck', payload.deck],
     ...(payload.sheetName ? [['Sheet', payload.sheetName] as [string, string]] : []),
     ['Quantity', payload.quantity],
-    ['Finish', FINISH_LABELS[payload.finish]],
+    ['Finish', finishLabel(payload.finish)],
     ['Condition', conditionText(payload.condition)],
     ['Language', languageText(payload.language)],
     ['Price each, when added', payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'],
@@ -101,28 +101,21 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Set', `${payload.setName || 'Unknown set'} (${payload.set.toUpperCase()})`],
     ['Collector number', payload.collectorNumber],
   ]
-  const scryfallRows: [string, ReactNode][] = []
+  const sourceRows: [string, ReactNode][] = []
   if (printing) {
     const prices = finishesOf(printing)
       .map((f) => {
         const price = priceFor(printing, f)
-        return `${FINISH_LABELS[f]} ${price ? `$${price}` : '—'}`
+        return `${finishLabel(f)} ${price ? `$${price}` : '—'}`
       })
       .join(' · ')
-    printingRows.push(
-      ['Printed language', languageText(printing.lang)],
-      ['Layout', words(printing.layout)],
-    )
-    if (printing.border) printingRows.push(['Border', words(printing.border)])
-    if (printing.effects) {
-      printingRows.push(['Frame effects', printing.effects.map(words).join(', ')])
-    }
-    scryfallRows.push(['Released', printing.released], ['Prices in card data', prices])
-    if (printing.kind === 'card' && printing.rank !== undefined) {
-      scryfallRows.push(['EDHREC popularity rank', printing.rank])
+    printingRows.push(['Printed language', languageText(printing.lang)], ...(printing.facts ?? []))
+    sourceRows.push(['Released', printing.released], ['Prices in card data', prices])
+    if (printing.rank !== undefined) {
+      sourceRows.push([game.text.rankLabel, printing.rank])
     }
   } else if (payload.details) {
-    printingRows.push(['Token details', payload.details])
+    printingRows.push([game.text.detailsLabel, payload.details])
   }
 
   return (
@@ -168,7 +161,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
                 <h3 className="font-semibold">{face.name}</h3>
                 <p className="text-sm">{face.typeLine}</p>
                 <p className="text-sm font-medium">
-                  {[face.pt, face.colors].filter(Boolean).join(' · ')}
+                  {[face.stats, face.colors].filter(Boolean).join(' · ')}
                 </p>
                 {face.text && <p className="mt-1 text-sm whitespace-pre-line">{face.text}</p>}
               </section>
@@ -181,14 +174,14 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
                 entry are shown.
               </p>
             )}
-            <Rows title="Scryfall" rows={scryfallRows}>
+            <Rows title={game.source.name} rows={sourceRows}>
               <a
                 className="mt-1 inline-block text-sm underline"
-                href={payload.scryfallUrl}
+                href={payload.cardUrl}
                 target="_blank"
                 rel="noreferrer"
               >
-                Open on Scryfall
+                Open on {game.source.name}
               </a>
             </Rows>
           </div>

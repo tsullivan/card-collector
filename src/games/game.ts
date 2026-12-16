@@ -1,0 +1,92 @@
+/**
+ * Everything that differs between card games, as the app sees it. Shared code reads the page's
+ * game from `current.ts`, and knows nothing else about any game.
+ */
+import type { Condition } from '../lib/cards.ts'
+import type { Finish, Kind } from '../lib/data/types.ts'
+import type { SetMap } from '../lib/data/sets.ts'
+import type { OwnedCard } from '../lib/owned.ts'
+import type { SetNumberQuery } from '../lib/parseQuery.ts'
+import type { GameMeta } from './types.ts'
+
+export interface GameText {
+  /** The search box's accessible name and placeholder. */
+  searchLabel: string
+  searchPlaceholder: string
+  /** The entry panel before anything is picked. */
+  emptyEntry: string
+  /** Placeholders for filtering one name's printings, a whole set, and a deck. */
+  printingFilter: string
+  setFilter: string
+  deckFilter: string
+  /** Heads the sheet's Details, for a printing the card data no longer has. */
+  detailsLabel: string
+  rankLabel: string
+  /** For the keyboard help and placeholders. */
+  examples: {
+    set: string
+    nameInSet: string
+    setNumber: string
+    deckFilter: string
+  }
+}
+
+export interface Tally {
+  label: string
+  cards: number
+}
+
+/** A part of a deck's info, which the dialog just lays out. */
+export type InfoSection = { title: string } & (
+  | { type: 'counts'; rows: Tally[]; note?: string }
+  /** Counts, each with what makes it up, such as land types and their lands. */
+  | { type: 'groups'; groups: (Tally & { names: Tally[] })[]; empty: string }
+  /** Counts with a bar each, such as colors. */
+  | { type: 'bars'; rows: Tally[]; empty: string }
+)
+
+export interface Game extends GameMeta {
+  logo: { url: string; width: number; height: number }
+  /** A shape shown faintly behind the page. */
+  watermarkUrl: string
+  /** Follows the data's credit in the footer. */
+  disclaimer: string
+  defaultSheetName: string
+  /** The plain one first: it goes without saying on a deck's row. Option/Alt+F cycles in this order. */
+  finishes: readonly { id: Finish; label: string }[]
+  languages: readonly { code: string; name: string }[]
+  /** A collector number as it's compared, so that "7" finds a printed "007" where a game pads them. */
+  numberKey(num: string): string
+  /** A set and collector number typed in the search box, or null for anything else. */
+  parseSetNumber(text: string): SetNumberQuery | null
+  /** Another set that a number lookup in this one also searches, such as its token set. */
+  companionSet(code: string, sets: SetMap): string | undefined
+  /** What a deck holds, after its value. Given every row in the deck. */
+  deckInfo(cards: OwnedCard[]): InfoSection[]
+  text: GameText
+}
+
+/** One row of a sample deck, looked up by name in the card data. */
+export interface Sample {
+  name: string
+  qty: number
+  finish?: Finish
+  condition?: Condition
+  language?: string
+  /** The main kind if left out. */
+  kind?: Kind
+}
+
+/** What a game's `fake.ts` gives the pretend Google, which only `npm run dev:fake` uses. */
+export interface FakeData {
+  sheetName: string
+  longSheetName: string
+  /** The sheet the pretend file picker picks. */
+  friendSheetName: string
+  /** Deck tabs: the usual ones, with long names, and many of them. */
+  decks: { usual: string[]; long: string[]; many: string[] }
+  /** A note on a tab's first cell, by tab name. */
+  notes: Record<string, string>
+  /** Cards by tab name, for the tabs that exist. */
+  samples: Record<string, Sample[]>
+}

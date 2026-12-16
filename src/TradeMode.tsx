@@ -1,6 +1,7 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { game } from './games/current.ts'
 import { CardGrid } from './components/CardGrid.tsx'
 import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'
@@ -19,7 +20,7 @@ import { useNameSearch } from './hooks/useNameSearch.ts'
 import { useTransferState } from './hooks/useTransfers.ts'
 import { usePanelImage } from './hooks/usePanelImage.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
-import { FINISH_LABELS, finishesOf } from './lib/cards.ts'
+import { finishesOf, finishLabel } from './lib/cards.ts'
 import type { SetInfo } from './lib/data/types.ts'
 import { sameDeck } from './lib/decks.ts'
 import {
@@ -45,13 +46,13 @@ const ACTION_BUTTON =
   'cursor-pointer rounded-md border border-slate-400 px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-500'
 
 /**
- * The row's own variant, as badges. Nonfoil, NM and English go without saying, and so does
+ * The row's own variant, as badges. The plain finish, NM and English go without saying, and so does
  * the finish of a printing that comes in only one ("Foil only" already says it).
  */
 function rowBadges(card: OwnedCard): string[] {
   const onlyFinish = !!card.printing && finishesOf(card.printing).length === 1
   return [
-    card.finish !== 'nonfoil' && !onlyFinish ? (FINISH_LABELS[card.finish] ?? card.finish) : '',
+    card.finish !== game.finishes[0]!.id && !onlyFinish ? finishLabel(card.finish) : '',
     card.condition !== 'NM' ? card.condition : '',
     card.language !== 'en' ? card.language.toUpperCase() : '',
   ].filter(Boolean)
@@ -410,7 +411,7 @@ export function TradeMode({
         highlightedId={highlighted?.id ?? null}
         filter={filter}
         filterLabel="Filter cards"
-        filterPlaceholder="Filter: set, number, foil, LP"
+        filterPlaceholder={game.text.deckFilter}
         filterRef={filterRef}
         columnsRef={columnsRef}
         emptyText={owned.length ? `No cards in ${deck} match.` : `${deck} has no cards yet.`}
@@ -443,7 +444,7 @@ export function TradeMode({
             active={active}
             open
             label="Search this deck"
-            placeholder={`Find in ${deck}: name, type, set code. Also m10 146`}
+            placeholder={`Find in ${deck}: name, type, set code. Also ${game.text.examples.setNumber}`}
             onChange={(value) => {
               setText(value)
               setActive(-1)

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { FINISH_LABELS } from '../lib/cards.ts'
+import { finishLabel } from '../lib/cards.ts'
 import { sameDeck } from '../lib/decks.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import type { TransferReply } from '../lib/sheets/transport.ts'
@@ -110,7 +110,7 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{card.name}</span>
                   <span className="block truncate text-sm text-muted">
-                    {card.set.toUpperCase()} #{card.collectorNumber} · {FINISH_LABELS[card.finish] ?? card.finish} ·{' '}
+                    {card.set.toUpperCase()} #{card.collectorNumber} · {finishLabel(card.finish)} ·{' '}
                     {card.condition} · {card.language}
                   </span>
                 </span>

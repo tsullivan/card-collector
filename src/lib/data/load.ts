@@ -1,4 +1,5 @@
 /** Fetches, checks and groups the card index. */
+import { game } from '../../games/current.ts'
 import { buildSetIndex, buildSetNumberIndex } from './lookup.ts'
 import type { SetNumberIndex } from './lookup.ts'
 import { groupNames } from './rank.ts'
@@ -7,14 +8,14 @@ import type { SetMap } from './sets.ts'
 import { SCHEMA_VERSION } from './types.ts'
 import type { IndexFile, Printing, SetInfo, StatusFile } from './types.ts'
 
-export const DATA_ERROR_MESSAGE = 'Card data missing or invalid. Run `npm run data`, then reload.'
+export const DATA_ERROR_MESSAGE = `Card data missing or invalid. Run \`npm run data\`, then reload.`
 
 export interface CardData {
   names: NameEntry[]
   namesByKey: ReadonlyMap<string, NameEntry>
   sets: SetMap
   bySetNumber: SetNumberIndex
-  /** What each set code lists: its printings, plus tokens from its token sets. */
+  /** What each set code lists: its printings, plus kinds that belong under it, such as tokens. */
   bySet: ReadonlyMap<string, Printing[]>
   sourceUpdatedAt: string
 }
@@ -55,7 +56,7 @@ function isIndexFile(value: unknown): value is IndexFile {
 
 export async function loadCardData(
   doFetch: typeof fetch = fetch,
-  url = '/data/index.json',
+  url = `/data/${game.id}/index.json`,
 ): Promise<CardData> {
   let parsed: unknown
   try {
@@ -73,7 +74,7 @@ export async function loadCardData(
 /** Time of the last successful check, or null if unknown. */
 export async function loadStatus(
   doFetch: typeof fetch = fetch,
-  url = '/data/status.json',
+  url = `/data/${game.id}/status.json`,
 ): Promise<StatusFile | null> {
   try {
     const response = await doFetch(url, { cache: 'no-store' })

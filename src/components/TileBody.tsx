@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { tokenDetails, variantBadges } from '../lib/cards.ts'
+import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
 
 /** A small badge under a tile, such as "Borderless" or "Foil". */
@@ -20,7 +20,7 @@ interface Props {
 export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
   const image = printing.images[0]
   const badges = [...variantBadges(printing), ...extraBadges]
-  const details = tokenDetails(printing)
+  const details = printing.faces ?? []
   const code = `${printing.set.toUpperCase()} #${printing.num}`
   return (
     <>
@@ -39,7 +39,7 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
             <div key={i}>
               <div className="truncate">
                 {details.length > 1 && `${face.name} `}
-                {[face.pt, face.colors].filter(Boolean).join(' · ')}
+                {[face.stats, face.colors].filter(Boolean).join(' · ')}
               </div>
               {face.text && <div className="truncate italic">{face.text}</div>}
             </div>

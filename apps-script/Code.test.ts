@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { FakeSheet, loadCodeGs } from '../src/test/fakeAppsScript.ts'
 import { payload } from '../src/test/fixtures.ts'
+import { scriptEntry } from '../src/lib/sheets/transport.ts'
 import type { EntryPayload } from '../src/lib/sheets/transport.ts'
 
 const QTY = 9
@@ -10,7 +11,7 @@ const request = (entry: Partial<EntryPayload> = {}, op = 'add', id = `id-${++n}`
   token: 'secret',
   id,
   op,
-  entry: payload(entry),
+  entry: scriptEntry(payload(entry)),
 })
 
 describe('Code.gs', () => {
@@ -157,7 +158,7 @@ describe('Code.gs', () => {
     const gs = loadCodeGs()
     gs.doPost(request())
     gs.sheets.get('Collection')!.ignoreTextFormat = ignored
-    gs.doPost(request({ name: '+2 Mace', scryfallId: 'mace' }))
+    gs.doPost(request({ name: '+2 Mace', cardId: 'mace' }))
     const sheet = gs.sheets.get('Collection')!
     expect(sheet.rows[2][0]).toBe('+2 Mace')
     expect(sheet.formulas.has('3:1')).toBe(false)
@@ -193,7 +194,7 @@ describe('Code.gs', () => {
 
     test('a missing deck means Collection', () => {
       const gs = loadCodeGs()
-      const { deck: _deck, ...entry } = payload()
+      const { deck: _deck, ...entry } = scriptEntry(payload())
       expect(gs.doPost({ token: 'secret', id: 'no-deck', op: 'add', entry }).ok).toBe(true)
       expect(gs.rows()).toHaveLength(1)
     })
@@ -288,7 +289,7 @@ describe('Code.gs', () => {
     const setup = () => {
       const gs = loadCodeGs()
       gs.doPost(request({ deck: 'Box', quantity: 3 }))
-      gs.doPost(request({ deck: 'Box', quantity: 2, name: '+2 Mace', scryfallId: 'mace' }))
+      gs.doPost(request({ deck: 'Box', quantity: 2, name: '+2 Mace', cardId: 'mace' }))
       gs.sheets.get('Box')!.rows[1][FIRST_ADDED] = new Date('2026-11-01T00:00:00Z')
       return gs
     }
@@ -340,7 +341,7 @@ describe('Code.gs', () => {
 
     test('a trade moves cards both ways in one request', () => {
       const gs = setup()
-      gs.doPost(request({ deck: 'Deck', quantity: 4, scryfallId: 'swamp', name: 'Swamp' }))
+      gs.doPost(request({ deck: 'Deck', quantity: 4, cardId: 'swamp', name: 'Swamp' }))
       const reply = gs.doPost(
         transfer([move('Box', 'Deck', 1), move('Deck', 'Box', 4, 'swamp|nonfoil|NM|en')]),
       )
@@ -393,7 +394,7 @@ describe('Code.gs', () => {
       ['the source tab', 'Box'],
     ])('finishes after a crash while writing %s', (_label, crashTab) => {
       const gs = setup()
-      gs.doPost(request({ deck: 'Deck', scryfallId: 'other' }))
+      gs.doPost(request({ deck: 'Deck', cardId: 'other' }))
       gs.sheets.get(crashTab)!.beforeWrite = () => {
         throw new Error('crash')
       }
@@ -412,7 +413,7 @@ describe('Code.gs', () => {
 
     test('asks for a check when a row was changed by hand mid-transfer', () => {
       const gs = setup()
-      gs.doPost(request({ deck: 'Deck', scryfallId: 'other' }))
+      gs.doPost(request({ deck: 'Deck', cardId: 'other' }))
       gs.sheets.get('Deck')!.beforeWrite = () => {
         throw new Error('crash')
       }

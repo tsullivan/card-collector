@@ -1,5 +1,5 @@
 /** The cards in a deck, as Trade shows them. */
-import { FINISH_LABELS } from './cards.ts'
+import { finishLabel } from './cards.ts'
 import { cardDataFrom } from './data/load.ts'
 import type { CardData } from './data/load.ts'
 import { compareNumbers, findById } from './data/lookup.ts'
@@ -34,7 +34,7 @@ export function ownedCards(rows: DeckRow[], data: CardData | null): OwnedCard[] 
       const id = seen.has(row.key) ? `${row.key}@${row.row}` : row.key
       seen.add(row.key)
       const printing =
-        (data && findById(data.bySetNumber, row.set, row.collectorNumber, row.scryfallId)) || null
+        (data && findById(data.bySetNumber, row.set, row.collectorNumber, row.cardId)) || null
       return { ...row, id, printing }
     })
     .sort(compareOwned)
@@ -78,7 +78,7 @@ export function filterOwned(cards: OwnedCard[], filter: string, sets: SetMap | n
     // The sheet's Kind column too, for a row the card data lacks.
     const types = ` ${normalize(card.printing?.type ?? '')} ${normalize(card.kind)}`
     const setName = ` ${normalize(card.setName)}`
-    const finish = (FINISH_LABELS[card.finish] ?? card.finish).toLowerCase()
+    const finish = finishLabel(card.finish).toLowerCase()
     return terms.every((term) => {
       const word = normalize(term)
       if (word && (name.includes(` ${word}`) || types.includes(` ${word}`))) return true
@@ -104,7 +104,7 @@ export function cardCount(cards: OwnedCard[]): number {
 export function describeOwned(card: OwnedCard): string {
   const details = [
     `${card.set.toUpperCase()} #${card.collectorNumber}`,
-    FINISH_LABELS[card.finish] ?? card.finish,
+    finishLabel(card.finish),
     card.condition,
     card.language,
   ]

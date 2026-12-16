@@ -1,0 +1,52 @@
+/** The Pokémon Trading Card Game. */
+import type { Game } from '../game.ts'
+import { deckInfo } from './deckInfo.ts'
+import logoUrl from './logo.svg'
+import { meta } from './meta.ts'
+import watermarkUrl from './watermark.svg'
+
+export const game: Game = {
+  ...meta,
+  logo: { url: logoUrl, width: 920, height: 62 },
+  watermarkUrl,
+  disclaimer:
+    'Prices come by way of TCGCSV. This app isn’t produced or endorsed by TCGplayer or The Pokémon Company. Pokémon is © Nintendo, Creatures Inc. and GAME FREAK inc.',
+  defaultSheetName: 'My Pokémon Collection',
+  // TCGplayer's printings of a card.
+  finishes: [
+    { id: 'normal', label: 'Normal' },
+    { id: 'unlimited', label: 'Unlimited' },
+    { id: 'holo', label: 'Holo' },
+    { id: 'unlimited-holo', label: 'Unlimited holo' },
+    { id: 'reverse', label: 'Reverse holo' },
+    { id: '1st-edition', label: '1st Edition' },
+    { id: '1st-edition-holo', label: '1st Edition holo' },
+  ],
+  languages: [{ code: 'en', name: 'English' }],
+  // Cards print "006" or "6"; either finds the other.
+  numberKey: (num) => num.replace(/^([a-z]*)0+(?=\d)/i, '$1'),
+  // A set code, then a number with a digit: "mew 6", "mew 006/165", "brs tg05", "swshp swsh001".
+  parseSetNumber(text) {
+    const match = /^([a-z0-9-]{2,12})\s+([a-z]{0,5}\d+[a-z]?)(?:\s*\/\s*[a-z0-9-]+)?$/i.exec(text.trim())
+    return match ? { set: match[1]!, num: match[2]! } : null
+  },
+  companionSet: () => undefined,
+  deckInfo,
+  text: {
+    searchLabel: 'Search cards',
+    searchPlaceholder: 'Name, set code, or both. Also mew 6, or 3x pikachu',
+    emptyEntry: 'Search for a card to see what Enter will add.',
+    printingFilter: 'Filter: set or number',
+    setFilter: 'Filter: name or number',
+    deckFilter: 'Filter: set, number, holo, LP',
+    detailsLabel: 'Version',
+    // TCGplayer doesn't rank cards, so this is never shown.
+    rankLabel: 'Popularity rank',
+    examples: {
+      set: 'mew',
+      nameInSet: 'charizard mew',
+      setNumber: 'mew 6',
+      deckFilter: 'pikachu, fire, stage, supporter, mew',
+    },
+  },
+}

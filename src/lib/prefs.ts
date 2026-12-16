@@ -1,5 +1,7 @@
+import { storagePrefix } from '../games/current.ts'
+
 /** Settings that stay between entries and reloads. Storage may be unavailable. */
-const PREFIX = 'mtg-typeahead.'
+const PREFIX = storagePrefix()
 
 export type PrefName =
   | 'condition'

@@ -3,6 +3,7 @@
  * storage, and the attempt count is saved before each request, so a reload
  * never forgets that something may have reached the sheet.
  */
+import { storagePrefix } from '../../games/current.ts'
 import { backoffDelay } from '../backoff.ts'
 import { DEFAULT_DECK, sameDeck } from '../decks.ts'
 import type {
@@ -15,7 +16,7 @@ import type {
   Transport,
 } from './transport.ts'
 
-export const STORAGE_KEY = 'mtg-typeahead.queue.v1'
+export const STORAGE_KEY = `${storagePrefix()}queue.v1`
 export const MAX_ATTEMPTS = 8
 export const REQUEST_TIMEOUT_MS = 30_000
 export const HISTORY_LIMIT = 200
@@ -167,13 +168,14 @@ export class SheetQueue {
       const raw = this.deps.storage.getItem(STORAGE_KEY)
       const stored = raw ? (JSON.parse(raw) as { items?: QueueItem[] }) : null
       this.items = (stored?.items ?? []).map((stored) => {
+        const saved = withCardFields(stored.payload)
         // Saved before decks existed, everything went to Collection. Saved before sheets
         // could be chosen, entries have no sheet, so they can't be sent or undone.
         const payload = {
-          ...stored.payload,
-          deck: stored.payload.deck || DEFAULT_DECK,
-          sheetId: stored.payload.sheetId ?? '',
-          sheetName: stored.payload.sheetName ?? '',
+          ...saved,
+          deck: saved.deck || DEFAULT_DECK,
+          sheetId: saved.sheetId ?? '',
+          sheetName: saved.sheetName ?? '',
         }
         const item = { ...stored, payload }
         // The page closed mid-request, so that request was never answered and may still be running.
@@ -591,6 +593,16 @@ export class SheetQueue {
   }
 }
 
+/** Entries saved before other games were possible named the card's ID and URL after Scryfall. */
+function withCardFields(saved: EntryPayload & { scryfallId?: string; scryfallUrl?: string }): EntryPayload {
+  const { scryfallId, scryfallUrl, ...payload } = saved
+  return {
+    ...payload,
+    cardId: payload.cardId ?? scryfallId ?? '',
+    cardUrl: payload.cardUrl ?? scryfallUrl ?? '',
+  }
+}
+
 function withDeck(decks: string[], deck: string): string[] {
   return decks.some((d) => sameDeck(d, deck)) ? decks : [...decks, deck]
 }
@@ -632,7 +644,7 @@ export function sheetKey(payload: EntryPayload): string {
   return [
     payload.sheetId,
     payload.deck,
-    payload.scryfallId,
+    payload.cardId,
     payload.finish,
     payload.condition,
     payload.language,

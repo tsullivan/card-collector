@@ -1,9 +1,17 @@
-# Card Collector MTG
+# Card Collector
 
-A local app for typing a physical Magic: The Gathering collection into a private Google Sheet. Type
+A local app for typing a physical Magic: The Gathering or Pokémon collection into a private Google Sheet. Type
 a few letters, press Enter, check the printing, and press Enter again. Saving happens in the
 background. You sign in with Google and choose which spreadsheet the cards go to, so one person or
 several (on the same computer) can each use their own sheet.
+
+Each game has its own address, and <http://localhost:5173> lets you choose:
+
+- <http://localhost:5173/mtg>: **Card Collector MTG**
+- <http://localhost:5173/pokemon>: **Card Collector Pokémon**
+
+The two keep separate queues, settings and recent sheets, and can be open in two tabs at once.
+Where this page speaks of Magic's cards, see [Pokémon](#pokémon) for the differences.
 
 ## Setup
 
@@ -14,21 +22,24 @@ npm install
 npm run dev
 ```
 
-The first `npm run dev` downloads Scryfall's daily card file (about 81 MB) and builds the card
-index. Open <http://localhost:5173> in Chrome. The address is fixed, because Google only accepts
+The first `npm run dev` downloads Scryfall's daily card file (about 81 MB) and Pokémon's card data
+(about a minute), and builds both card indexes. Open <http://localhost:5173> in Chrome. The address is fixed, because Google only accepts
 sign-ins from the address you register. Until Google is set up (next section), the app says so.
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Refreshes card data if needed, then starts the app |
-| `npm run data` | Refreshes card data only |
+| `npm run data` | Refreshes card data only. `npm run data -- pokemon` (or `mtg`) does one game |
 | `npm test` | Runs the tests. They never contact Scryfall or Google |
 | `npm run build` | Type-checks and bundles (see the warning below) |
+| `npm run preview` | Serves the built app, both games, at <http://localhost:5173>. Stop `npm run dev` first |
 | `npm run lint` | Lints |
 
 ## Card data
 
-`npm run data` runs by hand and before every `npm run dev`.
+`npm run data` runs by hand and before every `npm run dev`. For each game it builds
+`public/data/<game>/` and keeps the downloaded files in `data-cache/<game>/`. This section
+describes Magic; see [Pokémon](#pokémon) for the other.
 
 - Within 24 hours of the last successful check, it uses no network.
 - After that, it asks Scryfall for the bulk file list and set list, and downloads the card file
@@ -44,7 +55,7 @@ The browser makes no requests to `api.scryfall.com`. Searching uses the local in
 from Scryfall's file servers.
 
 If a build is rejected because the card or token count dropped by more than 10% and you know the
-drop is real, delete `data-cache/state.json` and run `npm run data` again.
+drop is real, delete `data-cache/mtg/state.json` and run `npm run data` again.
 
 ## Google sign-in and sheets
 
@@ -271,7 +282,8 @@ seconds, the printing's details appear in its place.
 
 `npm run dev:fake` starts a second dev server at `http://localhost:5174` with a pretend Google:
 no sign-in, no real sheets, nothing written anywhere. It uses its own address, so its settings and
-queue stay separate from the real app's. Add `?fake=` with any of these, separated by commas:
+queue stay separate from the real app's. Add `?fake=` to the landing page or a game's address, such
+as `/pokemon?fake=signedin`, with any of these, separated by commas:
 
 | Value | Effect |
 |---|---|
@@ -282,10 +294,53 @@ queue stay separate from the real app's. Add `?fake=` with any of these, separat
 
 Tim's Collection, Hit List and Night Shift decks hold sample cards from the loaded card data, for
 Trade. One Collection row's printing isn't in the card data, to show how such a row
-looks.
+looks. Pokémon's are its Collection, Charizard ex and Trade Binder.
 
 Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
 pretend "Henry MTG Collection". Fake mode is left out of production builds.
+
+## Games
+
+Each game has its own folder, `src/games/mtg/` and `src/games/pokemon/`. The rest of the app works
+for any collectible card game. `src/main.tsx` reads the game from the address, loads its folder and
+sets it in `src/games/current.ts`, where shared code reads it. To add a game, add its folder, name
+it in `ids.ts` and `registry.ts`, and give it a link on `src/Landing.tsx` and sample sheets in
+`src/dev/fakeSession.ts`.
+
+A game's folder holds:
+
+| File | What it gives |
+|---|---|
+| `meta.ts` | Name, card source and kinds (Magic: card and token). Read by Node too |
+| `source.ts` | Where the card data comes from, and how each record becomes a printing |
+| `index.ts` | Logo, wording, finishes, languages, set + number form and deck info |
+| `fake.ts` | Sample sheets for `npm run dev:fake` |
+
+`src/games/types.ts` and `src/games/game.ts` say what each must provide. A printing has the same
+fields for every game, so anything special about a card is worked out in `source.ts` when the index
+is built, not in the app. The shared tests run as Magic (`src/test/setup.ts`). Pokémon's own tests
+are beside its code.
+
+### Pokémon
+
+It's at <http://localhost:5173/pokemon>, and signs in with the same Google setup as Magic. Choose
+**Create a new sheet** the first time. Keep Pokémon in its own spreadsheet: the app won't write into
+a tab made for Magic, or the other way round.
+
+**Card data** comes from [TCGCSV](https://tcgcsv.com/docs), a free daily copy of TCGplayer's sets,
+cards, pictures and prices. It's one person's project, not an official TCGplayer service, so it
+could change or stop. A refresh asks for each set in turn (about 450 requests, about a minute), at
+most once a day. Data is kept in `data-cache/pokemon/` and `public/data/pokemon/`.
+
+**Where it differs from Magic:**
+
+- Set and number: `mew 6` and `mew 006/165` both find Scarlet & Violet 151 number 006. Set codes
+  are the ones TCGplayer uses, which mostly match the printed ones.
+- Finishes are Normal, Unlimited, Holo, Unlimited holo, Reverse holo, 1st Edition and 1st Edition
+  holo. A card offers the ones TCGplayer prices, or Normal, Holo and Reverse holo if it prices none.
+- There's no popularity ranking, so names are suggested in alphabetical order.
+- The sheet's `Details` column names the version (`Illustration Rare`, `Master Ball Pattern`).
+- English cards only.
 
 ## Testing sheet failures (dev only)
 
