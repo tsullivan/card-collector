@@ -16,13 +16,14 @@ const charizard = printing(2, 'Charizard ex', { Number: '006/165', Rarity: 'Doub
 const iono = printing(3, 'Iono', { Number: '185/193', Rarity: 'Uncommon', 'Card Type': 'Supporter' })
 const energy = printing(4, 'Fire Energy', { Number: '002', 'Card Type': 'Basic Energy' })
 
-const data = prepareCardData({
+const index = {
   schemaVersion: SCHEMA_VERSION,
   builtAt: '2026-12-15T00:00:00Z',
   sourceUpdatedAt: '2026-12-15T00:00:00Z',
   sets: [{ code: 'mew', name: 'Scarlet & Violet 151', type: 'expansion' }],
   printings: [squirtle, charizard, iono, energy],
-})
+}
+const data = prepareCardData(index)
 
 describe('set and number', () => {
   test('are read as printed on the card', () => {
@@ -39,6 +40,14 @@ describe('set and number', () => {
     }
     expect(suggest(data, 'mew 7').items[0]).toMatchObject({ type: 'lookup', printing: squirtle })
     expect(filterPrintings([squirtle, charizard], '7', data.sets)).toEqual([squirtle])
+  })
+
+  test('find both cards when a set prints "3" and "003", the one typed first', () => {
+    const rowlet = printing(5, 'Rowlet', { Number: '003/064', Rarity: 'Common', 'Card Type': 'Grass', HP: '60', Stage: 'Basic' })
+    const water = printing(6, 'Water Energy', { Number: '3', 'Card Type': 'Basic Energy' })
+    const both = prepareCardData({ ...index, printings: [rowlet, water] })
+    expect(findBySetNumber(both.bySetNumber, both.sets, 'mew', '3')).toEqual([water, rowlet])
+    expect(findBySetNumber(both.bySetNumber, both.sets, 'mew', '003')).toEqual([rowlet, water])
   })
 
   test('match a sheet row’s number to its printing', () => {

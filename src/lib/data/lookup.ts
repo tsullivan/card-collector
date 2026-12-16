@@ -59,11 +59,16 @@ export function findById(
   return index.get(lookupKey(set, num))?.find((p) => p.id === id)
 }
 
-/** Exact-case collector number first; otherwise every match ignoring case. */
+/**
+ * Exact-case collector number first; otherwise every match ignoring case. Where a game pads
+ * numbers, "3" and "003" are both exact: one set can print both, on different cards.
+ */
 function findOne(index: SetNumberIndex, set: string, num: string): Printing[] {
   const candidates = index.get(lookupKey(set, num)) ?? []
-  const exact = candidates.filter((p) => p.num === num)
-  return exact.length ? exact : candidates
+  const same = candidates.filter((p) => game.numberKey(p.num) === game.numberKey(num))
+  if (!same.length) return candidates
+  // As typed first.
+  return [...same.filter((p) => p.num === num), ...same.filter((p) => p.num !== num)]
 }
 
 /**
