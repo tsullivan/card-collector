@@ -94,11 +94,6 @@ function QueueBanners({
       text: 'The save queue can’t use browser storage, so new entries are blocked. Free some space or allow site storage, then try again.',
     })
   }
-  if (state.nonJsonReplies) {
-    banners.push({
-      text: 'Google keeps replying with something unexpected. Check your connection, then reload.',
-    })
-  }
   return banners.map(({ text, action }) => (
     <p key={text} role="status" className="mb-2 rounded-md bg-red-100 px-3 py-2 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
       {text}
@@ -170,8 +165,6 @@ export function Workspace({
       setMessage(parts.join(' · ') || 'Decks are up to date.')
     } else if (reply.type === 'bad_token') {
       setMessage('Your Google sign-in ended. Choose Reconnect.')
-    } else if (reply.type === 'unsupported') {
-      setMessage(`Couldn’t read the sheet: ${reply.message}`)
     } else setMessage(`Couldn’t reach the sheet: ${reply.message}`)
   }
 

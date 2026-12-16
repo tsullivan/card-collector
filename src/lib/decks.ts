@@ -1,7 +1,7 @@
-/** Deck names. Each deck is a sheet tab; the rules match `validDeck_` in Code.gs. */
+/** Deck names. Each deck is a sheet tab. */
 export const DEFAULT_DECK = 'Collection'
 export const MAX_DECK_NAME = 100
-/** The script's own tab, which can't be a deck. */
+/** The app's own tab, which can't be a deck. */
 const RESERVED = 'log'
 
 /** Why a new deck name can't be used, or null if it can. */

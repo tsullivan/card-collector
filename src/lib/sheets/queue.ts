@@ -25,8 +25,6 @@ export const HISTORY_LIMIT = 200
  * running it, and only once it has finished can the Log say whether it was applied.
  */
 export const SETTLE_MS = 90_000
-/** After this many non-JSON replies in a row, suggest checking the deployment. */
-const NON_JSON_HINT_AFTER = 3
 
 export type Status = 'pending' | 'sending' | 'saved' | 'failed' | 'unknown' | 'undone'
 
@@ -74,7 +72,6 @@ export interface QueueState {
   /** Why sending is stopped, if it is. */
   paused: 'bad_token' | 'not_configured' | null
   storageError: boolean
-  nonJsonReplies: boolean
   /**
    * The deck tabs the current sheet last reported, plus any saved to since. Null
    * before it has answered, and after the sheet changes.
@@ -113,7 +110,7 @@ export interface Entry {
 
 export interface QueueDeps {
   storage: Pick<Storage, 'getItem' | 'setItem'>
-  /** Null when the web app URL isn't configured. */
+  /** Null when Google isn't set up. */
   transport: Transport | null
   /** Asked for the deck tabs of the current sheet. */
   listDecks?: DeckLister | null
@@ -136,7 +133,6 @@ export class SheetQueue {
   private paused: QueueState['paused']
   private storageError = false
   private unreadable = false
-  private nonJsonStreak = 0
   private snapshot!: QueueState
   private listeners = new Set<() => void>()
   private running = false
@@ -209,7 +205,6 @@ export class SheetQueue {
       items: this.items.map((item) => ({ ...item })),
       paused: this.paused,
       storageError: this.storageError,
-      nonJsonReplies: this.nonJsonStreak >= NON_JSON_HINT_AFTER,
       sheetDecks: this.sheetDecks,
       deckSheetId: this.sheetId,
       blocked: [...this.blocked].map(([sheetId, { sheetName, message }]) => ({
@@ -510,8 +505,6 @@ export class SheetQueue {
     const item = this.find(id)
     if (!item) return null
     let delay: number | null = null
-    this.nonJsonStreak =
-      reply.type === 'temporary' && reply.nonJson ? this.nonJsonStreak + 1 : 0
     delete item.error
 
     if (reply.type === 'ok') {

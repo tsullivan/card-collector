@@ -111,6 +111,14 @@ describe('saving', () => {
     expect(fake.logRows(BOOK)).toHaveLength(1)
   })
 
+  test('a result the Log can’t show is checked by hand', async () => {
+    const api = make()
+    await send(api, { quantity: 2 }, 'add', 'garbled')
+    fake.tab(BOOK, 'Log')!.rows[1][8] = '<html>'
+    expect(await send(api, { quantity: 2 }, 'add', 'garbled')).toEqual({ type: 'needs_check' })
+    expect(fake.rows(BOOK)[0][QTY]).toBe(2)
+  })
+
   test("a repeated id isn't applied twice", async () => {
     const api = make()
     const first = await send(api, { quantity: 2 }, 'add', 'same')

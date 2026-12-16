@@ -1,7 +1,4 @@
-/**
- * The reply types shared by every way of saving, plus the old Apps Script
- * transport, which is no longer used by the app. It goes when apps-script/ does.
- */
+/** What the app asks of a sheet, and what it gets back. */
 import type { Finish } from '../data/types.ts'
 import type { TransferMove } from '../transfer.ts'
 
@@ -49,7 +46,7 @@ export type Reply =
    * May or may not have been written, unless `notWritten`. Safe to resend.
    * `unanswered` means no reply came at all, so the request may still be running.
    */
-  | { type: 'temporary'; message: string; nonJson?: boolean; notWritten?: boolean; unanswered?: boolean }
+  | { type: 'temporary'; message: string; notWritten?: boolean; unanswered?: boolean }
   /** Refused: nothing was written. */
   | { type: 'rejected'; code: string; message: string }
   /** The sheet may hold the change, and only a person can tell. */
@@ -66,8 +63,6 @@ export type Transport = (request: SendRequest, signal: AbortSignal) => Promise<R
 
 export type DecksReply =
   | { type: 'ok'; decks: string[] }
-  /** The deployed script doesn't know about decks: it needs updating. */
-  | { type: 'unsupported'; message: string }
   | { type: 'temporary'; message: string }
   | { type: 'bad_token' }
 
@@ -155,102 +150,3 @@ export interface MoveResult {
 export type TransferReply = { type: 'ok'; moves: MoveResult[] } | Exclude<Reply, { type: 'ok' }>
 
 export type Transferer = (request: TransferRequest, signal: AbortSignal) => Promise<TransferReply>
-
-const ACTIONS: SheetAction[] = ['appended', 'merged', 'adjusted', 'deleted']
-
-/** Apps Script can't set status codes, so its errors are classified by `code`. */
-export function classifyReply(status: number, body: string): Reply {
-  if (status < 200 || status >= 300) return { type: 'temporary', message: `HTTP ${status}` }
-  let data: {
-    ok?: unknown
-    action?: unknown
-    quantity?: unknown
-    code?: unknown
-    retryable?: unknown
-    message?: unknown
-  }
-  try {
-    data = JSON.parse(body)
-  } catch {
-    return { type: 'temporary', message: 'The reply was not JSON', nonJson: true }
-  }
-  if (data?.ok === true && ACTIONS.includes(data.action as SheetAction)) {
-    return { type: 'ok', action: data.action as SheetAction, quantity: Number(data.quantity) }
-  }
-  if (data?.ok === false && typeof data.code === 'string') {
-    if (data.code === 'bad_token') return { type: 'bad_token' }
-    if (data.code === 'needs_check') return { type: 'needs_check' }
-    const message = typeof data.message === 'string' ? data.message : data.code
-    if (data.retryable === true) {
-      // `busy` means the lock was never taken, so nothing happened.
-      return { type: 'temporary', message, notWritten: data.code === 'busy' }
-    }
-    return { type: 'rejected', code: data.code, message }
-  }
-  return { type: 'temporary', message: 'Unexpected reply' }
-}
-
-export function classifyDecksReply(status: number, body: string): DecksReply {
-  if (status < 200 || status >= 300) return { type: 'temporary', message: `HTTP ${status}` }
-  let data: { ok?: unknown; decks?: unknown }
-  try {
-    data = JSON.parse(body)
-  } catch {
-    return { type: 'temporary', message: 'The reply was not JSON' }
-  }
-  if (
-    data?.ok === true &&
-    Array.isArray(data.decks) &&
-    data.decks.every((d) => typeof d === 'string')
-  ) {
-    return { type: 'ok', decks: data.decks as string[] }
-  }
-  // Classified like any other reply, so only a definite refusal counts as an old script.
-  const reply = classifyReply(status, body)
-  if (reply.type === 'bad_token') return reply
-  if (reply.type === 'rejected') return { type: 'unsupported', message: reply.message }
-  return { type: 'temporary', message: reply.type === 'temporary' ? reply.message : 'Unexpected reply' }
-}
-
-/** POSTs a body to the web app and returns the reply's status and text. */
-async function post(
-  url: string,
-  body: unknown,
-  doFetch: typeof fetch,
-  signal: AbortSignal,
-): Promise<{ status: number; text: string } | { error: string }> {
-  try {
-    const response = await doFetch(url, {
-      method: 'POST',
-      // A "simple" content type avoids a CORS pre-check, which Apps Script can't answer.
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(body),
-      signal,
-    })
-    return { status: response.status, text: await response.text() }
-  } catch (error) {
-    return { error: signal.aborted ? 'Timed out' : `Network error: ${(error as Error).message}` }
-  }
-}
-
-/** Code.gs knows the card's ID and URL by their Scryfall names. */
-export function scriptEntry({ cardId, cardUrl, ...entry }: EntryPayload) {
-  return { ...entry, scryfallId: cardId, scryfallUrl: cardUrl }
-}
-
-export function createTransport(url: string, token: string, doFetch: typeof fetch): Transport {
-  return async ({ id, op, entry }, signal) => {
-    const result = await post(url, { token, id, op, entry: scriptEntry(entry) }, doFetch, signal)
-    if ('error' in result) return { type: 'temporary', message: result.error, unanswered: true }
-    return classifyReply(result.status, result.text)
-  }
-}
-
-/** The old Apps Script lister. It has one sheet, so it ignores the id. */
-export function createDeckLister(url: string, token: string, doFetch: typeof fetch): DeckLister {
-  return async (_sheetId, signal) => {
-    const result = await post(url, { token, op: 'decks' }, doFetch, signal)
-    if ('error' in result) return { type: 'temporary', message: result.error }
-    return classifyDecksReply(result.status, result.text)
-  }
-}

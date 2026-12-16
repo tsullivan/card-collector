@@ -117,20 +117,6 @@ seven days after they agree to it, so expect to see this screen again about week
   its entries wait behind a red banner. Entries for other sheets keep saving. The banner offers
   **Choose from Google Drive…**, **Try again** and **Don't save them**.
 
-### Moving from the Apps Script version
-
-1. Before upgrading, make sure Recent Entries shows everything as saved.
-2. Sign in, then choose your existing sheet. Its rows, hidden `Key` column and `Log` history keep
-   working, so adding to a card you already have still raises that row's quantity.
-3. Entries from before the change have no sheet recorded. They stay in Recent Entries, but can't be
-   undone or repeated from the app. Fix any of those rows in the sheet by hand. Any that were still
-   waiting are marked not saved, so enter them again. One the old version may have saved says to
-   check the sheet instead.
-4. The deck you had selected carries over to the first sheet you open.
-5. In the sheet's Apps Script editor, use **Deploy → Manage deployments → Archive**, so the old web
-   address and token stop working. The script and the app shouldn't both write to one sheet. Then
-   `apps-script/` and the old `VITE_SHEETS_*` settings can be deleted.
-
 > **Note:** the browser holds the access token and the sheet is written by the page itself, so run
 > the app only on your own computer. The API key and client ID aren't secrets, but don't host or
 > share `dist/`: it contains a copy of the card index.
