@@ -182,7 +182,10 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
     if (response.status === 429) {
       state.rateLimitedAt = now().toISOString()
       await saveState()
-      throw new Error(`${source.name} returned 429 (rate limited). Not retrying; pausing API requests for 5 minutes.`)
+      throw Object.assign(
+        new Error(`${source.name} returned 429 (rate limited). Not retrying; pausing API requests for 5 minutes.`),
+        { rateLimited: true },
+      )
     }
     if (!response.ok) throw new Error(`${source.name} ${new URL(url).pathname} returned HTTP ${response.status}`)
     return response

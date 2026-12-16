@@ -31,7 +31,10 @@ export interface KindDef {
   reserved?: number
 }
 
-/** The build script's network. After a 429 reply, it makes no requests for a while. */
+/**
+ * The build script's network. A 429 reply throws an error with `rateLimited: true`, and then it
+ * makes no requests for a while.
+ */
 export interface Net {
   json(url: string): Promise<unknown>
   text(url: string): Promise<string>

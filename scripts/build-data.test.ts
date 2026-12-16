@@ -147,7 +147,8 @@ describe('build script', () => {
 })
 
 describe('a source with a request per set', () => {
-  const groups = [rawGroup(), rawGroup({ groupId: 24000, name: 'SV: Black Bolt', abbreviation: 'BLK' })]
+  /** The second set's group ID. Its prices fail while `failures` lasts. */
+  let second: number
   let failures: number
   let status: number
 
@@ -155,9 +156,12 @@ describe('a source with a request per set', () => {
     const url = String(input)
     calls.push(url)
     if (url.endsWith('/last-updated.txt')) return new Response('2026-11-28T20:00:00+0000\n')
-    if (url.endsWith('/groups')) return Response.json({ success: true, results: groups })
-    if (url.endsWith('/24000/prices') && failures-- > 0) return new Response('', { status })
-    const id = url.includes('/24000/') ? 2 : 1
+    if (url.endsWith('/groups')) {
+      const groups = [rawGroup(), rawGroup({ groupId: second, name: 'SV: Black Bolt', abbreviation: 'BLK' })]
+      return Response.json({ success: true, results: groups })
+    }
+    if (url.endsWith(`/${second}/prices`) && failures-- > 0) return new Response('', { status })
+    const id = url.includes(`/${second}/`) ? 2 : 1
     return Response.json({ success: true, results: url.endsWith('/products') ? [rawProduct(id)] : [rawPrice(id)] })
   }) as typeof fetch
 
@@ -174,6 +178,7 @@ describe('a source with a request per set', () => {
     })
 
   beforeEach(() => {
+    second = 24000
     failures = 0
     status = 503
   })
@@ -189,6 +194,12 @@ describe('a source with a request per set', () => {
   })
 
   test('tries a failed request once more', async () => {
+    failures = 1
+    expect(await buildPokemon()).toMatchObject({ ok: true, downloaded: true, warnings: [] })
+  })
+
+  test('tries again for a set whose ID has 429 in it, as that isn’t a rate limit', async () => {
+    second = 1429
     failures = 1
     expect(await buildPokemon()).toMatchObject({ ok: true, downloaded: true, warnings: [] })
   })

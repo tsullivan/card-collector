@@ -45,7 +45,7 @@ async function download(net: Net, groups: RawGroup[], path: string): Promise<voi
       return await once()
     } catch (error) {
       // One more try, as there are hundreds of requests. Never after a rate limit.
-      if ((error as Error).message.includes('429')) throw error
+      if ((error as { rateLimited?: boolean }).rateLimited) throw error
       await net.sleep(RETRY_MS)
       return once()
     }
