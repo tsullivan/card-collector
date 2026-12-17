@@ -10,6 +10,8 @@ export interface Terms {
   /** The chosen suggestion's key: the printings open in Search, or "Only …" in Trade. */
   pick: string | null
   filter: string
+  /** The card shown in Trade's side panel. Picking one changes the entry, and isn't a step. */
+  card: string | null
 }
 
 export interface View extends Terms {
@@ -17,10 +19,10 @@ export interface View extends Terms {
   deck: string
 }
 
-export const NO_TERMS: Terms = { q: '', pick: null, filter: '' }
+export const NO_TERMS: Terms = { q: '', pick: null, filter: '', card: null }
 
 /** Just the search, from something that holds more. */
-export const termsOf = ({ q, pick, filter }: Terms): Terms => ({ q, pick, filter })
+export const termsOf = ({ q, pick, filter, card }: Terms): Terms => ({ q, pick, filter, card })
 
 /** What the address says. Anything it leaves out is null. */
 export interface LinkedView extends Terms {
@@ -28,7 +30,7 @@ export interface LinkedView extends Terms {
   deck: string | null
 }
 
-const KEYS = ['mode', 'deck', 'q', 'pick', 'filter'] as const
+const KEYS = ['mode', 'deck', 'q', 'pick', 'filter', 'card'] as const
 
 /** Typing with shorter pauses than this changes the same entry, so Back skips whole words. */
 export const PAUSE_MS = 1000
@@ -42,6 +44,7 @@ export function readView(search: string): LinkedView {
     q: params.get('q') ?? '',
     pick: params.get('pick') || null,
     filter: params.get('filter') ?? '',
+    card: params.get('card') || null,
   }
 }
 
@@ -55,6 +58,7 @@ export function urlFor(view: View, href: string): string {
   if (view.q) params.set('q', view.q)
   if (view.pick) params.set('pick', view.pick)
   if (view.filter) params.set('filter', view.filter)
+  if (view.card) params.set('card', view.card)
   return `${url.pathname}?${params}${url.hash}`
 }
 
@@ -106,6 +110,11 @@ export class ViewHistory {
     this.first = false
     if (!changed.length) {
       if (entrySheet() !== this.sheetId) window.history.replaceState(state, '', window.location.href)
+      return
+    }
+    // Picking a card isn't a step: Back from another page shows the card, not a view before it.
+    if (changed.length === 1 && changed[0] === 'card') {
+      window.history.replaceState(state, '', urlFor(view, window.location.href))
       return
     }
     const boxes = changed.filter((key) => key === 'q' || key === 'filter')

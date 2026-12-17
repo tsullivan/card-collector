@@ -16,12 +16,13 @@ function clocked(sheet = 'sheet-1') {
 
 describe('the address', () => {
   test('reads what it holds, and nothing for what it leaves out', () => {
-    expect(readView('?mode=trade&deck=Tim+Deck+A&q=bolt&pick=card%7CLightning+Bolt&filter=m10')).toEqual({
+    expect(readView('?mode=trade&deck=Tim+Deck+A&q=bolt&pick=card%7CLightning+Bolt&filter=m10&card=m10-146%7Cfoil%7CLP%7Cen%408')).toEqual({
       mode: 'trade',
       deck: 'Tim Deck A',
       q: 'bolt',
       pick: 'card|Lightning Bolt',
       filter: 'm10',
+      card: 'm10-146|foil|LP|en@8',
     })
     expect(readView('')).toEqual({ mode: null, deck: null, ...NO_TERMS })
     expect(readView('?mode=view').mode).toBeNull()
@@ -76,6 +77,30 @@ describe('history entries', () => {
     history.show(view({ q: 'bolt m10' }))
     expect(window.history.length).toBe(before + 2)
     expect(readView(window.location.search).q).toBe('bolt m10')
+  })
+
+  test('picking a card changes the entry instead of adding one', () => {
+    const { history } = clocked()
+    history.show(view({ mode: 'trade' }))
+    const before = window.history.length
+    history.show(view({ mode: 'trade', card: 'm10-146|nonfoil|NM|en' }))
+    history.show(view({ mode: 'trade', card: 'm10-50|nonfoil|NM|en' }))
+    expect(window.history.length).toBe(before)
+    expect(readView(window.location.search).card).toBe('m10-50|nonfoil|NM|en')
+    history.show(view({ mode: 'trade', card: 'm10-50|nonfoil|NM|en', filter: 'sh' }))
+    expect(window.history.length).toBe(before + 1)
+  })
+
+  test('picking a card between keystrokes doesn’t end the typing', () => {
+    const { history, wait } = clocked()
+    history.show(view({ mode: 'trade' }))
+    const before = window.history.length
+    history.show(view({ mode: 'trade', q: 'b' }))
+    wait(100)
+    history.show(view({ mode: 'trade', q: 'b', card: 'x' }))
+    wait(100)
+    history.show(view({ mode: 'trade', q: 'bo', card: 'x' }))
+    expect(window.history.length).toBe(before + 1)
   })
 
   test('the filter is typed into apart from search', () => {

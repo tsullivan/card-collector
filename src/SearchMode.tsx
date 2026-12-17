@@ -234,7 +234,7 @@ export function SearchMode({
   const pick = grid?.key ?? pending?.pick ?? null
   const filterText = grid?.filter ?? pending?.filter ?? ''
   useEffect(() => {
-    onTerms({ q: text, pick, filter: filterText })
+    onTerms({ q: text, pick, filter: filterText, card: null })
   }, [text, pick, filterText, onTerms])
 
   useLayoutEffect(() => {

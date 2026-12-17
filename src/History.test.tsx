@@ -99,6 +99,10 @@ const deckTiles = () => within(screen.getByRole('listbox', { name: /^Cards in/ }
 const deckLoaded = () => screen.findByRole('listbox', { name: /^Cards in/ })
 const deckMenu = () => screen.getByRole('combobox', { name: 'Deck' }) as HTMLSelectElement
 const modeButton = () => screen.getByRole('button', { name: /^Mode:/ })
+const highlightedCards = () =>
+  deckTiles()
+    .filter((tile) => tile.className.split(' ').includes('border-indigo-500'))
+    .map((tile) => tile.getAttribute('aria-label'))
 
 async function switchMode(user: ReturnType<typeof userEvent.setup>, to: 'Search' | 'Trade') {
   await user.click(modeButton())
@@ -337,5 +341,47 @@ describe('Trade', () => {
     expect(screen.getByRole('button', { name: /Showing only Shock/ })).toBeTruthy()
     expect(cardsFilter().value).toBe('m10')
     expect(deckTiles()).toHaveLength(1)
+  })
+
+  test('the card in the panel is in the address, and picking one is not a step', async () => {
+    const t = setup({ address: '/?mode=trade&deck=Collection' })
+    await deckLoaded()
+    const before = t.entries()
+    await t.user.click(deckTiles()[0])
+    expect(t.address().card).toBe('m10-146|nonfoil|NM|en')
+    await t.user.click(deckTiles()[1])
+    expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
+    expect(t.entries()).toBe(before)
+  })
+
+  test('Back to a deck shows the card that was in its panel', async () => {
+    const t = setup({ address: '/?mode=trade&deck=Collection' })
+    await deckLoaded()
+    await t.user.click(deckTiles()[1])
+    await t.user.selectOptions(deckMenu(), 'Burn')
+    await deckLoaded()
+    expect(t.address().card).toBeNull()
+
+    await go(-1)
+    await deckLoaded()
+    expect(deckMenu().value).toBe('Collection')
+    expect(highlightedCards()).toEqual([expect.stringContaining('Shock')])
+    expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
+  })
+
+  test('an address shows its card once the deck has been read', async () => {
+    const t = setup({ address: '/?mode=trade&deck=Collection&card=m10-50%7Cnonfoil%7CNM%7Cen' })
+    expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
+    await deckLoaded()
+    expect(highlightedCards()).toEqual([expect.stringContaining('Shock')])
+  })
+
+  test('a card the deck no longer holds leaves the address without stepping', async () => {
+    const t = setup({ address: '/?mode=trade&deck=Collection&card=gone%7Cnonfoil%7CNM%7Cen' })
+    const before = t.entries()
+    await deckLoaded()
+    expect(highlightedCards()).toEqual([])
+    expect(t.address().card).toBeNull()
+    expect(t.entries()).toBe(before)
   })
 })

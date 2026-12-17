@@ -176,7 +176,7 @@ export function TradeMode({
   /** An "Only …" from the address, to show once the deck's cards are there to find it in. */
   const [pendingScope, setPendingScope] = useState(() => pendingFor(startTerms.pick))
   const [filter, setFilter] = useState(startTerms.filter)
-  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const [highlightedId, setHighlightedId] = useState<string | null>(startTerms.card)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [transferOpen, setTransferOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -297,16 +297,19 @@ export function TradeMode({
 
   // Until the "Only …" it names shows, the address keeps it.
   const pick = scope?.key ?? pendingScope?.key ?? null
+  // The card in the panel, which the address keeps too. Until the deck is read there's nothing to
+  // find it in, so the address keeps the one it names.
+  const card = state.status === 'ok' ? (highlighted?.id ?? null) : highlightedId
   useEffect(() => {
-    onTerms({ q: text, pick, filter })
-  }, [text, pick, filter, onTerms])
+    onTerms({ q: text, pick, filter, card })
+  }, [text, pick, filter, card, onTerms])
 
   useLayoutEffect(() => {
     restoreRef.current = (terms: Terms) => {
       setText(terms.q)
       setActive(-1)
       setFilter(terms.filter)
-      setHighlightedId(null)
+      setHighlightedId(terms.card)
       setScope(null)
       setPendingScope(pendingFor(terms.pick))
     }
