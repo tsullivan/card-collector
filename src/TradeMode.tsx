@@ -32,7 +32,7 @@ import {
   ownedCards,
   scopeOf,
 } from './lib/owned.ts'
-import type { OwnedCard, Scope } from './lib/owned.ts'
+import type { CardSearch, OwnedCard, Scope } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
@@ -41,6 +41,7 @@ import type { TransferMove } from './lib/transfer.ts'
 import { suggestionByKey } from './lib/suggestions.ts'
 import { canUndo } from './lib/transferHistory.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
+import { NO_TERMS, urlFor } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
 
 const NO_ROWS: DeckRow[] = []
@@ -135,6 +136,7 @@ export function TradeMode({
   startTerms,
   restoreRef,
   onTerms,
+  onSearchCard,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -158,6 +160,8 @@ export function TradeMode({
   restoreRef: RefObject<(terms: Terms) => void>
   /** Told where the search stands, for the address bar. */
   onTerms: (terms: Terms, replace?: boolean) => void
+  /** Goes to Search with these words typed in, and this suggestion open if there is one. */
+  onSearchCard: (search: CardSearch) => void
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -536,6 +540,11 @@ export function TradeMode({
               onImageLoad={image.onLoad}
               onImageError={image.onError}
               emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
+              search={{
+                href: ({ query, pick }) =>
+                  urlFor({ ...NO_TERMS, mode: 'search', deck, q: query, pick }, window.location.href),
+                onOpen: onSearchCard,
+              }}
             />
             <RecentTransfers
               records={transferState.records}

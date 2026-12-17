@@ -10,7 +10,8 @@ import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
 import { conditionText, languageText } from '../lib/entryText.ts'
-import { sheetDateText } from '../lib/owned.ts'
+import { searchFor, sheetDateText } from '../lib/owned.ts'
+import type { CardSearch } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
@@ -46,6 +47,13 @@ interface ReadonlyProps {
   onImageError: () => void
   /** Shown when there's no card. */
   emptyText: string
+  /** A link to search for the card. Without it, the panel has none. */
+  search?: {
+    /** Where the link goes, so it can open in a new tab. */
+    href: (search: CardSearch) => string
+    /** A plain click: search here instead. */
+    onOpen: (search: CardSearch) => void
+  }
 }
 
 type Props = EntryProps | ReadonlyProps
@@ -130,6 +138,31 @@ function RowSummary({ card }: { card: OwnedCard }) {
   )
 }
 
+/**
+ * Goes to Search with this printing's set and number typed in and its printings open, as after
+ * Enter, so Search shows this version in its side panel.
+ */
+function SearchLink({ card, search }: { card: OwnedCard; search: NonNullable<ReadonlyProps['search']> }) {
+  const target = searchFor(card)
+  return (
+    <p className="mt-3 text-sm">
+      <a
+        className="font-medium underline"
+        href={search.href(target)}
+        onClick={(event) => {
+          // A new tab, window or download keeps the link's own address.
+          if (event.defaultPrevented || event.button !== 0) return
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          search.onOpen(target)
+        }}
+      >
+        Search for {target.query}
+      </a>
+    </p>
+  )
+}
+
 /** What the sheet row holds, as text. */
 function ReadonlyPanel(props: ReadonlyProps) {
   const { card } = props
@@ -163,6 +196,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
           </div>
         ))}
       </dl>
+      {props.search && <SearchLink card={card} search={props.search} />}
       <p className="mt-3 text-center text-sm text-muted">
         Select cards, then Transfer to move them.{' '}
         {card.cardUrl && (

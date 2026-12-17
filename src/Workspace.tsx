@@ -14,6 +14,7 @@ import { useDecks } from './hooks/useDecks.ts'
 import { useQueueState } from './hooks/useQueue.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
 import { sameDeck } from './lib/decks.ts'
+import type { CardSearch } from './lib/owned.ts'
 import { savedMode } from './lib/modes.ts'
 import type { Mode } from './lib/modes.ts'
 import { writePref } from './lib/prefs.ts'
@@ -197,6 +198,14 @@ export function Workspace({
     return () => window.removeEventListener('popstate', listener)
   }, [])
 
+  /** From a card in Trade: Search, with these words typed in and the card's printings open. */
+  const searchCard = ({ query, pick }: CardSearch) => {
+    setMode('search')
+    writePref('mode', 'search')
+    setMessage('')
+    setStartTerms({ ...NO_TERMS, q: query, pick })
+  }
+
   const selectDeck = (deck: string) => {
     decks.select(deck)
     // Trade shows the deck afresh, without the last one's search.
@@ -323,6 +332,7 @@ export function Workspace({
           startTerms={startTerms}
           restoreRef={restoreRef}
           onTerms={showTerms}
+          onSearchCard={searchCard}
           dialogOpen={newDeckOpen || newSheetOpen}
           onMessage={setMessage}
           onToggleHelp={() => setHelpOpen((o) => !o)}

@@ -1,8 +1,10 @@
 /** The cards in a deck, as Trade shows them. */
+import { game } from '../games/current.ts'
 import { finishLabel } from './cards.ts'
 import { cardDataFrom } from './data/load.ts'
 import type { CardData } from './data/load.ts'
 import { compareNumbers, findById } from './data/lookup.ts'
+import { namesOf } from './data/kinds.ts'
 import { normalize } from './data/rank.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
@@ -45,6 +47,33 @@ export function ownedCardData(data: CardData, cards: OwnedCard[]): CardData {
   const printings = new Map<string, Printing>()
   for (const card of cards) if (card.printing) printings.set(card.printing.id, card.printing)
   return cardDataFrom([...printings.values()], data.sets.values(), data.sourceUpdatedAt)
+}
+
+/** Where a card's link to Search goes. */
+export interface CardSearch {
+  /** The words typed in the search box. */
+  query: string
+  /** The suggestion to open straight away, as if Enter were pressed. Null: just the words. */
+  pick: string | null
+}
+
+/**
+ * How to search for a card: its own printing, by set and number ("SLD 2587"), opened at once, so
+ * Search shows that version, active in its side panel, and not whichever one it would offer first
+ * for the name. A row the card data lacks, or a set or number the search box can't read, is
+ * searched by name, which Search lists but doesn't open.
+ */
+export function searchFor(card: OwnedCard): CardSearch {
+  const { printing } = card
+  if (printing) {
+    const query = `${printing.set.toUpperCase()} ${printing.num}`
+    const parsed = game.parseSetNumber(query)
+    if (parsed && parsed.set.toLowerCase() === printing.set && parsed.num === printing.num) {
+      return { query, pick: `id|${printing.id}` }
+    }
+  }
+  // The name Search lists it under: a token's first face, otherwise its full name.
+  return { query: (printing && namesOf(printing)[0]) || card.name, pick: null }
 }
 
 /** What an accepted search narrows the list to. */
