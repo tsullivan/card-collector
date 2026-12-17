@@ -1,5 +1,5 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { game } from './games/current.ts'
 import { CardGrid } from './components/CardGrid.tsx'
@@ -13,6 +13,7 @@ import { SearchBar } from './components/SearchBar.tsx'
 import { TileBadge, TileBody } from './components/TileBody.tsx'
 import { TransferDialog } from './components/TransferDialog.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
+import type { CardData } from './lib/data/load.ts'
 import { useDeckDescription } from './hooks/useDeckDescription.ts'
 import { useDeckRows } from './hooks/useDeckRows.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
@@ -37,10 +38,21 @@ import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
+import { suggestionByKey } from './lib/suggestions.ts'
 import { canUndo } from './lib/transferHistory.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
+import type { Terms } from './lib/viewHistory.ts'
 
 const NO_ROWS: DeckRow[] = []
+
+/** An "Only …" the address names, not shown yet. */
+interface PendingScope {
+  key: string
+  /** The deck's card data that didn't have it. */
+  tried?: CardData
+}
+
+const pendingFor = (key: string | null): PendingScope | null => (key ? { key } : null)
 
 const ACTION_BUTTON =
   'cursor-pointer rounded-md border border-slate-400 px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-500'
@@ -120,6 +132,9 @@ export function TradeMode({
   descriptions,
   transfers,
   focusTypingRef,
+  startTerms,
+  restoreRef,
+  onTerms,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -137,6 +152,12 @@ export function TradeMode({
   transfers: TransferHistory | null
   /** Set to this mode's way of sending typing back to its search box. */
   focusTypingRef: RefObject<() => void>
+  /** The search to show first, such as one from the address. */
+  startTerms: Terms
+  /** Set to this mode's way of showing a search from Back or Forward. */
+  restoreRef: RefObject<(terms: Terms) => void>
+  /** Told where the search stands, for the address bar. */
+  onTerms: (terms: Terms, replace?: boolean) => void
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -148,11 +169,13 @@ export function TradeMode({
   const owned = useMemo(() => ownedCards(rows, data), [rows, data])
   const ownedData = useMemo(() => (data && state.status === 'ok' ? ownedCardData(data, owned) : null), [data, owned, state.status])
 
-  const [text, setText] = useState('')
+  const [text, setText] = useState(startTerms.q)
   // No suggestion is chosen until the arrow keys pick one, so Enter keeps what the words show.
   const [active, setActive] = useState(-1)
   const [scope, setScope] = useState<Scope | null>(null)
-  const [filter, setFilter] = useState('')
+  /** An "Only …" from the address, to show once the deck's cards are there to find it in. */
+  const [pendingScope, setPendingScope] = useState(() => pendingFor(startTerms.pick))
+  const [filter, setFilter] = useState(startTerms.filter)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [transferOpen, setTransferOpen] = useState(false)
@@ -261,6 +284,34 @@ export function TradeMode({
     void transfers.retry(id)?.then((reply) => settled(record, `Moved ${transferText(cards, record.from, record.to)}.`, reply))
   }
 
+  if (pendingScope && ownedData && pendingScope.tried !== ownedData) {
+    const suggestion = suggestionByKey(ownedData, pendingScope.key)
+    if (suggestion) {
+      setPendingScope(null)
+      setScope(scopeOf(suggestion))
+    } else {
+      // Kept, so the address doesn't change by itself: that would end Forward.
+      setPendingScope({ ...pendingScope, tried: ownedData })
+    }
+  }
+
+  // Until the "Only …" it names shows, the address keeps it.
+  const pick = scope?.key ?? pendingScope?.key ?? null
+  useEffect(() => {
+    onTerms({ q: text, pick, filter })
+  }, [text, pick, filter, onTerms])
+
+  useLayoutEffect(() => {
+    restoreRef.current = (terms: Terms) => {
+      setText(terms.q)
+      setActive(-1)
+      setFilter(terms.filter)
+      setHighlightedId(null)
+      setScope(null)
+      setPendingScope(pendingFor(terms.pick))
+    }
+  })
+
   const focusSearch = () => searchRef.current?.focus()
   /** Where typing goes: the filter once the deck is showing, otherwise search. */
   const focusTyping = () => (filterRef.current ?? searchRef.current)?.focus()
@@ -277,6 +328,7 @@ export function TradeMode({
 
   const clearScope = () => {
     setScope(null)
+    setPendingScope(null)
     setHighlightedId(null)
   }
 
@@ -452,6 +504,7 @@ export function TradeMode({
             onActiveChange={setActive}
             onAccept={(suggestion) => {
               setScope(scopeOf(suggestion))
+              setPendingScope(null)
               setText('')
               setActive(-1)
               setFilter('')

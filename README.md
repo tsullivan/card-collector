@@ -211,6 +211,20 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
   - The list doesn't update by itself after you add cards. Choose **Refresh**. While entries for the
     deck are still saving, the list header says so.
 
+### Back and Forward
+
+The address holds the mode, the deck and the search: the search box's words, the printings or
+"Only …" chosen from it, and the filter, such as
+`/mtg?mode=trade&deck=Burn&q=bolt&filter=foil`. The browser's Back and Forward buttons step through
+them, and a reload or a bookmark opens the same view.
+
+- Switching modes, choosing a deck, choosing a suggestion and emptying a box each make a step.
+- Typing makes one step per word or term: keys pressed less than a second apart change the same step.
+- An address's deck is shown at once, even in a browser that has never listed it. Once the sheet's
+  tabs arrive, a deck the sheet doesn't have goes back to the usual one, with a message, and is never
+  saved, so a mistyped name makes no deck. A step made for another sheet keeps the deck you have.
+- An address's printings, or its "Only …", open once the card data or the deck has loaded.
+
 ### Moving cards between decks
 
 In **Trade**, check the cards, choose **Transfer…**, pick the deck to move them to and

@@ -1,5 +1,5 @@
 /** The workspace: header, messages and footer around the current mode. */
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { game } from './games/current.ts'
 import { SearchMode } from './SearchMode.tsx'
@@ -13,6 +13,7 @@ import type { Connection } from './hooks/useConnection.ts'
 import { useDecks } from './hooks/useDecks.ts'
 import { useQueueState } from './hooks/useQueue.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
+import { sameDeck } from './lib/decks.ts'
 import { savedMode } from './lib/modes.ts'
 import type { Mode } from './lib/modes.ts'
 import { writePref } from './lib/prefs.ts'
@@ -21,6 +22,8 @@ import { unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader } from './lib/sheets/transport.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
+import { linkedView, NO_TERMS, termsOf, ViewHistory } from './lib/viewHistory.ts'
+import type { Terms } from './lib/viewHistory.ts'
 import { TradeMode } from './TradeMode.tsx'
 
 const BANNER_BUTTON = 'ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white'
@@ -126,10 +129,21 @@ export function Workspace({
 }) {
   const { data } = cards
   const queueState = useQueueState(queue)
-  const decks = useDecks(queue, queueState, sheet.id)
+  // What the address asked for when the page opened.
+  const [linked] = useState(() => linkedView(sheet.id))
+  const decks = useDecks(queue, queueState, sheet.id, linked.deck)
 
-  const [mode, setMode] = useState<Mode>(savedMode)
+  const [mode, setMode] = useState<Mode>(() => linked.mode ?? savedMode())
+  /** The search a mode starts with when it appears: none, unless Back or Forward brought it. */
+  const [startTerms, setStartTerms] = useState(() => termsOf(linked))
+  const [history] = useState(() => new ViewHistory(sheet.id))
   const [message, setMessage] = useState('')
+  // A linked deck the sheet turned out not to have.
+  const [reportedDeck, setReportedDeck] = useState<string | null>(null)
+  if (decks.rejected && decks.rejected !== reportedDeck) {
+    setReportedDeck(decks.rejected)
+    setMessage(`The link’s deck “${decks.rejected}” isn’t in this sheet. Showing ${decks.deck}.`)
+  }
   const [helpOpen, setHelpOpen] = useState(false)
   const [newDeckOpen, setNewDeckOpen] = useState(false)
   const [newSheetOpen, setNewSheetOpen] = useState(false)
@@ -138,9 +152,55 @@ export function Workspace({
   /** Sends typing back where the current mode keeps it. The mode sets this. */
   const focusTypingRef = useRef<() => void>(() => {})
   const focusTyping = () => focusTypingRef.current()
+  /** Shows a search from Back or Forward in the mode that's open. The mode sets this. */
+  const restoreRef = useRef<(terms: Terms) => void>(() => {})
+
+  const { deck } = decks
+  /** The mode tells this where its search stands, for the address bar. */
+  const showTerms = useCallback(
+    (terms: Terms, replace?: boolean) => history.show({ ...termsOf(terms), mode, deck }, replace),
+    [history, mode, deck],
+  )
+  // Trade without a Google connection has no mode to say so.
+  const tradeMissing = mode === 'trade' && !readDeck
+  useEffect(() => {
+    if (tradeMissing) showTerms(NO_TERMS)
+  }, [tradeMissing, showTerms])
+
+  /** Back or Forward: shows the mode, deck and search the entry holds. */
+  const onPop = () => {
+    history.popped()
+    const view = linkedView(sheet.id)
+    const nextMode = view.mode ?? mode
+    // Only a deck still in the list, so going back never makes one.
+    const nextDeck = (view.deck && decks.decks.find((d) => sameDeck(d, view.deck!))) || deck
+    const terms = termsOf(view)
+    if (nextMode !== mode) {
+      setMode(nextMode)
+      writePref('mode', nextMode)
+      setMessage('')
+    }
+    if (nextDeck !== deck) decks.select(nextDeck)
+    setStartTerms(terms)
+    // A mode that stays open shows the search itself; one that appears starts with it.
+    if (nextMode === mode && (mode === 'search' || nextDeck === deck)) restoreRef.current(terms)
+    // If the entry's deck is gone, or it was another sheet's, the address shows what's open instead.
+    history.show({ ...terms, mode: nextMode, deck: nextDeck }, true)
+  }
+  const onPopRef = useRef(onPop)
+  useLayoutEffect(() => {
+    onPopRef.current = onPop
+  })
+  useEffect(() => {
+    const listener = () => onPopRef.current()
+    window.addEventListener('popstate', listener)
+    return () => window.removeEventListener('popstate', listener)
+  }, [])
 
   const selectDeck = (deck: string) => {
     decks.select(deck)
+    // Trade shows the deck afresh, without the last one's search.
+    setStartTerms(NO_TERMS)
     setMessage(`${mode === 'trade' ? 'Showing' : 'Adding cards to'} ${deck}`)
     // Otherwise the next keystrokes would pick a deck by name.
     focusTyping()
@@ -180,6 +240,7 @@ export function Workspace({
               setMode(next)
               writePref('mode', next)
               setMessage('')
+              setStartTerms(NO_TERMS)
             }}
           />
         }
@@ -239,6 +300,9 @@ export function Workspace({
           sheet={sheet}
           deck={decks.deck}
           focusTypingRef={focusTypingRef}
+          startTerms={startTerms}
+          restoreRef={restoreRef}
+          onTerms={showTerms}
           dialogOpen={newDeckOpen || newSheetOpen}
           onMessage={setMessage}
           onToggleHelp={() => setHelpOpen((o) => !o)}
@@ -256,6 +320,9 @@ export function Workspace({
           descriptions={descriptions}
           transfers={transfers ?? null}
           focusTypingRef={focusTypingRef}
+          startTerms={startTerms}
+          restoreRef={restoreRef}
+          onTerms={showTerms}
           dialogOpen={newDeckOpen || newSheetOpen}
           onMessage={setMessage}
           onToggleHelp={() => setHelpOpen((o) => !o)}
@@ -279,6 +346,7 @@ export function Workspace({
           decks={decks.decks}
           onCreate={(name) => {
             decks.create(name)
+            setStartTerms(NO_TERMS)
             setMessage(`${mode === 'trade' ? 'Showing' : 'Adding cards to'} ${name.trim()}`)
           }}
           onClose={() => {
