@@ -46,7 +46,11 @@ describe('owned cards', () => {
   test('an accepted search narrows to its printings', () => {
     const owned = ownedCardData(data, ownedCards(rows, data))
     const [name] = suggest(owned, 'lightning').items
-    expect(scopeOf(name)).toEqual({ label: 'Lightning Bolt', printingIds: new Set(['m10-146']) })
+    expect(scopeOf(name)).toEqual({
+      key: name.key,
+      label: 'Lightning Bolt',
+      printingIds: new Set(['m10-146']),
+    })
     const [lookup] = suggest(owned, 'm10 146').items
     expect(scopeOf(lookup).label).toBe('Lightning Bolt (M10 #146)')
   })

@@ -49,6 +49,8 @@ export function ownedCardData(data: CardData, cards: OwnedCard[]): CardData {
 
 /** What an accepted search narrows the list to. */
 export interface Scope {
+  /** The suggestion's key, to find it again. */
+  key: string
   label: string
   printingIds: ReadonlySet<string>
 }
@@ -56,13 +58,17 @@ export interface Scope {
 export function scopeOf(suggestion: Suggestion): Scope {
   if (suggestion.type === 'lookup') {
     const p = suggestion.printing
-    return { label: `${p.name} (${p.set.toUpperCase()} #${p.num})`, printingIds: new Set([p.id]) }
+    return {
+      key: suggestion.key,
+      label: `${p.name} (${p.set.toUpperCase()} #${p.num})`,
+      printingIds: new Set([p.id]),
+    }
   }
   const label =
     suggestion.type === 'name' && suggestion.set
       ? `${suggestion.entry.name} (${suggestion.set.toUpperCase()})`
       : suggestion.entry.name
-  return { label, printingIds: new Set(suggestion.entry.printings.map((p) => p.id)) }
+  return { key: suggestion.key, label, printingIds: new Set(suggestion.entry.printings.map((p) => p.id)) }
 }
 
 /**
