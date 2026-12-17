@@ -1,0 +1,133 @@
+/**
+ * The address bar and the browser's Back and Forward: the mode, the deck and the search are kept in
+ * the address, so going back shows the search before.
+ */
+import type { Mode } from './modes.ts'
+
+/** One mode's search: the search box, the suggestion chosen from it, and the filter. */
+export interface Terms {
+  q: string
+  /** The chosen suggestion's key: the printings open in Search, or "Only …" in Trade. */
+  pick: string | null
+  filter: string
+}
+
+export interface View extends Terms {
+  mode: Mode
+  deck: string
+}
+
+export const NO_TERMS: Terms = { q: '', pick: null, filter: '' }
+
+/** Just the search, from something that holds more. */
+export const termsOf = ({ q, pick, filter }: Terms): Terms => ({ q, pick, filter })
+
+/** What the address says. Anything it leaves out is null. */
+export interface LinkedView extends Terms {
+  mode: Mode | null
+  deck: string | null
+}
+
+const KEYS = ['mode', 'deck', 'q', 'pick', 'filter'] as const
+
+/** Typing with shorter pauses than this changes the same entry, so Back skips whole words. */
+export const PAUSE_MS = 1000
+
+export function readView(search: string): LinkedView {
+  const params = new URLSearchParams(search)
+  const mode = params.get('mode')
+  return {
+    mode: mode === 'search' || mode === 'trade' ? mode : null,
+    deck: params.get('deck') || null,
+    q: params.get('q') ?? '',
+    pick: params.get('pick') || null,
+    filter: params.get('filter') ?? '',
+  }
+}
+
+/** The address for a view. Other parameters, such as `fake`, stay. */
+export function urlFor(view: View, href: string): string {
+  const url = new URL(href)
+  const params = url.searchParams
+  for (const key of KEYS) params.delete(key)
+  params.set('mode', view.mode)
+  params.set('deck', view.deck)
+  if (view.q) params.set('q', view.q)
+  if (view.pick) params.set('pick', view.pick)
+  if (view.filter) params.set('filter', view.filter)
+  return `${url.pathname}?${params}${url.hash}`
+}
+
+/** Which spreadsheet an entry was made for. Its deck means nothing in another one. */
+interface EntryState {
+  sheet: string
+}
+
+function entrySheet(): string | null {
+  const state: unknown = window.history.state
+  return state && typeof state === 'object' && 'sheet' in state && typeof state.sheet === 'string'
+    ? state.sheet
+    : null
+}
+
+/**
+ * What the address asks this sheet for. An entry made for another sheet gives only its mode.
+ * A typed or shared address has no sheet, so it's taken as this one's.
+ */
+export function linkedView(sheetId: string): LinkedView {
+  const view = readView(window.location.search)
+  const sheet = entrySheet()
+  return sheet === null || sheet === sheetId ? view : { ...view, ...NO_TERMS, deck: null }
+}
+
+/** Writes views to the browser's history, for one sheet. */
+export class ViewHistory {
+  private first = true
+  /** The box being typed in, and when its last change was. */
+  private typing: { field: 'q' | 'filter'; at: number } | null = null
+
+  private readonly sheetId: string
+  private readonly now: () => number
+
+  constructor(sheetId: string, now: () => number = Date.now) {
+    this.sheetId = sheetId
+    this.now = now
+  }
+
+  /**
+   * Shows the view in the address bar. Each step is a new entry; typing changes the entry it
+   * started until it pauses. With `replace`, or the first time, the current entry changes.
+   */
+  show(view: View, replace = false): void {
+    const state: EntryState = { sheet: this.sheetId }
+    const shown = readView(window.location.search)
+    const changed = KEYS.filter((key) => view[key] !== shown[key])
+    const first = this.first
+    this.first = false
+    if (!changed.length) {
+      if (entrySheet() !== this.sheetId) window.history.replaceState(state, '', window.location.href)
+      return
+    }
+    const boxes = changed.filter((key) => key === 'q' || key === 'filter')
+    // The box typed in. A key that also closes the printings changes more, and starts the words.
+    const typed = boxes.filter((key) => view[key] !== '')
+    const field = changed.length === 1 ? (boxes[0] ?? null) : typed.length === 1 ? typed[0]! : null
+    const now = this.now()
+    // Emptying a box is a step of its own, so the words before it stay one Back away.
+    const sameWords =
+      changed.length === 1 &&
+      !!field &&
+      this.typing?.field === field &&
+      now - this.typing.at < PAUSE_MS &&
+      view[field] !== ''
+    this.typing = field ? { field, at: now } : null
+    const url = urlFor(view, window.location.href)
+    if (replace || first || sameWords) window.history.replaceState(state, '', url)
+    else window.history.pushState(state, '', url)
+  }
+
+  /** After Back or Forward. Typing then starts a new entry instead of changing that one. */
+  popped(): void {
+    this.typing = null
+  }
+}
