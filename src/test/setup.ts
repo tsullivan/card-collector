@@ -5,7 +5,10 @@ import { game } from '../games/mtg/index.ts'
 
 setGame(game)
 
-// The app keeps its search in the address. Each test starts from a clean one.
+// The app keeps its search in the address. Each test starts from a clean one, with no entries
+// ahead left by a test that ended on Back.
 beforeEach(() => {
-  if (typeof window !== 'undefined') window.history.replaceState(null, '', '/')
+  if (typeof window === 'undefined') return
+  window.history.pushState(null, '', '/')
+  window.history.replaceState(null, '', '/')
 })
