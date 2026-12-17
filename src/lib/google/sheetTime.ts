@@ -54,6 +54,14 @@ export const sheetTime = (date: Date, timeZone: string): SheetTime => ({
   zone: zoneName(date, timeZone),
 })
 
+/** The moment a date in the sheet was written, in ms since 1970, or null if it is no date. */
+export function sheetInstant(serial: number, timeZone: string): number | null {
+  const reading = (serial - UNIX_EPOCH) * DAY_MS
+  if (!(Math.abs(reading) < DATE_RANGE_MS / 2)) return null
+  const offset = (sheetSerial(new Date(reading), timeZone) - serial) * DAY_MS
+  return Math.round((reading - offset) / 1000) * 1000
+}
+
 /** A date already in the sheet, with what the zone was called then. */
 export function sheetTimeAt(serial: number, timeZone: string): SheetTime {
   const reading = (serial - UNIX_EPOCH) * DAY_MS

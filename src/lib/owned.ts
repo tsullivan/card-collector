@@ -146,12 +146,8 @@ export function describeOwned(card: OwnedCard): string {
   return `${card.quantity}× ${card.name} (${details.join(', ')})`
 }
 
-/**
- * A spreadsheet date's day and zone, e.g. "12/5/2026 UTC". The day is the sheet's: a spreadsheet
- * date is a clock reading, so it's formatted as UTC to keep it from shifting.
- */
-export function sheetDateText(serial: number | null, zone: string): string {
-  if (serial === null) return ''
-  const date = new Date(Math.round((serial - 25_569) * 86_400_000))
-  return [date.toLocaleDateString(undefined, { timeZone: 'UTC' }), zone].filter(Boolean).join(' ')
+/** A moment's date and time in the browser's time zone, e.g. "12/5/2026, 2:30 PM". */
+export function instantText(ms: number | null): string {
+  if (ms === null) return ''
+  return new Date(ms).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
 }

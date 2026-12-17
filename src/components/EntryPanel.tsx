@@ -10,7 +10,7 @@ import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
 import { conditionText, languageText } from '../lib/entryText.ts'
-import { searchFor, sheetDateText } from '../lib/owned.ts'
+import { instantText, searchFor } from '../lib/owned.ts'
 import type { CardSearch } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
@@ -174,7 +174,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
     ['Language', languageText(card.language)],
     ['Price each, when added', card.priceUsd ? `$${card.priceUsd}` : 'Not recorded'],
   ]
-  if (card.firstAdded !== null) rows.push(['First added', sheetDateText(card.firstAdded, card.firstAddedZone)])
+  if (card.firstAdded !== null) rows.push(['First added', instantText(card.firstAdded)])
   return (
     <>
       {card.printing ? (

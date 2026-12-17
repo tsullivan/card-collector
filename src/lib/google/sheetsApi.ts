@@ -13,7 +13,7 @@
  * the tab meanwhile), and, on a retry, that the entry wasn't applied twice.
  */
 import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
-import { sheetTime, sheetTimeAt } from './sheetTime.ts'
+import { sheetInstant, sheetTime } from './sheetTime.ts'
 import type { SheetTime } from './sheetTime.ts'
 import type { Finish } from '../data/types.ts'
 import type {
@@ -808,8 +808,7 @@ function deckRow(cells: unknown[], row: number, timeZone: string): DeckRow | nul
     cardId: text(11),
     cardUrl: text(12),
     imageUrl: text(13),
-    firstAdded: added,
-    firstAddedZone: added === null ? '' : sheetTimeAt(added, timeZone).zone,
+    firstAdded: added === null ? null : sheetInstant(added, timeZone),
     lastUpdated: numberAt(COL.updated),
   }
 }

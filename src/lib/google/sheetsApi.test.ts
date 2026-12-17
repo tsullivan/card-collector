@@ -512,7 +512,7 @@ describe('reading a deck', () => {
       row: 2, key: 'abc|foil|LP|ja', name: 'Lightning Bolt', kind: 'Card', details: '', set: 'm10',
       setName: 'Magic 2010', collectorNumber: '146', finish: 'foil', condition: 'LP', language: 'ja',
       quantity: 4, priceUsd: '2.5', cardId: 'abc', cardUrl: 'https://scryfall.com/card/m10/146',
-      imageUrl: 'https://img/n.jpg', firstAdded: 46000.5, firstAddedZone: 'MST', lastUpdated: 46001.25,
+      imageUrl: 'https://img/n.jpg', firstAdded: Date.UTC(2025, 11, 9, 19), lastUpdated: 46001.25,
     })
   })
 
