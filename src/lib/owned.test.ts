@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { deckRow, indexFile, printing, token } from '../test/fixtures.ts'
 import { prepareCardData } from './data/load.ts'
-import { cardCount, describeOwned, filterOwned, ownedCardData, ownedCards, scopeOf, sheetDateText } from './owned.ts'
-import { suggest } from './suggestions.ts'
+import { cardCount, describeOwned, filterOwned, ownedCardData, ownedCards, scopeOf, searchFor, sheetDateText } from './owned.ts'
+import { suggest, suggestionByKey } from './suggestions.ts'
 
 const data = prepareCardData(
   indexFile([
@@ -46,9 +46,60 @@ describe('owned cards', () => {
   test('an accepted search narrows to its printings', () => {
     const owned = ownedCardData(data, ownedCards(rows, data))
     const [name] = suggest(owned, 'lightning').items
-    expect(scopeOf(name)).toEqual({ label: 'Lightning Bolt', printingIds: new Set(['m10-146']) })
+    expect(scopeOf(name)).toEqual({
+      key: name.key,
+      label: 'Lightning Bolt',
+      printingIds: new Set(['m10-146']),
+    })
     const [lookup] = suggest(owned, 'm10 146').items
     expect(scopeOf(lookup).label).toBe('Lightning Bolt (M10 #146)')
+  })
+
+  describe('searching for a card', () => {
+    const cardNamed = (name: string, set: string) =>
+      ownedCards(rows, data).find((c) => c.name === name && c.set === set)!
+
+    test('is by set and number, so Search opens on that printing', () => {
+      const search = searchFor(cardNamed('Lightning Bolt', 'm10'))
+      expect(search).toEqual({ query: 'M10 146', pick: 'id|m10-146' })
+      // The words find that printing first, under the very key the link opens.
+      const [first] = suggest(data, search.query).items
+      expect(first.type === 'lookup' && first.printing.id).toBe('m10-146')
+      expect(first.key).toBe(search.pick)
+      expect(suggestionByKey(data, search.pick!)?.type).toBe('lookup')
+    })
+
+    test('finds each version of a card by its own set and number', () => {
+      const other = ownedCards([deckRow({ row: 2, cardId: 'fdc-163', set: 'fdc', collectorNumber: '163' })], data)[0]
+      const { query, pick } = searchFor(other)
+      expect(query).toBe('FDC 163')
+      expect(pick).toBe('id|fdc-163')
+      const [first] = suggest(data, query).items
+      expect(first.type === 'lookup' && first.printing.id).toBe('fdc-163')
+    })
+
+    test('is by set and number for a token too', () => {
+      expect(searchFor(cardNamed('Goblin', 'tgk1'))).toEqual({ query: 'TGK1 4', pick: 'id|tgk1-4' })
+    })
+
+    test('is by name for a row the card data lacks', () => {
+      expect(searchFor(cardNamed('Mystery Promo', 'xyz'))).toEqual({ query: 'Mystery Promo', pick: null })
+    })
+
+    test('is by name when the search box couldn’t read the set and number', () => {
+      const odd = prepareCardData(indexFile([printing('x', '5', 'Odd Card'), printing('abcdefgh', '6', 'Long Code')]))
+      const cards = ownedCards(
+        [
+          deckRow({ row: 2, name: 'Odd Card', cardId: 'x-5', set: 'x', collectorNumber: '5' }),
+          deckRow({ row: 3, name: 'Long Code', cardId: 'abcdefgh-6', set: 'abcdefgh', collectorNumber: '6' }),
+        ],
+        odd,
+      )
+      expect(cards.map(searchFor)).toEqual([
+        { query: 'Long Code', pick: null },
+        { query: 'Odd Card', pick: null },
+      ])
+    })
   })
 
   test('the filter matches names, sets, numbers, finish, condition and language', () => {

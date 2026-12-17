@@ -21,6 +21,7 @@ import {
   nextFinish,
 } from './lib/cards.ts'
 import type { Condition } from './lib/cards.ts'
+import type { CardData } from './lib/data/load.ts'
 import { findById } from './lib/data/lookup.ts'
 import { deckSuffix } from './lib/decks.ts'
 import type { NameEntry } from './lib/data/rank.ts'
@@ -34,10 +35,13 @@ import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
 import type { EntryPayload } from './lib/sheets/transport.ts'
-import { filterPrintings, firstPrinting, sortedPrintings } from './lib/suggestions.ts'
+import { filterPrintings, firstPrinting, sortedPrintings, suggestionByKey } from './lib/suggestions.ts'
 import type { Suggestion } from './lib/suggestions.ts'
+import type { Terms } from './lib/viewHistory.ts'
 
 interface GridStage {
+  /** The suggestion that opened it. */
+  key: string
   entry: NameEntry
   /** From a set + number lookup. */
   hitId?: string
@@ -49,6 +53,16 @@ interface GridStage {
   /** Set once you move the highlight yourself. */
   chosenId: string | null
 }
+
+/** Printings the address names, not open yet. */
+interface Pending {
+  pick: string
+  filter: string
+  /** The card data that didn't have them. */
+  tried?: CardData
+}
+
+const pendingFor = ({ pick, filter }: Terms): Pending | null => (pick ? { pick, filter } : null)
 
 interface Choice<T> {
   printingId: string
@@ -67,6 +81,9 @@ export function SearchMode({
   sheet,
   deck,
   focusTypingRef,
+  startTerms,
+  restoreRef,
+  onTerms,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -80,6 +97,12 @@ export function SearchMode({
   deck: string
   /** Set to this mode's way of sending typing back to its search box or filter. */
   focusTypingRef: RefObject<() => void>
+  /** The search to show first, such as one from the address. */
+  startTerms: Terms
+  /** Set to this mode's way of showing a search from Back or Forward. */
+  restoreRef: RefObject<(terms: Terms) => void>
+  /** Told where the search stands, for the address bar. */
+  onTerms: (terms: Terms, replace?: boolean) => void
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -87,10 +110,12 @@ export function SearchMode({
 }) {
   const { data } = cards
 
-  const [text, setText] = useState('')
+  const [text, setText] = useState(startTerms.q)
   const [qty, setQty] = useState<number | null>(null)
   const [active, setActive] = useState(0)
   const [grid, setGrid] = useState<GridStage | null>(null)
+  /** Printings from the address, to open once the card data is there to find them in. */
+  const [pending, setPending] = useState<Pending | null>(() => pendingFor(startTerms))
   const [condition, setCondition] = useState(savedCondition)
   const [language, setLanguage] = useState(() => readPref('language') ?? 'en')
   const [preferred, setPreferred] = useState(() => readPref('preferredSet'))
@@ -172,22 +197,58 @@ export function SearchMode({
   const backToSearch = () => {
     wantSearchFocus.current = true
     setGrid(null)
+    setPending(null)
     setFinishChoice(null)
     setLanguageChoice(null)
   }
 
+  const gridFor = (suggestion: Suggestion, filter = ''): GridStage => ({
+    key: suggestion.key,
+    entry: suggestion.entry,
+    hitId: suggestion.type === 'lookup' ? suggestion.printing.id : undefined,
+    wholeSet: suggestion.type === 'set',
+    // A grid already limited to one set has no use for the preferred one.
+    preferred: suggestion.type !== 'lookup' && suggestion.set ? null : preferred,
+    filter,
+    chosenId: null,
+  })
+
   const accept = (suggestion: Suggestion) => {
     onMessage('')
-    setGrid({
-      entry: suggestion.entry,
-      hitId: suggestion.type === 'lookup' ? suggestion.printing.id : undefined,
-      wholeSet: suggestion.type === 'set',
-      // A grid already limited to one set has no use for the preferred one.
-      preferred: suggestion.type !== 'lookup' && suggestion.set ? null : preferred,
-      filter: '',
-      chosenId: null,
-    })
+    setPending(null)
+    setGrid(gridFor(suggestion))
   }
+
+  if (pending && data && pending.tried !== data) {
+    const suggestion = suggestionByKey(data, pending.pick)
+    if (suggestion) {
+      setPending(null)
+      setGrid(gridFor(suggestion, pending.filter))
+    } else {
+      // Kept, so the address doesn't change by itself: that would end Forward.
+      setPending({ ...pending, tried: data })
+    }
+  }
+
+  // Until the printings it names open, the address keeps them.
+  const pick = grid?.key ?? pending?.pick ?? null
+  const filterText = grid?.filter ?? pending?.filter ?? ''
+  useEffect(() => {
+    onTerms({ q: text, pick, filter: filterText, card: null })
+  }, [text, pick, filterText, onTerms])
+
+  useLayoutEffect(() => {
+    restoreRef.current = (terms: Terms) => {
+      setText(terms.q)
+      setActive(0)
+      setFinishChoice(null)
+      setLanguageChoice(null)
+      setGrid(null)
+      setPending(pendingFor(terms))
+      if (!terms.pick) wantSearchFocus.current = true
+      onMessage('')
+    }
+  })
 
   /** Queues an entry, however it was made. False if it couldn't be stored. */
   const enqueue = (payload: EntryPayload, source: Printing | null): boolean => {
@@ -280,6 +341,7 @@ export function SearchMode({
               setActive(0)
               onMessage('')
               if (grid) setGrid(null)
+              setPending(null)
             }}
             // Focusing search leaves the printings open; typing, ↑ ↓ or Esc closes them.
             onActiveChange={(index) => {
@@ -300,6 +362,7 @@ export function SearchMode({
               setText('')
               setQty(null)
               setActive(0)
+              setPending(null)
             }}
             onFocus={() => {}}
           />

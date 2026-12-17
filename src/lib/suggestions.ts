@@ -80,6 +80,36 @@ function splitSetCode(data: CardData, text: string) {
 
 const asName = (entry: NameEntry): Suggestion => ({ type: 'name', key: entry.key, entry })
 
+/**
+ * The suggestion a key names, as `suggest` would offer it, without the words that found it.
+ * Null when the data has no such card or set.
+ */
+export function suggestionByKey(data: CardData, key: string): Suggestion | null {
+  const cut = key.indexOf('|')
+  const head = key.slice(0, cut)
+  const rest = key.slice(cut + 1)
+  if (head === 'id') {
+    for (const printings of data.bySet.values()) {
+      const printing = printings.find((p) => p.id === rest)
+      if (!printing) continue
+      const entry = entryFor(data, printing)
+      return entry ? { type: 'lookup', key, entry, printing } : null
+    }
+    return null
+  }
+  if (head === 'set') {
+    const printings = data.bySet.get(rest)
+    return printings ? { type: 'set', key, entry: setEntry(data, rest, printings), set: rest } : null
+  }
+  const entry = data.namesByKey.get(key)
+  if (entry) return asName(entry)
+  // A name in one set: `kind|name|set`.
+  const code = key.slice(key.lastIndexOf('|') + 1)
+  const printings = data.bySet.get(code)
+  const named = printings && namesIn(code, printings).find((n) => n.key === key)
+  return named ? { type: 'name', key, entry: named, set: code } : null
+}
+
 export function suggest(data: CardData, text: string): Suggestions {
   const query = game.parseSetNumber(text)
   const hits: Suggestion[] = []

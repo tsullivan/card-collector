@@ -200,6 +200,11 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     anything. Esc hides it. It's read once; opening **info** or choosing **Refresh** reads it again.
   - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
     The panel can't change anything. No card is picked when the list opens.
+  - **Search for …**, under the card's details, goes to Search with the card's set and number typed
+    in (the link reads `Search for SLD 2587`), as if you'd then pressed Enter: the card's printings
+    are open with that one active in the side panel, ready to add. A card the card data lacks is
+    searched by name, which Search lists but doesn't open. Back returns to the deck. It's also a plain
+    link, so ⌘/Ctrl-click or a middle click opens the same view in a new tab.
   - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep
     their checkbox showing.
   - With the keyboard, Tab past the list's buttons, then Tab and Shift+Tab go through the cards one
@@ -210,6 +215,22 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     each. It starts with every copy. See [Moving cards between decks](#moving-cards-between-decks).
   - The list doesn't update by itself after you add cards. Choose **Refresh**. While entries for the
     deck are still saving, the list header says so.
+
+### Back and Forward
+
+The address holds the mode, the deck and the search: the search box's words, the printings or
+"Only …" chosen from it, and the filter, such as
+`/mtg?mode=trade&deck=Burn&q=bolt&filter=foil`. The browser's Back and Forward buttons step through
+them, and a reload or a bookmark opens the same view.
+
+- Switching modes, choosing a deck, choosing a suggestion and emptying a box each make a step.
+- Typing makes one step per word or term: keys pressed less than a second apart change the same step.
+- The card showing in Trade's side panel is in the address too (`card=`), so Back from Search brings it
+  back. Picking a card isn't a step of its own; it changes the entry you're on.
+- An address's deck is shown at once, even in a browser that has never listed it. Once the sheet's
+  tabs arrive, a deck the sheet doesn't have goes back to the usual one, with a message, and is never
+  saved, so a mistyped name makes no deck. A step made for another sheet keeps the deck you have.
+- An address's printings, or its "Only …", open once the card data or the deck has loaded.
 
 ### Moving cards between decks
 

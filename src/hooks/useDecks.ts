@@ -50,13 +50,32 @@ function decksInUse(created: string[], items: QueueState['items'], sheetId: stri
  * Finished entries don't count, so a deleted tab leaves the list. The selected
  * deck always stays, so cards never go to a different deck without you choosing it.
  */
-export function useDecks(queue: SheetQueue, state: QueueState, sheetId: string) {
+export function useDecks(
+  queue: SheetQueue,
+  state: QueueState,
+  sheetId: string,
+  /**
+   * A deck the address asks for. One this browser hasn't seen in the sheet is shown until the
+   * sheet's tabs say it isn't one, so a link works on a fresh browser and a typo makes no deck.
+   */
+  linked: string | null = null,
+) {
   // Before anything reads this sheet's deck settings.
   useState(() => adoptAppDeckPrefs(sheetId))
   const [saved] = useState(() => savedList('decks', sheetId))
   // Made here, and not in the sheet so far.
   const [created, setCreated] = useState(() => savedList('newDecks', sheetId))
-  const [selected, setSelected] = useState(() => savedChoice(sheetId))
+  const [start] = useState(() => {
+    const name = linked?.trim()
+    if (!name || validateDeckName(name, [])) return { deck: savedChoice(sheetId), unconfirmed: null }
+    const known = [...saved, ...created, DEFAULT_DECK].find((d) => sameDeck(d, name))
+    return known ? { deck: known, unconfirmed: null } : { deck: name, unconfirmed: name }
+  })
+  const [selected, setSelected] = useState(start.deck)
+  /** The linked deck, until the sheet's tabs show whether it's one. */
+  const [unconfirmed, setUnconfirmed] = useState(start.unconfirmed)
+  /** A linked deck the sheet doesn't have, which was put back to the usual one. */
+  const [rejected, setRejected] = useState<string | null>(null)
 
   const { items } = state
   // Right after a switch, the queue may still hold the last sheet's tabs. They don't count here.
@@ -67,6 +86,15 @@ export function useDecks(queue: SheetQueue, state: QueueState, sheetId: string) 
     : created
   if (waiting.length < created.length) setCreated(waiting)
 
+  if (unconfirmed && sheetDecks) {
+    setUnconfirmed(null)
+    const real = mergeDecks(sheetDecks, decksInUse(created, items, sheetId))
+    if (!real.some((d) => sameDeck(d, unconfirmed))) {
+      setSelected(savedChoice(sheetId))
+      setRejected(unconfirmed)
+    }
+  }
+
   const decks = useMemo(
     () => mergeDecks(sheetDecks ?? saved, decksInUse(created, items, sheetId), [selected]),
     [saved, created, sheetDecks, items, selected, sheetId],
@@ -75,20 +103,25 @@ export function useDecks(queue: SheetQueue, state: QueueState, sheetId: string) 
   const deck = decks.find((d) => sameDeck(d, selected)) ?? DEFAULT_DECK
 
   useEffect(() => {
-    writePref('decks', JSON.stringify(decks.filter((d) => d !== DEFAULT_DECK)), sheetId)
-  }, [decks, sheetId])
+    // A linked deck isn't remembered until the sheet has it.
+    const kept = decks.filter((d) => d !== DEFAULT_DECK && !(unconfirmed && sameDeck(d, unconfirmed)))
+    writePref('decks', JSON.stringify(kept), sheetId)
+  }, [decks, sheetId, unconfirmed])
   useEffect(() => {
     writePref('newDecks', JSON.stringify(created), sheetId)
   }, [created, sheetId])
 
   const select = (name: string) => {
     setSelected(name)
+    setUnconfirmed(null)
+    setRejected(null)
     writePref('deck', name, sheetId)
   }
 
   return {
     decks,
     deck,
+    rejected,
     select,
     create: (name: string) => {
       const trimmed = name.trim()
