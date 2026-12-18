@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { deckRow, indexFile, printing, token } from '../test/fixtures.ts'
 import { prepareCardData } from './data/load.ts'
 import { cardCount, describeOwned, filterOwned, ownedCardData, ownedCards, scopeOf, searchFor, instantText } from './owned.ts'
+import { parseQuantity } from './parseQuery.ts'
 import { suggest, suggestionByKey } from './suggestions.ts'
 
 const data = prepareCardData(
@@ -61,12 +62,19 @@ describe('owned cards', () => {
 
     test('is by set and number, so Search opens on that printing', () => {
       const search = searchFor(cardNamed('Lightning Bolt', 'm10'))
-      expect(search).toEqual({ query: 'M10 146', pick: 'id|m10-146' })
+      expect(search).toEqual({ query: '4 M10 146', pick: 'id|m10-146' })
       // The words find that printing first, under the very key the link opens.
-      const [first] = suggest(data, search.query).items
+      const [first] = suggest(data, parseQuantity(search.query).text).items
       expect(first.type === 'lookup' && first.printing.id).toBe('m10-146')
       expect(first.key).toBe(search.pick)
       expect(suggestionByKey(data, search.pick!)?.type).toBe('lookup')
+    })
+
+    test('has the number held in front when it is more than one, as Search reads it', () => {
+      const four = ownedCards([deckRow({ row: 2, quantity: 4 })], data)[0]
+      expect(searchFor(four)).toEqual({ query: '4 M10 146', pick: 'id|m10-146' })
+      const mystery = ownedCards([deckRow({ row: 3, name: 'Mystery Promo', cardId: 'gone', set: 'xyz', collectorNumber: '7', quantity: 2 })], data)[0]
+      expect(searchFor(mystery)).toEqual({ query: '2 Mystery Promo', pick: null })
     })
 
     test('finds each version of a card by its own set and number', () => {

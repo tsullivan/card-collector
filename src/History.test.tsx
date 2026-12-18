@@ -404,7 +404,7 @@ describe('Search from a card in Trade', () => {
     await chooseCard(t, /Lightning Bolt/)
     const details = document.querySelector('dl[aria-label="In this deck"]')!
     expect(details.compareDocumentPosition(searchLink()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(searchLink().textContent).toBe('Search for M10 146')
+    expect(searchLink().textContent).toBe('Search for 4 M10 146')
   })
 
   test('goes to Search with the printings open, as after Enter, and Back returns to the deck', async () => {
@@ -415,6 +415,8 @@ describe('Search from a card in Trade', () => {
 
     expect(modeButton().getAttribute('aria-label')).toBe('Mode: Search')
     expect(searchBox().value).toBe('M10 146')
+    // The deck's four are the quantity to add, shown beside the words.
+    expect(screen.getByText('×4')).toBeTruthy()
     // Nothing is left to press: the printings are open, with this one active in the side panel,
     // and typing goes to their filter.
     expect(printingsOpen()).toBe(true)
@@ -424,7 +426,7 @@ describe('Search from a card in Trade', () => {
     expect(within(panel).getByText(/M10 #146/)).toBeTruthy()
     expect(within(panel).getByRole('button', { name: /^Add/ })).toBeTruthy()
     expect(storage.get('mtg-typeahead.mode')).toBe('search')
-    expect(t.address()).toMatchObject({ mode: 'search', deck: 'Collection', q: 'M10 146', pick: 'id|m10-146' })
+    expect(t.address()).toMatchObject({ mode: 'search', deck: 'Collection', q: '4 M10 146', pick: 'id|m10-146' })
     expect(t.entries()).toBe(before + 1)
 
     await go(-1)
@@ -448,7 +450,7 @@ describe('Search from a card in Trade', () => {
     await deckLoaded()
     expect(modeButton().getAttribute('aria-label')).toBe('Mode: Trade')
     // Still in the panel, and still marked in the list.
-    expect(searchLink().textContent).toBe('Search for M10 50')
+    expect(searchLink().textContent).toBe('Search for 2 M10 50')
     const highlighted = deckTiles().filter((tile) => tile.className.split(' ').includes('border-indigo-500'))
     expect(highlighted.map((tile) => tile.getAttribute('aria-label'))).toEqual([expect.stringContaining('Shock')])
     expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
@@ -459,7 +461,7 @@ describe('Search from a card in Trade', () => {
     expect(printingsOpen()).toBe(true)
     await go(-1)
     await deckLoaded()
-    expect(searchLink().textContent).toBe('Search for M10 50')
+    expect(searchLink().textContent).toBe('Search for 2 M10 50')
   })
 
   test('opens on the printing that was in the deck, not the one Search would offer first', async () => {

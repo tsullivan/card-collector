@@ -110,8 +110,9 @@ export function SearchMode({
 }) {
   const { data } = cards
 
-  const [text, setText] = useState(startTerms.q)
-  const [qty, setQty] = useState<number | null>(null)
+  // The address keeps a quantity in front of the words, as typed: "2 NCC 205".
+  const [text, setText] = useState(() => parseQuantity(startTerms.q).text)
+  const [qty, setQty] = useState<number | null>(() => parseQuantity(startTerms.q).qty)
   const [active, setActive] = useState(0)
   const [grid, setGrid] = useState<GridStage | null>(null)
   /** Printings from the address, to open once the card data is there to find them in. */
@@ -234,12 +235,14 @@ export function SearchMode({
   const pick = grid?.key ?? pending?.pick ?? null
   const filterText = grid?.filter ?? pending?.filter ?? ''
   useEffect(() => {
-    onTerms({ q: text, pick, filter: filterText, card: null })
-  }, [text, pick, filterText, onTerms])
+    onTerms({ q: qty === null ? text : `${qty} ${text}`, pick, filter: filterText, card: null })
+  }, [text, qty, pick, filterText, onTerms])
 
   useLayoutEffect(() => {
     restoreRef.current = (terms: Terms) => {
-      setText(terms.q)
+      const typed = parseQuantity(terms.q)
+      setText(typed.text)
+      setQty(typed.qty)
       setActive(0)
       setFinishChoice(null)
       setLanguageChoice(null)

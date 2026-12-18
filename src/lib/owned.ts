@@ -57,6 +57,9 @@ export interface CardSearch {
   pick: string | null
 }
 
+/** Words for the search box, with the number held in front when it's more than one, as "2 NCC 205". */
+const withQuantity = (card: OwnedCard, words: string) => (card.quantity > 1 ? `${card.quantity} ${words}` : words)
+
 /**
  * How to search for a card: its own printing, by set and number ("SLD 2587"), opened at once, so
  * Search shows that version, active in its side panel, and not whichever one it would offer first
@@ -69,11 +72,11 @@ export function searchFor(card: OwnedCard): CardSearch {
     const query = `${printing.set.toUpperCase()} ${printing.num}`
     const parsed = game.parseSetNumber(query)
     if (parsed && parsed.set.toLowerCase() === printing.set && parsed.num === printing.num) {
-      return { query, pick: `id|${printing.id}` }
+      return { query: withQuantity(card, query), pick: `id|${printing.id}` }
     }
   }
   // The name Search lists it under: a token's first face, otherwise its full name.
-  return { query: (printing && namesOf(printing)[0]) || card.name, pick: null }
+  return { query: withQuantity(card, (printing && namesOf(printing)[0]) || card.name), pick: null }
 }
 
 /** What an accepted search narrows the list to. */
