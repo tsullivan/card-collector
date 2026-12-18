@@ -32,6 +32,11 @@ export const game: Game = {
   },
   companionSet: () => undefined,
   deckInfo,
+  typeGroups: ['Pokémon', 'Trainer', 'Energy', 'Other'],
+  typeGroup(card) {
+    const supertype = (card.printing?.type ?? '').split(' — ')[0]!
+    return this.typeGroups!.includes(supertype) ? supertype : 'Other'
+  },
   text: {
     searchLabel: 'Search cards',
     searchPlaceholder: 'Name, set code, or both. Also mew 6, or 3x pikachu',

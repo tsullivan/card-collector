@@ -6,6 +6,7 @@ import { prepareCardData } from '../../lib/data/load.ts'
 import { findBySetNumber } from '../../lib/data/lookup.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
 import { ownedCards } from '../../lib/owned.ts'
+import { sortOwned, typeGroupOf } from '../../lib/sortOwned.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
 import { printing } from './fixtures.ts'
@@ -75,4 +76,19 @@ test('the Details column says which version a card is', () => {
   expect(detailsText(squirtle)).toBe('')
   const art = printing(5, 'Squirtle', { Number: '170/165', Rarity: 'Illustration Rare', 'Card Type': 'Water' })
   expect(detailsText(art)).toBe('Illustration Rare')
+})
+
+const row = (p: typeof squirtle) => deckRow({ row: Number(p.id), key: p.id, cardId: p.id, set: p.set, collectorNumber: p.num, name: p.name })
+
+test('the type sort groups Pokémon, Trainers and Energy, with unknown rows last', () => {
+  const rows = [
+    row(energy),
+    deckRow({ row: 9, name: 'Lost', cardId: 'gone', quantity: 1 }),
+    row(iono),
+    row(squirtle),
+  ]
+  const sorted = sortOwned(ownedCards(rows, data), 'type')
+  expect(sorted.map((c) => [typeGroupOf(c), c.name])).toEqual([
+    ['Pokémon', 'Squirtle'], ['Trainer', 'Iono'], ['Energy', 'Fire Energy'], ['Other', 'Lost'],
+  ])
 })

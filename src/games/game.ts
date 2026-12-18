@@ -63,6 +63,10 @@ export interface Game extends GameMeta {
   companionSet(code: string, sets: SetMap): string | undefined
   /** What a deck holds, after its value. Given every row in the deck. */
   deckInfo(cards: OwnedCard[]): InfoSection[]
+  /** The groups Trade's "Card type" sort lists, in order. A group not named here comes after, then "Other". */
+  typeGroups?: readonly string[]
+  /** The group a row is under. Without it, a row is grouped by its kind. */
+  typeGroup?(card: OwnedCard): string
   text: GameText
 }
 

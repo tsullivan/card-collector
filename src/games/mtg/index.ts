@@ -44,6 +44,13 @@ export const game: Game = {
     return info?.type === 'token' && info.parent === code ? info.code : undefined
   },
   deckInfo,
+  typeGroups: ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Token', 'Other'],
+  typeGroup(card) {
+    if (card.kind.toLowerCase() === 'token' || card.printing?.kind === 'token') return 'Token'
+    // The front face's type line, before its subtypes.
+    const types = (card.printing?.type ?? '').split(' // ')[0]!.split('—')[0]!.split(/\s+/)
+    return this.typeGroups!.find((group) => types.includes(group)) ?? 'Other'
+  },
   text: {
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
