@@ -214,6 +214,12 @@ describe('sorting a deck', () => {
     expect(within(list).getAllByRole('button').map((h) => h.getAttribute('aria-label'))).toEqual([
       'Creature, 1 rows', 'Planeswalker, 1 rows', 'Instant, 1 rows',
     ])
+    // A heading says how many of its cards are selected, once any are.
+    await t.user.click(t.checkboxOf(t.tile(/Ajani/)))
+    expect(within(list).getAllByRole('button').map((h) => h.getAttribute('aria-label'))).toEqual([
+      'Creature, 1 rows', 'Planeswalker, 1 rows, 1 selected', 'Instant, 1 rows',
+    ])
+    expect(within(list).getByText('1 selected')).toBeTruthy()
     await t.user.click(t.filter())
     await t.user.keyboard('{ArrowDown}{ArrowDown}')
     expect(t.highlightedTiles()).toEqual([t.cardOf(t.tile(/Ajani/))])

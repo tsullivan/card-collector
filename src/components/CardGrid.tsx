@@ -23,6 +23,8 @@ interface Props<T> {
   renderTile: (item: T) => ReactNode
   /** Sets of items listed under a heading each, such as a card type. Items in a group are together. */
   groupOf?: (item: T) => string
+  /** Whether an item is checked, so a group's heading can say how many of its items are. */
+  isChecked?: (item: T) => boolean
   /** Several cards can be checked, not just one picked (see `CardTile`). */
   multiselectable?: boolean
   highlightedId: string | null
@@ -257,6 +259,8 @@ export function CardGrid<T>(props: Props<T>) {
           const group = props.groupOf?.(item)
           const first = group !== undefined && (i === 0 || props.groupOf!(allItems[i - 1]!) !== group)
           const open = group === undefined || !collapsed.has(group)
+          const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
+          const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
           return (
             <Fragment key={getId(item)}>
               {first && (
@@ -265,14 +269,15 @@ export function CardGrid<T>(props: Props<T>) {
                     type="button"
                     data-group-toggle
                     aria-expanded={open}
-                    aria-label={`${group}, ${allItems.filter((x) => props.groupOf!(x) === group).length} rows`}
+                    aria-label={`${group}, ${inGroup.length} rows${checked ? `, ${checked} selected` : ''}`}
                     className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-base font-semibold"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => toggleGroup(group)}
                   >
                     <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
                     {group}
-                    <span className="text-sm font-normal text-muted">({allItems.filter((x) => props.groupOf!(x) === group).length})</span>
+                    <span className="text-sm font-normal text-muted">({inGroup.length})</span>
+                    {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
                   </button>
                 </li>
               )}

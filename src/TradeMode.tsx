@@ -462,6 +462,7 @@ export function TradeMode({
         }
         items={visible}
         groupOf={sort === 'type' ? typeGroupOf : undefined}
+        isChecked={(c) => selected.has(c.id)}
         sort={{
           value: sort,
           options: SORTS,
