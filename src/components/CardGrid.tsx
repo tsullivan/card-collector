@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { tileId } from './tiles.ts'
 
@@ -19,6 +19,8 @@ interface Props<T> {
   getId: (item: T) => string
   /** A `CardTile`, or a memoized component around one. */
   renderTile: (item: T) => ReactNode
+  /** Sets of items listed under a heading each, such as a card type. Items in a group are together. */
+  groupOf?: (item: T) => string
   /** Several cards can be checked, not just one picked (see `CardTile`). */
   multiselectable?: boolean
   highlightedId: string | null
@@ -49,7 +51,17 @@ const OWNS_ARROWS =
  * doesn't use them itself. Typing on a tile goes to the filter, and Esc clears, then goes back.
  */
 export function CardGrid<T>(props: Props<T>) {
-  const { items, getId, highlightedId, filter, filterRef, columnsRef, autoFocus = true } = props
+  const { getId, highlightedId, filter, filterRef, columnsRef, autoFocus = true } = props
+  // Groups whose cards are hidden under their heading.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const allItems = props.items
+  const items = props.groupOf ? allItems.filter((item) => !collapsed.has(props.groupOf!(item))) : allItems
+  const toggleGroup = (group: string) =>
+    setCollapsed((was) => {
+      const next = new Set(was)
+      if (!next.delete(group)) next.add(group)
+      return next
+    })
   const gridRef = useRef<HTMLUListElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const index = items.findIndex((item) => getId(item) === highlightedId)
@@ -99,11 +111,21 @@ export function CardGrid<T>(props: Props<T>) {
     let next = index
     if (key === 'ArrowLeft') next = index - 1
     else if (key === 'ArrowRight') next = index + 1
-    else if (key === 'ArrowUp') next = index >= cols ? index - cols : index
     else {
-      // From the second-last row, a short last row is still reachable.
-      const lastRow = Math.floor((items.length - 1) / cols)
-      if (Math.floor(index / cols) < lastRow) next = Math.min(index + cols, items.length - 1)
+      // Each group starts a new row, so lay the rows out as they show.
+      const rows: number[][] = []
+      let group: string | undefined
+      items.forEach((item, i) => {
+        const g = props.groupOf?.(item)
+        if (!rows.length || g !== group || rows[rows.length - 1]!.length >= cols) rows.push([])
+        group = g
+        rows[rows.length - 1]!.push(i)
+      })
+      const row = rows.findIndex((r) => r.includes(index))
+      const col = rows[row]!.indexOf(index)
+      // A short row is still reachable from the one before it.
+      const to = rows[key === 'ArrowUp' ? row - 1 : row + 1]
+      if (to) next = to[Math.min(col, to.length - 1)]!
     }
     const target = items[next]
     if (!target) return getId(items[index])
@@ -158,7 +180,9 @@ export function CardGrid<T>(props: Props<T>) {
   }
 
   const onTileKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (event.defaultPrevented || moveOrEnter(event)) return
+    // On a group's heading, Enter and Space press its button.
+    const onHeading = event.target instanceof Element && event.target.closest('[data-group-toggle]')
+    if (event.defaultPrevented || (onHeading && (event.key === 'Enter' || event.key === ' ')) || moveOrEnter(event)) return
     if (event.key === 'Escape') {
       event.preventDefault()
       filterRef.current?.focus()
@@ -199,7 +223,7 @@ export function CardGrid<T>(props: Props<T>) {
           {props.actions}
         </div>
       </div>
-      {!items.length && <p className="text-sm text-muted">{props.emptyText}</p>}
+      {!allItems.length && <p className="text-sm text-muted">{props.emptyText}</p>}
       {/* In a multi-select grid, an option's selected state is its check, and focus is the highlight. */}
       <ul
         id={props.listId}
@@ -211,7 +235,33 @@ export function CardGrid<T>(props: Props<T>) {
         className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1 pt-1.5"
         onKeyDown={onTileKeyDown}
       >
-        {items.map(props.renderTile)}
+        {allItems.map((item, i) => {
+          const group = props.groupOf?.(item)
+          const first = group !== undefined && (i === 0 || props.groupOf!(allItems[i - 1]!) !== group)
+          const open = group === undefined || !collapsed.has(group)
+          return (
+            <Fragment key={getId(item)}>
+              {first && (
+                <li role="presentation" className="col-span-full mt-2 border-b border-slate-400 first:mt-0">
+                  <button
+                    type="button"
+                    data-group-toggle
+                    aria-expanded={open}
+                    aria-label={`${group}, ${allItems.filter((x) => props.groupOf!(x) === group).length} rows`}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-base font-semibold"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => toggleGroup(group)}
+                  >
+                    <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
+                    {group}
+                    <span className="text-sm font-normal text-muted">({allItems.filter((x) => props.groupOf!(x) === group).length})</span>
+                  </button>
+                </li>
+              )}
+              {open && props.renderTile(item)}
+            </Fragment>
+          )
+        })}
       </ul>
     </section>
   )

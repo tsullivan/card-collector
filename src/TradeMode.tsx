@@ -36,6 +36,9 @@ import type { CardSearch, OwnedCard, Scope } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
+import { savedSort, SORTS, sortOwned, typeGroupOf } from './lib/sortOwned.ts'
+import type { SortId } from './lib/sortOwned.ts'
+import { writePref } from './lib/prefs.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
 import { suggestionByKey } from './lib/suggestions.ts'
@@ -199,7 +202,11 @@ export function TradeMode({
   )
   // The search's words narrow the list as you type, as the filter's do.
   const searched = useMemo(() => filterOwned(scoped, text, data?.sets ?? null), [scoped, text, data])
-  const visible = useMemo(() => filterOwned(searched, filter, data?.sets ?? null), [searched, filter, data])
+  const [sort, setSort] = useState<SortId>(savedSort)
+  const visible = useMemo(
+    () => sortOwned(filterOwned(searched, filter, data?.sets ?? null), sort),
+    [searched, filter, data, sort],
+  )
   // Nothing is highlighted until you pick a card.
   const highlighted = visible.find((c) => c.id === highlightedId) ?? null
   // Rows gone after a refresh drop out of the selection by themselves.
@@ -411,6 +418,24 @@ export function TradeMode({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1 text-sm">
+              Sort by
+              <select
+                className="rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
+                value={sort}
+                onChange={(e) => {
+                  const next = e.target.value as SortId
+                  setSort(next)
+                  writePref('sort', next)
+                }}
+              >
+                {SORTS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             {selectedCards.length ? (
               <button
                 type="button"
@@ -454,6 +479,7 @@ export function TradeMode({
           </div>
         }
         items={visible}
+        groupOf={sort === 'type' ? typeGroupOf : undefined}
         getId={(c) => c.id}
         renderTile={(c) => (
           <OwnedTile

@@ -185,6 +185,69 @@ describe('switching modes', () => {
   })
 })
 
+describe('sorting a deck', () => {
+  const MIXED: DeckRow[] = [
+    deckRow({ row: 2, name: 'Shock', cardId: 'm10-50', collectorNumber: '50', priceUsd: '0.5', firstAdded: 100 }),
+    deckRow({ row: 3, name: 'Kor Skyfisher', cardId: 'm10-8', collectorNumber: '8', priceUsd: '0.25', firstAdded: 300 }),
+    deckRow({ row: 4, name: 'Ajani Goldmane', cardId: 'm10-9', collectorNumber: '9', priceUsd: '3', firstAdded: 200 }),
+  ]
+  const order = (t: ReturnType<typeof setup>) => t.tileNames().map((n) => n.replace(/^\d+× | \(.*$/g, ''))
+
+  test('by price and date, and the choice is kept', async () => {
+    const t = setup({ decks: { Collection: MIXED } })
+    await t.loaded()
+    const select = screen.getByRole('combobox', { name: 'Sort by' })
+    expect(order(t)).toEqual(['Ajani Goldmane', 'Kor Skyfisher', 'Shock'])
+    await t.user.selectOptions(select, 'Price (high to low)')
+    expect(order(t)).toEqual(['Ajani Goldmane', 'Shock', 'Kor Skyfisher'])
+    await t.user.selectOptions(select, 'Date added (newest)')
+    expect(order(t)).toEqual(['Kor Skyfisher', 'Ajani Goldmane', 'Shock'])
+    expect(storage.get('mtg-typeahead.sort')).toBe('added')
+  })
+
+  test('by card type, with a heading for each group, and the arrow keys cross them', async () => {
+    storage.set('mtg-typeahead.sort', 'type')
+    const t = setup({ decks: { Collection: MIXED } })
+    await t.loaded()
+    expect(order(t)).toEqual(['Kor Skyfisher', 'Ajani Goldmane', 'Shock'])
+    const list = screen.getByRole('listbox', { name: /^Cards in/ })
+    expect(within(list).getAllByRole('button').map((h) => h.getAttribute('aria-label'))).toEqual([
+      'Creature, 1 rows', 'Planeswalker, 1 rows', 'Instant, 1 rows',
+    ])
+    await t.user.click(t.filter())
+    await t.user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(t.highlightedTiles()).toEqual([t.cardOf(t.tile(/Ajani/))])
+    await t.user.keyboard('{ArrowDown}{ArrowUp}')
+    expect(t.highlightedTiles()).toEqual([t.cardOf(t.tile(/Ajani/))])
+  })
+})
+
+describe('collapsing a type group', () => {
+  const ROWS: DeckRow[] = [
+    deckRow({ row: 2, name: 'Shock', cardId: 'm10-50', collectorNumber: '50' }),
+    deckRow({ row: 3, name: 'Kor Skyfisher', cardId: 'm10-8', collectorNumber: '8' }),
+    deckRow({ row: 4, name: 'Ajani Goldmane', cardId: 'm10-9', collectorNumber: '9' }),
+  ]
+
+  test('hides and shows a group’s cards, and the arrow keys skip hidden ones', async () => {
+    storage.set('mtg-typeahead.sort', 'type')
+    const t = setup({ decks: { Collection: ROWS } })
+    await t.loaded()
+    const heading = (name: RegExp) => within(screen.getByRole('listbox', { name: /^Cards in/ })).getByRole('button', { name })
+    await t.user.click(heading(/^Planeswalker/))
+    expect(heading(/^Planeswalker/).getAttribute('aria-expanded')).toBe('false')
+    expect(t.tileNames().map((n) => n.replace(/^\d+× | \(.*$/g, ''))).toEqual(['Kor Skyfisher', 'Shock'])
+    await t.user.click(t.filter())
+    await t.user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(t.highlightedTiles()).toEqual([t.cardOf(t.tile(/Shock/))])
+    // Enter on a heading toggles it, and doesn't check a card.
+    heading(/^Planeswalker/).focus()
+    await t.user.keyboard('{Enter}')
+    expect(t.tiles()).toHaveLength(3)
+    expect(t.transferButton().disabled).toBe(true)
+  })
+})
+
 describe('viewing a deck', () => {
   test('reads the selected deck and lists its rows by name, with quantities', async () => {
     const t = setup()
@@ -529,6 +592,7 @@ describe('selecting', () => {
     expect(t.highlightedTiles()).toEqual([])
 
     t.filter().focus()
+    await t.user.tab() // Sort by
     await t.user.tab() // Select shown
     await t.user.tab() // Refresh; Transfer is off, so it's skipped
     await t.user.tab()
