@@ -10,6 +10,7 @@ import type { SetMap } from '../lib/data/sets.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
 import { conditionText, languageText } from '../lib/entryText.ts'
+import { printingFacts } from '../lib/printingFacts.ts'
 import { instantText, searchFor } from '../lib/owned.ts'
 import type { CardSearch } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
@@ -68,6 +69,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
 }) {
   const set = sets?.get(printing.set)
   const details = printing.faces ?? []
+  const facts = printingFacts(printing)
   return (
     <>
       <PrintingImage
@@ -96,6 +98,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
       </div>
       {details.map((face, i) => (
         <div key={i} className="mt-2 text-sm">
+          {face.typeLine && <p>{face.typeLine}</p>}
           <p className="font-medium">
             {details.length > 1 && `${face.name}: `}
             {[face.stats, face.colors].filter(Boolean).join(' · ')}
@@ -105,6 +108,14 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
           )}
         </div>
       ))}
+      <dl aria-label="Printing details" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+        {[...facts.printing, ...facts.source].map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted">{label}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </>
   )
 }

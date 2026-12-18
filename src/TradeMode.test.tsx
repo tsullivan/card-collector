@@ -418,7 +418,8 @@ describe('viewing a deck', () => {
     await t.user.click(t.tile(/Foil, LP/))
     expect(t.highlightedTiles()).toEqual(['1× Lightning Bolt (M10 #146, Foil, LP, en)'])
     expect(within(panel).getByRole('heading', { name: 'Lightning Bolt' })).toBeTruthy()
-    const facts = panel.querySelector('dl')!
+    const facts = panel.querySelector('dl[aria-label="In this deck"]')!
+    expect(within(panel).getByLabelText('Printing details').textContent).toContain('Released2009-07-17')
     expect(facts.textContent).toContain('Quantity1')
     expect(facts.textContent).toContain('FinishFoil')
     expect(facts.textContent).toContain('ConditionLightly Played (LP)')

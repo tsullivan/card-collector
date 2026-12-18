@@ -1,14 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
-import {
-  finishesOf,
-  finishLabel,
-  priceFor,
-  variantBadges,
-} from '../lib/cards.ts'
+import { finishLabel, variantBadges } from '../lib/cards.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
+import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
 import { Modal } from './Modal.tsx'
 
@@ -103,17 +99,9 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
   ]
   const sourceRows: [string, ReactNode][] = []
   if (printing) {
-    const prices = finishesOf(printing)
-      .map((f) => {
-        const price = priceFor(printing, f)
-        return `${finishLabel(f)} ${price ? `$${price}` : '—'}`
-      })
-      .join(' · ')
-    printingRows.push(['Printed language', languageText(printing.lang)], ...(printing.facts ?? []))
-    sourceRows.push(['Released', printing.released], ['Prices in card data', prices])
-    if (printing.rank !== undefined) {
-      sourceRows.push([game.text.rankLabel, printing.rank])
-    }
+    const facts = printingFacts(printing)
+    printingRows.push(...facts.printing)
+    sourceRows.push(...facts.source)
   } else if (payload.details) {
     printingRows.push([game.text.detailsLabel, payload.details])
   }
