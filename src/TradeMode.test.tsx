@@ -266,7 +266,7 @@ describe('viewing a deck', () => {
       '1× Lightning Bolt (M10 #146, Foil, LP, en)',
       '2× Shock (M10 #50, Nonfoil, NM, en)',
     ])
-    expect(screen.getByText('4 rows · 10 cards')).toBeTruthy()
+    expect(screen.getByText('10 cards')).toBeTruthy()
   })
 
   test('info opens the deck’s totals, whatever the list is filtered to', async () => {
@@ -356,7 +356,7 @@ describe('viewing a deck', () => {
   test('an empty deck has info too, so it can be described', async () => {
     const t = setup({ decks: { Collection: [] }, descriptions: descriptionStore() })
     await t.loaded()
-    expect(screen.getByText('0 rows · 0 cards')).toBeTruthy()
+    expect(screen.getByText('0 cards')).toBeTruthy()
     await t.user.click(screen.getByRole('button', { name: 'Collection info' }))
     const section = within(screen.getByRole('region', { name: 'Description' }))
     await t.user.click(await section.findByRole('button', { name: 'Add description' }))

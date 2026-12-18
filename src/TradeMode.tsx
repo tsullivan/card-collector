@@ -358,7 +358,7 @@ export function TradeMode({
   const cardsText = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`
   const shownCount =
     visible.length === scoped.length
-      ? `${rowsText(scoped.length)} · ${cardsText(cardCount(scoped))}`
+      ? cardsText(cardCount(scoped))
       : `${visible.length} of ${rowsText(scoped.length)}`
   const notes = [
     saving ? `${saving} still saving: Refresh when they’re done` : '',
