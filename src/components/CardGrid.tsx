@@ -13,6 +13,8 @@ interface Props<T> {
   count: ReactNode
   /** Between the count and the filter, such as a chip. */
   chips?: ReactNode
+  /** A "Sort by" select, right after the filter, so it's in the same place in every grid. */
+  sort?: { value: string; options: readonly { id: string; label: string }[]; onChange: (id: string) => void }
   /** After the filter, such as buttons that act on the list. */
   actions?: ReactNode
   items: T[]
@@ -220,6 +222,22 @@ export function CardGrid<T>(props: Props<T>) {
             onChange={(e) => props.onFilterChange(e.target.value)}
             onKeyDown={onKeyDown}
           />
+          {props.sort && (
+            <label className="flex items-center gap-1 text-sm">
+              Sort by
+              <select
+                className="rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
+                value={props.sort.value}
+                onChange={(e) => props.sort!.onChange(e.target.value)}
+              >
+                {props.sort.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {props.actions}
         </div>
       </div>

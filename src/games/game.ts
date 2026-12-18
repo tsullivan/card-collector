@@ -3,7 +3,7 @@
  * game from `current.ts`, and knows nothing else about any game.
  */
 import type { Condition } from '../lib/cards.ts'
-import type { Finish, Kind } from '../lib/data/types.ts'
+import type { Finish, Kind, Printing } from '../lib/data/types.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import type { SetNumberQuery } from '../lib/parseQuery.ts'
@@ -29,6 +29,12 @@ export interface GameText {
     setNumber: string
     deckFilter: string
   }
+}
+
+/** What the type groups are made from: a deck row, or just a printing. */
+export interface Typed {
+  kind: string
+  printing: Printing | null
 }
 
 export interface Tally {
@@ -66,7 +72,7 @@ export interface Game extends GameMeta {
   /** The groups Trade's "Card type" sort lists, in order. A group not named here comes after, then "Other". */
   typeGroups?: readonly string[]
   /** The group a row is under. Without it, a row is grouped by its kind. */
-  typeGroup?(card: OwnedCard): string
+  typeGroup?(card: Typed): string
   text: GameText
 }
 

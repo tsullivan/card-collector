@@ -3,6 +3,8 @@ import type { RefObject } from 'react'
 import { game } from '../games/current.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
+import { PRINTING_SORTS, printingTypeGroup } from '../lib/sortPrintings.ts'
+import type { PrintingSortId } from '../lib/sortPrintings.ts'
 import { CardGrid } from './CardGrid.tsx'
 import { CardTile } from './CardTile.tsx'
 import { TileBody } from './TileBody.tsx'
@@ -36,6 +38,8 @@ interface Props {
   /** Updated with the number of columns, for preloading neighbors. */
   columnsRef: RefObject<number>
   preferred: string | null
+  sort: PrintingSortId
+  onSortChange: (sort: PrintingSortId) => void
   onFilterChange: (value: string) => void
   /** Everything in one set, rather than one card's printings. */
   wholeSet: boolean
@@ -73,6 +77,8 @@ export function PrintingGrid(props: Props) {
         )
       }
       items={printings}
+      groupOf={props.sort === 'type' ? printingTypeGroup : undefined}
+      sort={{ value: props.sort, options: PRINTING_SORTS, onChange: (id) => props.onSortChange(id as PrintingSortId) }}
       getId={(p) => p.id}
       renderTile={(p) => (
         <Tile

@@ -41,6 +41,20 @@ describe('sorting a deck', () => {
     expect(names('added-old')).toEqual(['Kor Skyfisher', 'Ornithopter', 'Lightning Bolt', 'Goblin', 'Ajani Goldmane', 'Forest', 'Mystery'])
   })
 
+  test('by released date puts rows the card data lacks last', () => {
+    const dated = ownedCards(
+      [row(2, 'Old', 'm10-146'), row(3, 'New', 'm10-8'), row(4, 'Lost', 'gone', { set: 'xyz', collectorNumber: '1' })],
+      prepareCardData(
+        indexFile([
+          printing('m10', '146', 'Old', { released: '2010-07-16' }),
+          printing('m10', '8', 'New', { released: '2020-01-01' }),
+        ]),
+      ),
+    )
+    expect(sortOwned(dated, 'released').map((c) => c.name)).toEqual(['New', 'Old', 'Lost'])
+    expect(sortOwned(dated, 'released-old').map((c) => c.name)).toEqual(['Old', 'New', 'Lost'])
+  })
+
   test('by price puts rows with no usable price last, whichever way it runs', () => {
     expect(names('price')).toEqual(['Ornithopter', 'Lightning Bolt', 'Kor Skyfisher', 'Forest', 'Goblin', 'Ajani Goldmane', 'Mystery'])
     expect(names('price-low')).toEqual(['Goblin', 'Forest', 'Kor Skyfisher', 'Lightning Bolt', 'Ornithopter', 'Ajani Goldmane', 'Mystery'])

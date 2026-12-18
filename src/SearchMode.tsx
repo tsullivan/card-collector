@@ -35,6 +35,8 @@ import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
 import type { EntryPayload } from './lib/sheets/transport.ts'
+import { savedPrintingSort, sortPrintings } from './lib/sortPrintings.ts'
+import type { PrintingSortId } from './lib/sortPrintings.ts'
 import { filterPrintings, firstPrinting, sortedPrintings, suggestionByKey } from './lib/suggestions.ts'
 import type { Suggestion } from './lib/suggestions.ts'
 import type { Terms } from './lib/viewHistory.ts'
@@ -137,9 +139,10 @@ export function SearchMode({
   const sorted = grid ? sortedPrintings(grid.entry) : null
   const gridFilter = grid?.filter ?? ''
   const wholeSet = !!grid?.wholeSet
+  const [printingSort, setPrintingSort] = useState<PrintingSortId>(savedPrintingSort)
   const visible = useMemo(
-    () => (sorted && data ? filterPrintings(sorted, gridFilter, data.sets, wholeSet) : []),
-    [sorted, gridFilter, data, wholeSet],
+    () => (sorted && data ? sortPrintings(filterPrintings(sorted, gridFilter, data.sets, wholeSet), printingSort) : []),
+    [sorted, gridFilter, data, wholeSet, printingSort],
   )
 
   // What Enter will add (grid), or what the grid would highlight first (search).
@@ -385,6 +388,11 @@ export function SearchMode({
               filterRef={filterRef}
               columnsRef={columnsRef}
               preferred={grid.preferred}
+              sort={printingSort}
+              onSortChange={(next) => {
+                setPrintingSort(next)
+                writePref('printingSort', next)
+              }}
               onFilterChange={(filter) => setGrid((g) => g && { ...g, filter })}
               onHighlight={(id) => setGrid((g) => g && { ...g, chosenId: id })}
               onAdd={add}

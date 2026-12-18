@@ -418,24 +418,6 @@ export function TradeMode({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1 text-sm">
-              Sort by
-              <select
-                className="rounded-md border border-slate-400 bg-white px-2 py-1 text-sm outline-indigo-500 dark:border-slate-500 dark:bg-slate-900"
-                value={sort}
-                onChange={(e) => {
-                  const next = e.target.value as SortId
-                  setSort(next)
-                  writePref('sort', next)
-                }}
-              >
-                {SORTS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
             {selectedCards.length ? (
               <button
                 type="button"
@@ -480,6 +462,14 @@ export function TradeMode({
         }
         items={visible}
         groupOf={sort === 'type' ? typeGroupOf : undefined}
+        sort={{
+          value: sort,
+          options: SORTS,
+          onChange: (next) => {
+            setSort(next as SortId)
+            writePref('sort', next)
+          },
+        }}
         getId={(c) => c.id}
         renderTile={(c) => (
           <OwnedTile

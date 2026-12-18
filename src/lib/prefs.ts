@@ -14,6 +14,7 @@ export type PrefName =
   | 'sheets'
   | 'mode'
   | 'sort'
+  | 'printingSort'
 
 /** Deck settings belong to one spreadsheet, so Tim's decks don't show up in Henry's. */
 const key = (name: PrefName, sheetId?: string) =>
