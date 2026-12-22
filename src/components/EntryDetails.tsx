@@ -86,7 +86,9 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
     ['Finish', finishLabel(payload.finish)],
     ['Condition', conditionText(payload.condition)],
     ['Language', languageText(payload.language)],
-    ['Price each, when added', payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'],
+    ...(game.noPrices
+      ? []
+      : [['Price each, when added', payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'] as [string, ReactNode]]),
     ['Added', new Date(createdAt).toLocaleString(undefined, { timeZoneName: 'short' })],
     ['Status', statusText(entry)],
   ]

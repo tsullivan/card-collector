@@ -1,3 +1,4 @@
+import { codeAndNumber } from '../lib/codes.ts'
 import { DEFAULT_DECK } from '../lib/decks.ts'
 import { statusText } from '../lib/entryText.ts'
 import { recentEntries } from '../lib/sheets/queue.ts'
@@ -19,7 +20,7 @@ const button =
   'cursor-pointer rounded border border-slate-400 px-2 py-0.5 text-xs dark:border-slate-500'
 
 function addAnother(p: EntryPayload): string {
-  return `Add another ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber}, ${p.finish}, ${p.condition}, ${p.language})`
+  return `Add another ${p.name} (${codeAndNumber(p.set, p.collectorNumber)}, ${p.finish}, ${p.condition}, ${p.language})`
 }
 
 export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo, onRetry, onDismiss }: Props) {
@@ -52,7 +53,7 @@ export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo,
                   {payload.name}
                 </button>
                 <span className="ml-1 text-muted">
-                  {payload.set.toUpperCase()} #{payload.collectorNumber} · {payload.finish} ·{' '}
+                  {codeAndNumber(payload.set, payload.collectorNumber)} · {payload.finish} ·{' '}
                   {payload.condition} · {payload.language}
                 </span>
                 {currentSheetId !== undefined && payload.sheetId !== currentSheetId && (

@@ -125,14 +125,16 @@ export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onCl
           </Section>
         )}
 
-        <Section title="Total value">
-          <p className="text-xl font-bold tabular-nums">{USD.format(stats.value)}</p>
-          <p className="text-sm text-muted">
-            {game.source.name} prices{Number.isNaN(asOf.getTime()) ? '' : ` as of ${asOf.toLocaleDateString()}`}, not
-            adjusted for condition.
-            {stats.unpriced > 0 && ` No price for ${stats.unpriced} ${stats.unpriced === 1 ? 'card' : 'cards'}.`}
-          </p>
-        </Section>
+        {!game.noPrices && (
+          <Section title="Total value">
+            <p className="text-xl font-bold tabular-nums">{USD.format(stats.value)}</p>
+            <p className="text-sm text-muted">
+              {game.source.name} prices{Number.isNaN(asOf.getTime()) ? '' : ` as of ${asOf.toLocaleDateString()}`}, not
+              adjusted for condition.
+              {stats.unpriced > 0 && ` No price for ${stats.unpriced} ${stats.unpriced === 1 ? 'card' : 'cards'}.`}
+            </p>
+          </Section>
+        )}
 
         {sections.map((section) => (
           <Section key={section.title} title={section.title}>

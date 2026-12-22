@@ -1,4 +1,5 @@
 /** Search: search → grid → details, then add to the selected deck. */
+import { codeAndNumber } from './lib/codes.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { Columns } from './components/Columns.tsx'
@@ -286,7 +287,7 @@ export function SearchMode({
   }
 
   const describe = (p: EntryPayload) =>
-    `${p.quantity}× ${p.name} (${p.set.toUpperCase()} #${p.collectorNumber})${deckSuffix(p.deck, 'from')}`
+    `${p.quantity}× ${p.name} (${codeAndNumber(p.set, p.collectorNumber)})${deckSuffix(p.deck, 'from')}`
 
   const undoLast = () => {
     const item = queue.undoLast()

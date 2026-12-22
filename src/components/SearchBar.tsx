@@ -1,3 +1,4 @@
+import { codeAndNumber, setCode } from '../lib/codes.ts'
 import type { KeyboardEvent, RefObject } from 'react'
 import { game } from '../games/current.ts'
 import { kindOf } from '../lib/data/kinds.ts'
@@ -137,7 +138,7 @@ export function SearchBar(props: Props) {
                 <span>
                   {item.printing.name}
                   <span className="ml-2 text-sm opacity-85">
-                    {item.printing.set.toUpperCase()} #{item.printing.num}
+                    {codeAndNumber(item.printing.set, item.printing.num)}
                   </span>
                 </span>
                 <KindTag kind={item.printing.kind} />
@@ -147,7 +148,7 @@ export function SearchBar(props: Props) {
                 <span>
                   {item.entry.name}
                   <span className="ml-2 text-sm opacity-85">
-                    {item.set.toUpperCase()} · all {item.entry.printings.length}
+                    {[setCode(item.set), `all ${item.entry.printings.length}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <KindTag kind={null} />
@@ -156,7 +157,7 @@ export function SearchBar(props: Props) {
               <>
                 <span>
                   {item.entry.name}
-                  {item.set && <span className="ml-2 text-sm opacity-85">{item.set.toUpperCase()} only</span>}
+                  {item.set && setCode(item.set) && <span className="ml-2 text-sm opacity-85">{setCode(item.set)} only</span>}
                 </span>
                 <KindTag kind={item.entry.kind} />
               </>

@@ -1,3 +1,4 @@
+import { codeAndNumber } from '../lib/codes.ts'
 import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { imagesFor } from '../lib/cards.ts'
 import type { Printing } from '../lib/data/types.ts'
@@ -37,7 +38,7 @@ export function PrintingImage({ printing, setName, status, onLoad, onError }: Pr
           <p className="text-sm text-muted">Image unavailable</p>
           <p className="mt-2 text-lg font-bold">{printing.name}</p>
           <p>
-            {printing.set.toUpperCase()} #{printing.num}
+            {codeAndNumber(printing.set, printing.num)}
           </p>
           <p className="text-sm">{setName}</p>
         </div>

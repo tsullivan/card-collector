@@ -1,3 +1,4 @@
+import { codeAndNumber } from '../lib/codes.ts'
 import type { ReactNode } from 'react'
 import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
@@ -21,7 +22,7 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
   const image = printing.images[0]
   const badges = [...variantBadges(printing), ...extraBadges]
   const details = printing.faces ?? []
-  const code = `${printing.set.toUpperCase()} #${printing.num}`
+  const code = codeAndNumber(printing.set, printing.num)
   return (
     <>
       <div className="aspect-[5/7] overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">

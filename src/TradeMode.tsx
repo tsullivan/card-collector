@@ -1,4 +1,5 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
+import { codeAndNumber } from './lib/codes.ts'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { game } from './games/current.ts'
@@ -83,7 +84,7 @@ function RowTileBody({ card }: { card: OwnedCard }) {
         {card.imageUrl && <img src={card.imageUrl} alt="" loading="lazy" decoding="async" className="size-full" />}
       </div>
       <div className="mt-1 truncate text-xs font-medium">
-        {card.set.toUpperCase()} #{card.collectorNumber}
+        {codeAndNumber(card.set, card.collectorNumber)}
       </div>
       <div className="truncate text-sm">{card.name}</div>
       {rowBadges(card).length > 0 && (

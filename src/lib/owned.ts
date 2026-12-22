@@ -1,4 +1,5 @@
 /** The cards in a deck, as Trade shows them. */
+import { codeAndNumber, setCode } from './codes.ts'
 import { game } from '../games/current.ts'
 import { finishLabel } from './cards.ts'
 import { cardDataFrom } from './data/load.ts'
@@ -92,13 +93,13 @@ export function scopeOf(suggestion: Suggestion): Scope {
     const p = suggestion.printing
     return {
       key: suggestion.key,
-      label: `${p.name} (${p.set.toUpperCase()} #${p.num})`,
+      label: `${p.name} (${codeAndNumber(p.set, p.num)})`,
       printingIds: new Set([p.id]),
     }
   }
   const label =
-    suggestion.type === 'name' && suggestion.set
-      ? `${suggestion.entry.name} (${suggestion.set.toUpperCase()})`
+    suggestion.type === 'name' && suggestion.set && setCode(suggestion.set)
+      ? `${suggestion.entry.name} (${setCode(suggestion.set)})`
       : suggestion.entry.name
   return { key: suggestion.key, label, printingIds: new Set(suggestion.entry.printings.map((p) => p.id)) }
 }

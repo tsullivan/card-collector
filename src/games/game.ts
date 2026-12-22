@@ -63,6 +63,10 @@ export interface Game extends GameMeta {
   languages: readonly { code: string; name: string }[]
   /** A collector number as it's compared, so that "7" finds a printed "007" where a game pads them. */
   numberKey(num: string): string
+  /** Set codes mean nothing to read, as with a comic's series, so only names and numbers are shown. */
+  noSetCodes?: boolean
+  /** The game has no prices: none are shown or sorted by, and a deck has no value. */
+  noPrices?: boolean
   /** A set and collector number typed in the search box, or null for anything else. */
   parseSetNumber(text: string): SetNumberQuery | null
   /** Another set that a number lookup in this one also searches, such as its token set. */
