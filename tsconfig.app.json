@@ -23,5 +23,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test", "src/games/*/source.ts", "src/games/eachLine.ts", "src/games/*/fixtures.ts"]
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test", "src/games/*/source.ts", "src/games/*/server.ts", "src/games/eachLine.ts", "src/games/*/fixtures.ts"]
 }
