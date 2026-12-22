@@ -110,7 +110,33 @@ export function suggestionByKey(data: CardData, key: string): Suggestion | null 
   return named ? { type: 'name', key, entry: named, set: code } : null
 }
 
+/** More issues than this are offered as their series. */
+const MAX_BARCODE_ISSUES = 12
+
+/** A barcode's issues, or their series' grids when it names no particular issue. */
+function suggestBarcode(data: CardData, { found, exact }: { found: Printing[]; exact: boolean }): Suggestions {
+  if (found.length > 1 && (!exact || found.length > MAX_BARCODE_ISSUES)) {
+    const codes = [...new Set(found.map((p) => p.set))]
+    const items = codes.map(
+      (code): Suggestion => ({ type: 'set', key: `set|${code}`, entry: setEntry(data, code, data.bySet.get(code)!), set: code }),
+    )
+    return { items, noLookupMatch: false }
+  }
+  const items: Suggestion[] = []
+  for (const printing of [...found].sort((a, b) => compareNumbers(a.num, b.num) || comparePrintings(a, b))) {
+    const entry = entryFor(data, printing)
+    if (entry) items.push({ type: 'lookup', key: `id|${printing.id}`, entry, printing })
+  }
+  return { items, noLookupMatch: false }
+}
+
+function* allPrintings(data: CardData) {
+  for (const printings of data.bySet.values()) yield* printings
+}
+
 export function suggest(data: CardData, typed: string): Suggestions {
+  const barcode = game.findBarcode?.(typed, allPrintings(data))
+  if (barcode) return suggestBarcode(data, barcode)
   const text = game.tidySearch?.(typed) ?? typed
   // "fantastic four 2 october 2025": the comics that were published then, and the grid opens
   // filtered to it. When nothing was, the words are read as part of the name, as in "spider-man 2099".

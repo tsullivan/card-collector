@@ -142,3 +142,26 @@ describe('byCodes', () => {
     expect(asked[0]).toHaveLength(50)
   })
 })
+
+describe('search by barcode', () => {
+  const coded = () => {
+    const db = database()
+    db.exec(`
+      update gcd_issue set barcode = '76194134172900111' where id = 110;
+      update gcd_issue set barcode = '9781569312629; 782009032830' where id = 120;
+    `)
+    return createSearch(db)
+  }
+  const codes = (text: string) => coded().search(text).sets.map((s) => s.code)
+
+  it('brings the series with that barcode', () => {
+    expect(codes('7 61941 34172 9')).toEqual(['s11'])
+    expect(codes('7 61941 34172 9 00111')).toEqual(['s11'])
+    // A scanner's extra 0, and a number beside the UPC that the database doesn't have.
+    expect(codes('0761941341729')).toEqual(['s11'])
+    expect(codes('761941341729 09911')).toEqual(['s11'])
+    expect(codes('978-1-56931-262-9')).toEqual(['s12'])
+    expect(codes('782009032830')).toEqual(['s12'])
+    expect(codes('111111111111')).toEqual([])
+  })
+})

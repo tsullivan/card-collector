@@ -5,6 +5,7 @@ import { prepareCardData } from '../../lib/data/load.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
 import type { Printing } from '../../lib/data/types.ts'
 import { ownedCards, filterOwned } from '../../lib/owned.ts'
+import { parseQuantity } from '../../lib/parseQuery.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
 import { comic } from './fixtures.ts'
@@ -204,4 +205,24 @@ test('the type sort is by publisher, with "Other" for none', () => {
   expect(group(comic({ publisher: 'DC Comics' }))).toBe('DC Comics')
   expect(group(comic({ publisher: '' }))).toBe('Other')
   expect(group(null)).toBe('Other')
+})
+
+describe('barcode in the search box', () => {
+  const first = comic({ id: 1, seriesId: 500, barcode: '76194134172900111', number: '1' })
+  const variant = comic({ id: 2, seriesId: 500, barcode: '76194134172900121', number: '1', isVariant: true })
+  const second = comic({ id: 3, seriesId: 500, barcode: '76194134172900211', number: '2' })
+  const coded = prepareCardData({ schemaVersion: SCHEMA_VERSION, builtAt: '', sourceUpdatedAt: '', sets: [{ code: 's500', name: 'Batgirl (2016)', type: 'series' }], printings: [first, variant, second] })
+
+  test('a full barcode offers its issue, and a UPC alone offers the series', () => {
+    expect(suggest(coded, '7 61941 34172 9 00121').items.map((s) => s.key)).toEqual(['id|2'])
+    expect(suggest(coded, '7 61941 34172 9 001').items.map((s) => s.key)).toEqual(['id|1', 'id|2'])
+    expect(suggest(coded, '7 61941 34172 9').items.map((s) => s.key)).toEqual(['set|s500'])
+    expect(suggest(coded, '111111111111').items).toEqual([])
+  })
+
+  test('the leading digit of a barcode is no quantity', () => {
+    for (const typed of ['7 ', '7 6', '7 61941 34172 9']) expect(parseQuantity(typed)).toEqual({ qty: null, text: typed })
+    expect(parseQuantity('3 batman')).toEqual({ qty: 3, text: 'batman' })
+    expect(parseQuantity('3x ')).toEqual({ qty: 3, text: '' })
+  })
 })
