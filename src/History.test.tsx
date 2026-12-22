@@ -97,7 +97,6 @@ async function go(delta: number) {
 const searchBox = () => screen.getByRole('combobox', { name: 'Search cards and tokens' }) as HTMLInputElement
 const printingsFilter = () => screen.queryByRole('textbox', { name: 'Filter printings' }) as HTMLInputElement | null
 const printingsOpen = () => !!document.getElementById('printing-grid')
-const deckSearch = () => screen.getByRole('combobox', { name: 'Search this deck' }) as HTMLInputElement
 const cardsFilter = () => screen.getByRole('textbox', { name: 'Filter cards' }) as HTMLInputElement
 const deckTiles = () => within(screen.getByRole('listbox', { name: /^Cards in/ })).getAllByRole('option')
 const deckLoaded = () => screen.findByRole('listbox', { name: /^Cards in/ })
@@ -216,7 +215,7 @@ describe('modes', () => {
     await go(1)
     expect(modeButton().getAttribute('aria-label')).toBe('Mode: Trade')
     await deckLoaded()
-    expect(deckSearch().value).toBe('')
+    expect(cardsFilter().value).toBe('')
   })
 
   test('an address opens its mode', async () => {
@@ -315,36 +314,28 @@ describe('decks', () => {
 })
 
 describe('Trade', () => {
-  test('“Only …” and the filter are entries; Back and Forward show them again', async () => {
+  test('the filter makes entries; Back and Forward show them again', async () => {
     const t = setup({ address: '/?mode=trade&deck=Collection' })
     await deckLoaded()
-    await t.user.type(deckSearch(), 'lightning{ArrowDown}{Enter}')
-    expect(t.address()).toMatchObject({ q: '', pick: 'card|Lightning Bolt' })
-    expect(deckTiles()).toHaveLength(1)
-    await t.user.click(screen.getByRole('button', { name: /Showing only Lightning Bolt/ }))
-    expect(t.address().pick).toBeNull()
+    await t.user.type(cardsFilter(), 'shock')
+    await t.user.clear(cardsFilter())
     expect(deckTiles()).toHaveLength(2)
 
     await go(-1)
-    expect(screen.getByRole('button', { name: /Showing only Lightning Bolt/ })).toBeTruthy()
+    expect(cardsFilter().value).toBe('shock')
     expect(deckTiles()).toHaveLength(1)
-    await go(-1)
-    expect(deckSearch().value).toBe('lightning')
-    expect(screen.queryByRole('button', { name: /Showing only/ })).toBeNull()
-    await go(1)
     await go(1)
     expect(deckTiles()).toHaveLength(2)
     // The deck was read once: Back and Forward in one deck don't read it again.
     expect(t.readDeck).toHaveBeenCalledTimes(1)
   })
 
-  test('an address shows its “Only …” once the deck has been read', async () => {
-    const t = setup({ address: '/?mode=trade&deck=Collection&pick=card%7CShock&filter=m10' })
-    expect(t.address().pick).toBe('card|Shock')
+  test('an address shows its filter once the deck has been read, and drops old search words', async () => {
+    const t = setup({ address: '/?mode=trade&deck=Collection&q=zap&pick=card%7CZap&filter=shock' })
     await deckLoaded()
-    expect(screen.getByRole('button', { name: /Showing only Shock/ })).toBeTruthy()
-    expect(cardsFilter().value).toBe('m10')
+    expect(cardsFilter().value).toBe('shock')
     expect(deckTiles()).toHaveLength(1)
+    expect(t.address()).toMatchObject({ q: '', pick: null, filter: 'shock' })
   })
 
   test('the card in the panel is in the address, and picking one is not a step', async () => {

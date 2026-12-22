@@ -4,10 +4,10 @@
  */
 import type { Mode } from './modes.ts'
 
-/** One mode's search: the search box, the suggestion chosen from it, and the filter. */
+/** One mode's search: the search box, the suggestion chosen from it, and the filter. Trade has only the filter. */
 export interface Terms {
   q: string
-  /** The chosen suggestion's key: the printings open in Search, or "Only …" in Trade. */
+  /** The chosen suggestion's key: the printings open in Search. */
   pick: string | null
   filter: string
   /** The card shown in Trade's side panel. Picking one changes the entry, and isn't a step. */

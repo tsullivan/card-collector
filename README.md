@@ -178,14 +178,9 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
 - **Search** is for entering cards, as described above.
 - **Trade** reads the deck chosen in the **Deck** menu from the sheet and shows its
   cards, with the number of copies on each.
-  - As you type in the search box, the list shows only the cards that match every word: name,
-    type line (`human`, `legendary`, `enchantment`, `token`), set code or number, such as
-    `goblin m10`. When nothing matches, the list is empty. Esc clears the search.
-  - The search box also suggests cards in the deck. Choose one with the arrow keys and Enter, or
-    click it, to show only that card, printing or set; the chip next to the deck name shows the
-    whole deck again. Enter with no suggestion chosen goes to the list and keeps the words.
-  - The filter matches the same things, and also the row's finish, condition and language, such
-    as `foil`, `lp` or `ja`.
+  - As you type in the filter, the list shows only the cards that match every word: name,
+    type line (`human`, `legendary`, `enchantment`, `token`), set code or number, or the row's
+    finish, condition or language (`foil`, `lp`, `ja`), such as `goblin m10`. Esc clears it.
   - The type lines and colors come from the card data, so after updating, `npm run data` (or
     `npm run dev`) rebuilds it once.
   - **info**, after the card count, on empty decks too, shows the whole deck's totals, whatever the list is filtered
@@ -200,7 +195,7 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     anything. Esc hides it. It's read once; opening **info** or choosing **Refresh** reads it again.
   - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
     The panel can't change anything. No card is picked when the list opens. The card stays picked when
-    you clear the search, and the list scrolls to it.
+    you clear the filter, and the list scrolls to it.
   - **Search for …**, under the card's details, goes to Search with the card's set and number typed
     in (the link reads `Search for SLD 2587`), as if you'd then pressed Enter: the card's printings
     are open with that one active in the side panel, ready to add. A card the card data lacks is
@@ -219,9 +214,9 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
 
 ### Back and Forward
 
-The address holds the mode, the deck and the search: the search box's words, the printings or
-"Only …" chosen from it, and the filter, such as
-`/mtg?mode=trade&deck=Burn&q=bolt&filter=foil`. The browser's Back and Forward buttons step through
+The address holds the mode, the deck and the search: in Search, the search box's words, the
+printings chosen from it, and the filter; in Trade, the filter, such as
+`/mtg?mode=trade&deck=Burn&filter=foil`. The browser's Back and Forward buttons step through
 them, and a reload or a bookmark opens the same view.
 
 - Switching modes, choosing a deck, choosing a suggestion and emptying a box each make a step.
@@ -231,7 +226,7 @@ them, and a reload or a bookmark opens the same view.
 - An address's deck is shown at once, even in a browser that has never listed it. Once the sheet's
   tabs arrive, a deck the sheet doesn't have goes back to the usual one, with a message, and is never
   saved, so a mistyped name makes no deck. A step made for another sheet keeps the deck you have.
-- An address's printings, or its "Only …", open once the card data or the deck has loaded.
+- An address's printings open once the card data has loaded.
 
 ### Moving cards between decks
 

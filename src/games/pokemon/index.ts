@@ -43,7 +43,7 @@ export const game: Game = {
     emptyEntry: 'Search for a card to see what Enter will add.',
     printingFilter: 'Filter: set or number',
     setFilter: 'Filter: name or number',
-    deckFilter: 'Filter: set, number, holo, LP',
+    deckFilter: 'Filter: name, type, set, holo',
     detailsLabel: 'Version',
     // TCGplayer doesn't rank cards, so this is never shown.
     rankLabel: 'Popularity rank',
