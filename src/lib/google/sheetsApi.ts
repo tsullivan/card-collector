@@ -39,9 +39,14 @@ import {
   CELL_FIELDS,
   cellAt,
   COL,
-  COLLECTION_COLUMNS,
+  DECK_COLUMNS,
+  DECK_END,
   date,
   deleteRow,
+  EXTRA_AT,
+  EXTRA_COLUMNS,
+  extraHeaderRequest,
+  extrasState,
   hasColumns,
   headerRequests,
   isDeckHeader,
@@ -52,8 +57,9 @@ import {
   text,
 } from './sheetLayout.ts'
 import type { Json, Tab } from './sheetLayout.ts'
+import { game } from '../../games/current.ts'
 
-export { COLLECTION_COLUMNS } from './sheetLayout.ts'
+export { COLLECTION_COLUMNS, DECK_COLUMNS } from './sheetLayout.ts'
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets'
 const BOOK_TTL_MS = 60_000
@@ -328,7 +334,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const ref = (tab: Tab) => refs.get(tab.sheetId)!
     const [fromRows, toRows, logHead, logIdRows] = await batchGet(
       sheetId,
-      [`${ref(from)}!A1:Q`, `${ref(to)}!A1:Q`, `${ref(log)}!A1:I1`, `${ref(log)}!A:A`],
+      [`${ref(from)}!A1:${DECK_END}`, `${ref(to)}!A1:${DECK_END}`, `${ref(log)}!A1:I1`, `${ref(log)}!A:A`],
       'ROWS',
       signal,
       fresh,
@@ -353,10 +359,15 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       }
     }
     const clock = sheetTime(now(), book.timeZone)
-    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock, timeZone: book.timeZone })
+    // The details travel with a card when both tabs have the columns, or the new one can be given them.
+    const toExtras = toRows.length ? extrasState(toRows[0] ?? []) : EXTRA_COLUMNS.length ? 'ok' : 'none'
+    const fromHas = extrasState(fromRows[0] ?? []) === 'ok'
+    const copyExtras = fromHas && (toExtras === 'ok' || toExtras === 'blank')
+    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock, timeZone: book.timeZone, copyExtras })
     if (!plan.ok) return plan.reply
     const requests = [
-      ...(toRows.length ? [] : headerRequests(to, COLLECTION_COLUMNS, COL.key)),
+      ...(toRows.length ? [] : headerRequests(to, DECK_COLUMNS, COL.key)),
+      ...(toRows.length && toExtras === 'blank' ? [extraHeaderRequest(to)] : []),
       ...(ids.length ? [] : headerRequests(log, LOG_COLUMNS, null)),
       ...plan.requests,
     ]
@@ -472,7 +483,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const logRef = quote(log.title)
     const [deckHead, quantities, keys, logHead, logIds] = await batchGet(
       sheetId,
-      [`${deckRef}!A1:Q1`, `${deckRef}!J:J`, `${deckRef}!Q:Q`, `${logRef}!A1:I1`, `${logRef}!A:A`],
+      [`${deckRef}!A1:${DECK_END}1`, `${deckRef}!J:J`, `${deckRef}!Q:Q`, `${logRef}!A1:I1`, `${logRef}!A:A`],
       'COLUMNS',
       signal,
       fresh,
@@ -516,7 +527,11 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const before = row ? Number(column(quantities)[index]) || 0 : 0
     const clock = sheetTime(now(), book.timeZone)
     const requests: Json[] = []
-    if (empty) requests.push(...headerRequests(deck, COLLECTION_COLUMNS, COL.key))
+    if (empty) requests.push(...headerRequests(deck, DECK_COLUMNS, COL.key))
+    // A tab from before the game had extra columns gets their headings, so new rows can fill them.
+    const tabExtras = empty ? (EXTRA_COLUMNS.length ? 'ok' : 'none') : extrasState(deckHeader)
+    if (tabExtras === 'blank') requests.push(extraHeaderRequest(deck))
+    const withExtras = tabExtras === 'ok' || tabExtras === 'blank'
     if (idColumn.length === 0) requests.push(...headerRequests(log, LOG_COLUMNS, null))
 
     let result: Json
@@ -530,7 +545,21 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       const action = op === 'add' ? (before === 0 ? 'appended' : 'merged') : after === 0 ? 'deleted' : 'adjusted'
       result = { ok: true, action, quantity: after }
       reply = { type: 'ok', action, quantity: after }
-      requests.push(...changeRequests(deck, row, entry, key, after, op, clock))
+      let extras: string[] | null = null
+      if (withExtras && game.details && !row && after > 0) {
+        // Read once per comic, so adding a second copy elsewhere doesn't ask again.
+        try {
+          const found = await game.details.load(entry.cardId)
+          extras = ['', ...game.details.columns.map((column) => found[column] ?? '')]
+        } catch (error) {
+          return {
+            type: 'temporary',
+            notWritten: true,
+            message: `Couldn’t read the details of ${entry.name}: ${(error as Error).message}`,
+          }
+        }
+      }
+      requests.push(...changeRequests(deck, row, entry, key, after, op, clock, extras))
     }
     const { sheetId: _id, sheetName: _name, ...logged } = entry
     requests.push({
@@ -628,6 +657,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     after: number,
     op: 'add' | 'adjust',
     clock: SheetTime,
+    /** The cells after the Key for a new row, if its tab has them. */
+    extras: string[] | null = null,
   ): Json[] {
     if (after === 0) return row ? [deleteRow(deck, row)] : []
     const price = entry.priceUsd === '' ? null : Number(entry.priceUsd)
@@ -641,9 +672,9 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const values = [
       entry.name, entry.kind, entry.details, entry.set, entry.setName, entry.collectorNumber,
       entry.finish, entry.condition, entry.language, after, price, entry.cardId,
-      entry.cardUrl, entry.imageUrl, clock, clock, key,
+      entry.cardUrl, entry.imageUrl, clock, clock, key, ...(extras ?? []),
     ].map((value, i): Json => {
-      if (value === null) return {}
+      if (value === null || (i >= EXTRA_AT && value === '')) return {}
       if (typeof value === 'object') return date(value)
       if (NUMBER_COLUMNS.includes(i)) return number(value as number)
       return text(String(value))
@@ -661,7 +692,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       const headers: unknown[][] = []
       for (let i = 0; i < names.length; i += HEADER_CHUNK) {
         const chunk = names.slice(i, i + HEADER_CHUNK)
-        const got = await batchGet(sheetId, chunk.map((n) => `${quote(n)}!A1:Q1`), 'ROWS', signal, true)
+        const got = await batchGet(sheetId, chunk.map((n) => `${quote(n)}!A1:${DECK_END}1`), 'ROWS', signal, true)
         headers.push(...got.map((rows) => rows[0] ?? []))
       }
       // Only tabs with the app's header row are decks, so other tabs are left alone.
@@ -678,16 +709,18 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       const tab = findTab(book, deck)
       // A new deck's tab is made with its first card or description.
       if (!tab) return { type: 'ok', deck, rows: [] }
-      const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
+      const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:${DECK_END}`], 'ROWS', signal, true)
       if (values.length && !isDeckHeader(values[0])) {
         return {
           type: 'not_a_deck',
           message: `The tab “${tab.title}” holds something else, so it can’t be shown as a deck.`,
         }
       }
+      // Columns that aren't the app's, such as someone's own, aren't read as details.
+      const withExtras = extrasState(values[0] ?? []) === 'ok'
       const rows = values
         .slice(1)
-        .map((cells, i) => deckRow(cells, i + 2, book.timeZone))
+        .map((cells, i) => deckRow(cells, i + 2, book.timeZone, withExtras))
         .filter((row): row is DeckRow => row !== null)
       return { type: 'ok', deck: tab.title, rows }
     } catch (error) {
@@ -726,7 +759,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         }
         if (!tab) return { type: 'temporary', message: 'The tab isn’t there yet' }
         // As with cards, only a deck or an empty tab is written into.
-        const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:Q`], 'ROWS', signal, true)
+        const [values] = await batchGet(sheetId, [`${quote(tab.title)}!A1:${DECK_END}`], 'ROWS', signal, true)
         if (values.length && !isDeckHeader(values[0])) {
           return { type: 'not_a_deck', message: `The tab “${tab.title}” holds something else, so it isn’t written to.` }
         }
@@ -740,7 +773,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
           },
         }
         // An empty tab gets its header too, so that it's listed as a deck.
-        const header = values.length ? [] : headerRequests(tab, COLLECTION_COLUMNS, COL.key)
+        const header = values.length ? [] : headerRequests(tab, DECK_COLUMNS, COL.key)
         await batchUpdate(sheetId, [...header, note], signal, true)
         return { type: 'ok', description }
       } catch (error) {
@@ -783,7 +816,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
 }
 
 /** A deck tab's row, or null for a blank row or one with no cards or no Key. */
-function deckRow(cells: unknown[], row: number, timeZone: string): DeckRow | null {
+function deckRow(cells: unknown[], row: number, timeZone: string, withExtras: boolean): DeckRow | null {
   const text = (i: number) => (cells[i] === undefined || cells[i] === null ? '' : String(cells[i]))
   const numberAt = (i: number) => (typeof cells[i] === 'number' ? (cells[i] as number) : null)
   const quantity = Number(cells[COL.quantity]) || 0
@@ -791,6 +824,7 @@ function deckRow(cells: unknown[], row: number, timeZone: string): DeckRow | nul
   if (!key || quantity <= 0) return null
   const price = numberAt(COL.price)
   const added = numberAt(COL.added)
+  const extras = withExtras ? Object.fromEntries(EXTRA_COLUMNS.map((name, i) => [name, text(EXTRA_AT + i)])) : null
   return {
     row,
     key,
@@ -810,6 +844,7 @@ function deckRow(cells: unknown[], row: number, timeZone: string): DeckRow | nul
     imageUrl: text(13),
     firstAdded: added === null ? null : sheetInstant(added, timeZone),
     lastUpdated: numberAt(COL.updated),
+    ...(extras ? { extras } : {}),
   }
 }
 

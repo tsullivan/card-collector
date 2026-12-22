@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeSheetsApi } from '../../test/fakeSheetsApi.ts'
 import { payload } from '../../test/fixtures.ts'
 import type { EntryPayload, Reply, TransferRequest } from '../sheets/transport.ts'
-import { COLLECTION_COLUMNS, createSheetsApi } from './sheetsApi.ts'
+import { COLLECTION_COLUMNS, createSheetsApi, DECK_COLUMNS } from './sheetsApi.ts'
 import { sheetSerial } from './sheetTime.ts'
 
 const BOOK = 'sheet-1'
@@ -42,6 +42,21 @@ beforeEach(() => {
   unauthorized = vi.fn<() => void>()
   clock = NOW
   fake.addBook(BOOK, 'Tim MTG Collection', [])
+})
+
+describe('a game without extra columns', () => {
+  test('keeps the 17 columns, and every range ends at Q', async () => {
+    expect(DECK_COLUMNS).toEqual(COLLECTION_COLUMNS)
+    expect(COLLECTION_COLUMNS).toHaveLength(17)
+    const api = make()
+    await send(api, { quantity: 1 })
+    await api.readDeck(BOOK, 'Collection', signal())
+    expect(fake.tab(BOOK, 'Collection')!.rows[0]).toHaveLength(17)
+    expect(fake.rows(BOOK)[0]).toHaveLength(17)
+    const ranges = fake.requests.flatMap((r) => r.url.searchParams.getAll('ranges')).filter((r) => r.includes('!A1:') && !r.endsWith(':I1'))
+    expect(ranges.length).toBeGreaterThan(0)
+    expect(ranges.every((r) => /!A1:Q1?$/.test(r))).toBe(true)
+  })
 })
 
 describe('saving', () => {

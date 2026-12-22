@@ -8,7 +8,8 @@ import {
   cellAt,
   COL,
   CELL_FIELDS,
-  COLLECTION_COLUMNS,
+  DECK_COLUMNS,
+  EXTRA_AT,
   date,
   deleteRow,
   number,
@@ -46,6 +47,8 @@ export interface TransferInput {
   clock: SheetTime
   /** The sheet's, for naming the zone of a date copied with its row. */
   timeZone: string
+  /** Both tabs have the extra columns, so a copied row takes its details with it. */
+  copyExtras?: boolean
 }
 
 interface Found {
@@ -79,8 +82,12 @@ const nameOf = (cells: unknown[], key: string) => {
 }
 
 /** A new destination row: a copy of the source row, with its own quantity and time. */
-function copyRow(source: unknown[], quantity: number, clock: SheetTime, timeZone: string): Json[] {
-  return COLLECTION_COLUMNS.map((_, i): Json => {
+function copyRow(source: unknown[], quantity: number, clock: SheetTime, timeZone: string, copyExtras: boolean): Json[] {
+  return DECK_COLUMNS.map((_, i): Json => {
+    if (i >= EXTRA_AT) {
+      const extra = copyExtras ? source[i] : ''
+      return extra === undefined || extra === null || extra === '' ? {} : text(String(extra))
+    }
     if (i === COL.quantity) return number(quantity)
     if (i === COL.updated) return date(clock)
     const value = source[i] ?? ''
@@ -99,7 +106,7 @@ const refuse = (code: string, message: string): TransferPlan => ({
 })
 
 export function transferRequests(input: TransferInput): TransferPlan {
-  const { request, from, to, fromRows, toRows, log, clock, timeZone } = input
+  const { request, from, to, fromRows, toRows, log, clock, timeZone, copyExtras = false } = input
   const { id, moves, undoOf } = request
   const sources = index(fromRows)
   const targets = index(toRows)
@@ -181,7 +188,7 @@ export function transferRequests(input: TransferInput): TransferPlan {
       updates.push(cellAt(to, target.row, COL.quantity, number(after)), cellAt(to, target.row, COL.updated, date(clock)))
       written.push({ tab: to, row: target.row, key, deleted: false, copies: target.copies })
     } else {
-      appends.push({ values: copyRow(sources.get(key)!.cells, after, clock, timeZone) })
+      appends.push({ values: copyRow(sources.get(key)!.cells, after, clock, timeZone, copyExtras) })
     }
   }
   for (const [key, after] of fromNow) {

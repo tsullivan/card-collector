@@ -24,7 +24,7 @@ import type { GisApi } from '../lib/google/auth.ts'
 import type { GoogleSession } from '../lib/google/session.ts'
 import { SheetPicker } from '../lib/google/picker.ts'
 import type { PickerApi } from '../lib/google/picker.ts'
-import { COLLECTION_COLUMNS, createSheetsApi } from '../lib/google/sheetsApi.ts'
+import { DECK_COLUMNS, createSheetsApi } from '../lib/google/sheetsApi.ts'
 import { sheetSerial } from '../lib/google/sheetTime.ts'
 import { loadCardData } from '../lib/data/load.ts'
 import type { CardData } from '../lib/data/load.ts'
@@ -73,7 +73,7 @@ export function createFakeSession(search: string): GoogleSession {
   const timName = long ? fake.longSheetName : fake.sheetName
   const decks = long ? fake.decks.long : flags.has('decks') ? fake.decks.many : fake.decks.usual
   sheets.addBook(TIM, timName, ['Collection', 'Log', ...decks])
-  for (const deck of decks) sheets.put(TIM, deck, [COLLECTION_COLUMNS])
+  for (const deck of decks) sheets.put(TIM, deck, [DECK_COLUMNS])
   for (const [tab, note] of Object.entries(fake.notes)) {
     const sheet = sheets.tab(TIM, tab)
     if (sheet) sheet.notes['0:0'] = note
@@ -93,7 +93,7 @@ export function createFakeSession(search: string): GoogleSession {
             'not-in-card-data', '', '', clock, clock, `not-in-card-data|${game.finishes[0]!.id}|NM|en`,
           ])
         }
-        sheets.put(TIM, deck, [COLLECTION_COLUMNS, ...rows])
+        sheets.put(TIM, deck, [DECK_COLUMNS, ...rows])
       }
     })
     .catch(() => {})

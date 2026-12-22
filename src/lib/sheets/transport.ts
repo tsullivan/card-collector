@@ -93,6 +93,8 @@ export interface DeckRow {
   /** The moment the card was first added, in ms since 1970, or null if the cell is empty. */
   firstAdded: number | null
   lastUpdated: number | null
+  /** The extra columns after the Key, by heading, for a game that has them. Notes is one. */
+  extras?: Record<string, string>
 }
 
 export type DeckRowsReply =

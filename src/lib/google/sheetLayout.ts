@@ -16,6 +16,48 @@ export const COLLECTION_COLUMNS = [
   'Language', 'Quantity', 'Price USD (each)', `${game.source.name} ID`, `${game.source.name} URL`, 'Image URL',
   'First Added', 'Last Updated', 'Key',
 ]
+/**
+ * Columns after the Key, for a game whose cards have more to say, such as a comic's credits: Notes
+ * for the person to fill in, then what the game's `details` give. A game without any has none, and
+ * its tabs are the 17 columns above and nothing else.
+ */
+export const EXTRA_COLUMNS: string[] = game.details ? ['Notes', ...game.details.columns] : []
+/** What a deck tab's header row holds. */
+export const DECK_COLUMNS = [...COLLECTION_COLUMNS, ...EXTRA_COLUMNS]
+/** Where the extra columns begin: just after the Key. */
+export const EXTRA_AT = COLLECTION_COLUMNS.length
+
+/** A column's letters, from its 0-based number: 0 is A, 26 is AA. */
+export function columnLetters(index: number): string {
+  let letters = ''
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters
+  return letters
+}
+/** The last column of a deck tab, for ranges such as `A1:Q`. */
+export const DECK_END = columnLetters(DECK_COLUMNS.length - 1)
+
+/**
+ * What a deck tab's header says of the extra columns: `none` when the game has none, `ok` when
+ * they're there, `blank` when the cells are empty (a tab from before the game had them), and `other`
+ * when someone has put something else there, which is left alone.
+ */
+export type ExtrasState = 'none' | 'ok' | 'blank' | 'other'
+export function extrasState(header: unknown[]): ExtrasState {
+  if (!EXTRA_COLUMNS.length) return 'none'
+  const cells = EXTRA_COLUMNS.map((_, i) => header[EXTRA_AT + i])
+  if (cells.every((c, i) => c === EXTRA_COLUMNS[i])) return 'ok'
+  return blank(cells) ? 'blank' : 'other'
+}
+
+/** Writes the extra headings into a tab that lacks them. */
+export const extraHeaderRequest = (tab: Tab): Json => ({
+  updateCells: {
+    range: { sheetId: tab.sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: EXTRA_AT, endColumnIndex: EXTRA_AT + EXTRA_COLUMNS.length },
+    rows: [{ values: EXTRA_COLUMNS.map(text) }],
+    fields: CELL_FIELDS,
+  },
+})
+
 export const LOG_COLUMNS = ['ID', 'Time', 'Operation', 'Entry', 'Key', 'Before', 'After', 'Status', 'Result']
 /** 0-based column numbers. */
 export const COL = { quantity: 9, price: 10, id: 11, added: 14, updated: 15, key: 16 }
