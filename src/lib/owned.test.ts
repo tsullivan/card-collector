@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { deckRow, indexFile, printing, token } from '../test/fixtures.ts'
 import { prepareCardData } from './data/load.ts'
-import { cardCount, describeOwned, filterOwned, ownedCardData, ownedCards, scopeOf, searchFor, instantText } from './owned.ts'
+import { cardCount, describeOwned, filterOwned, ownedCards, searchFor, instantText } from './owned.ts'
 import { parseQuantity } from './parseQuery.ts'
 import { suggest, suggestionByKey } from './suggestions.ts'
 
@@ -35,25 +35,6 @@ describe('owned cards', () => {
     expect(cards.map((c) => c.id)).toContain('m10-146|nonfoil|NM|en@7')
     expect(cards[1].id).toBe('m10-146|nonfoil|NM|en')
     expect(cardCount(cards)).toBe(10)
-  })
-
-  test('search only offers what the deck holds', () => {
-    const owned = ownedCardData(data, ownedCards(rows, data))
-    expect(suggest(owned, 'bolt').items.map((s) => s.entry.name)).toEqual(['Lightning Bolt'])
-    expect(suggest(owned, 'bolt').items[0].entry.printings.map((p) => p.id)).toEqual(['m10-146'])
-    expect(suggest(owned, 'boltwave').items).toEqual([])
-  })
-
-  test('an accepted search narrows to its printings', () => {
-    const owned = ownedCardData(data, ownedCards(rows, data))
-    const [name] = suggest(owned, 'lightning').items
-    expect(scopeOf(name)).toEqual({
-      key: name.key,
-      label: 'Lightning Bolt',
-      printingIds: new Set(['m10-146']),
-    })
-    const [lookup] = suggest(owned, 'm10 146').items
-    expect(scopeOf(lookup).label).toBe('Lightning Bolt (M10 #146)')
   })
 
   describe('searching for a card', () => {

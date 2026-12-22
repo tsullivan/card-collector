@@ -1,8 +1,6 @@
 /** The cards in a deck, as Trade shows them. */
-import { codeAndNumber, setCode } from './codes.ts'
 import { game } from '../games/current.ts'
 import { finishLabel } from './cards.ts'
-import { cardDataFrom } from './data/load.ts'
 import type { CardData } from './data/load.ts'
 import { compareNumbers, findById } from './data/lookup.ts'
 import { namesOf } from './data/kinds.ts'
@@ -11,7 +9,6 @@ import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
 import type { DeckRow } from './sheets/transport.ts'
 import { filterTerms, printingMatches } from './suggestions.ts'
-import type { Suggestion } from './suggestions.ts'
 
 /** A deck row, with its printing when the loaded card data has it. */
 export interface OwnedCard extends DeckRow {
@@ -43,13 +40,6 @@ export function ownedCards(rows: DeckRow[], data: CardData | null): OwnedCard[] 
     .sort(compareOwned)
 }
 
-/** Card data holding only the printings in the deck, so search only offers those. */
-export function ownedCardData(data: CardData, cards: OwnedCard[]): CardData {
-  const printings = new Map<string, Printing>()
-  for (const card of cards) if (card.printing) printings.set(card.printing.id, card.printing)
-  return cardDataFrom([...printings.values()], data.sets.values(), data.sourceUpdatedAt)
-}
-
 /** Where a card's link to Search goes. */
 export interface CardSearch {
   /** The words typed in the search box. */
@@ -78,30 +68,6 @@ export function searchFor(card: OwnedCard): CardSearch {
   }
   // The name Search lists it under: a token's first face, otherwise its full name.
   return { query: withQuantity(card, (printing && namesOf(printing)[0]) || card.name), pick: null }
-}
-
-/** What an accepted search narrows the list to. */
-export interface Scope {
-  /** The suggestion's key, to find it again. */
-  key: string
-  label: string
-  printingIds: ReadonlySet<string>
-}
-
-export function scopeOf(suggestion: Suggestion): Scope {
-  if (suggestion.type === 'lookup') {
-    const p = suggestion.printing
-    return {
-      key: suggestion.key,
-      label: `${p.name} (${codeAndNumber(p.set, p.num)})`,
-      printingIds: new Set([p.id]),
-    }
-  }
-  const label =
-    suggestion.type === 'name' && suggestion.set && setCode(suggestion.set)
-      ? `${suggestion.entry.name} (${setCode(suggestion.set)})`
-      : suggestion.entry.name
-  return { key: suggestion.key, label, printingIds: new Set(suggestion.entry.printings.map((p) => p.id)) }
 }
 
 /**
