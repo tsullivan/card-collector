@@ -1,4 +1,5 @@
 import { codeAndNumber, setCode } from '../lib/codes.ts'
+import { QueuedImg } from './QueuedImg.tsx'
 import type { KeyboardEvent, RefObject } from 'react'
 import { game } from '../games/current.ts'
 import { kindOf } from '../lib/data/kinds.ts'
@@ -132,9 +133,13 @@ export function SearchBar(props: Props) {
           >
             {item.type === 'lookup' ? (
               <>
-                {item.printing.images[0] && (
-                  <img src={item.printing.images[0].normal} alt="" className="h-14 w-10 rounded" />
-                )}
+                <QueuedImg
+                  url={item.printing.images[0]?.large ?? ''}
+                  priority="screen"
+                  size="thumb"
+                  alt=""
+                  className="h-14 w-10 shrink-0 rounded"
+                />
                 <span>
                   {item.printing.name}
                   <span className="ml-2 text-sm opacity-85">

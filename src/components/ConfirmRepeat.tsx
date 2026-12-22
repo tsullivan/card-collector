@@ -1,7 +1,6 @@
 import { game } from '../games/current.ts'
 import { codeAndNumber } from '../lib/codes.ts'
 import { useId, useRef, useState } from 'react'
-import { usePanelImage } from '../hooks/usePanelImage.ts'
 import {
   defaultFinish,
   defaultLanguage,
@@ -21,6 +20,7 @@ import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { Modal } from './Modal.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
+import { QueuedImg } from './QueuedImg.tsx'
 import { VariantFields } from './VariantFields.tsx'
 
 interface Props {
@@ -42,7 +42,6 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
   const [condition, setCondition] = useState(original.condition as Condition)
   const [chosenLanguage, setChosenLanguage] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const [brokenImage, setBrokenImage] = useState(false)
 
   const dialogRef = useRef<HTMLDialogElement>(null)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -75,8 +74,6 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
   })
   const sameRow = sheetKey(payload) === sheetKey(original)
 
-  const image = usePanelImage(version)
-
   const close = () => dialogRef.current?.close()
 
   const confirm = () => {
@@ -104,22 +101,15 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
         <div className="mt-3 grid items-start gap-4 sm:grid-cols-[13rem_1fr]">
           <div className="mx-auto w-full max-w-64">
             {version ? (
-              <PrintingImage
-                printing={version}
-                setName={data?.sets.get(version.set)?.name}
-                status={image.status}
-                onLoad={image.onLoad}
-                onError={image.onError}
-              />
-            ) : original.imageUrl && !brokenImage ? (
-              <img
-                src={original.imageUrl}
+              <PrintingImage printing={version} setName={data?.sets.get(version.set)?.name} priority="dialog" />
+            ) : (
+              <QueuedImg
+                url={original.imageUrl}
+                priority="dialog"
+                size="panel"
                 alt={original.name}
                 className="aspect-[5/7] w-full rounded-xl bg-slate-200 dark:bg-slate-800"
-                onError={() => setBrokenImage(true)}
               />
-            ) : (
-              <p className="py-8 text-center text-sm text-muted">Image unavailable</p>
             )}
           </div>
           <div className="flex flex-col gap-2">

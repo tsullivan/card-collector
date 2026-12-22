@@ -20,7 +20,6 @@ import { useDeckRows } from './hooks/useDeckRows.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
 import { useTransferState } from './hooks/useTransfers.ts'
-import { usePanelImage } from './hooks/usePanelImage.ts'
 import { useReveal } from './hooks/useReveal.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
 import { finishesOf, finishLabel } from './lib/cards.ts'
@@ -40,6 +39,7 @@ import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
 import { savedSort, SORTS, sortOwned, typeGroupOf } from './lib/sortOwned.ts'
 import type { SortId } from './lib/sortOwned.ts'
+import { QueuedImg } from './components/QueuedImg.tsx'
 import { writePref } from './lib/prefs.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
@@ -81,7 +81,7 @@ function RowTileBody({ card }: { card: OwnedCard }) {
   return (
     <>
       <div className="aspect-[5/7] overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
-        {card.imageUrl && <img src={card.imageUrl} alt="" loading="lazy" decoding="async" className="size-full" />}
+        <QueuedImg url={card.imageUrl} priority="screen" size="tile" alt="" className="size-full" />
       </div>
       <div className="mt-1 truncate text-xs font-medium">
         {codeAndNumber(card.set, card.collectorNumber)}
@@ -218,7 +218,6 @@ export function TradeMode({
   const highlighted = visible.find((c) => c.id === highlightedId) ?? null
   // Rows gone after a refresh drop out of the selection by themselves.
   const selectedCards = owned.filter((c) => selected.has(c.id))
-  const image = usePanelImage(highlighted?.printing ?? null)
 
   const saving = queueState.items.filter(
     (i) => needsAttention(i) && i.payload.sheetId === sheet.id && sameDeck(i.payload.deck, deck),
@@ -579,9 +578,6 @@ export function TradeMode({
               mode="readonly"
               card={highlighted}
               sets={data?.sets ?? null}
-              imageStatus={image.status}
-              onImageLoad={image.onLoad}
-              onImageError={image.onError}
               emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
               search={{
                 href: ({ query, pick }) =>

@@ -1,4 +1,5 @@
 import { codeAndNumber } from '../lib/codes.ts'
+import { QueuedImg } from './QueuedImg.tsx'
 import type { ReactNode } from 'react'
 import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
@@ -26,10 +27,13 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
   return (
     <>
       <div className="aspect-[5/7] overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
-        {image && <img src={image.normal} alt="" loading="lazy" decoding="async" className="size-full" />}
+        {/* The panel's picture, so picking a card costs no second request. */}
+        <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" />
       </div>
       <div className="mt-1 flex items-center gap-1 text-xs font-medium">
-        {set?.icon && <img src={set.icon} alt="" loading="lazy" className="size-3.5 dark:invert" />}
+        {set?.icon && (
+          <QueuedImg url={set.icon} priority="icon" size="icon" alt="" className="size-3.5 shrink-0" imageClassName="dark:invert" />
+        )}
         <span className="truncate">{code}</span>
       </div>
       {showName && <div className="truncate text-sm">{printing.name}</div>}

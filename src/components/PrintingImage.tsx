@@ -1,48 +1,62 @@
-import { codeAndNumber } from '../lib/codes.ts'
-import type { ImageStatus } from '../hooks/usePanelImage.ts'
+import { useEffect } from 'react'
+import { useImageStates } from '../hooks/useImageStates.ts'
 import { imagesFor } from '../lib/cards.ts'
+import { codeAndNumber } from '../lib/codes.ts'
 import type { Printing } from '../lib/data/types.ts'
+import { imageQueue } from '../lib/imageQueue.ts'
+import { noImageText } from '../lib/noImageText.ts'
+import { NoImageArt, QueuedImg } from './QueuedImg.tsx'
 
 interface Props {
   printing: Printing
   setName: string | undefined
-  /** From `usePanelImage`. */
-  status: ImageStatus
-  onLoad: (url: string) => void
-  onError: () => void
+  priority: 'panel' | 'dialog'
 }
 
 /** Every face of a printing, or its details if the images can't be shown. */
-export function PrintingImage({ printing, setName, status, onLoad, onError }: Props) {
+export function PrintingImage({ printing, setName, priority }: Props) {
   const images = imagesFor(printing)
-  return (
-    <div className="relative flex justify-center gap-2">
-      {images.map((image, i) => (
-        // Hidden until every face has loaded, or kept hidden behind the details.
-        <img
-          key={image.large}
-          src={image.large}
-          alt={`${printing.name}${images.length > 1 ? `, face ${i + 1}` : ''}`}
-          className={`aspect-[5/7] min-w-0 rounded-xl ${images.length > 1 ? 'w-1/2' : 'w-4/5 max-w-64'} ${
-            status === 'placeholder' ? 'hidden' : 'bg-slate-200 dark:bg-slate-800'
-          }`}
-          onLoad={() => onLoad(image.large)}
-          onError={onError}
-        />
-      ))}
-      {status === 'placeholder' && (
+  const states = useImageStates(images.map((i) => i.large))
+  const unshowable = states.findIndex((s) => s === 'failed' || s === 'paused')
+  const missing = !images.length || unshowable >= 0
+  // The stand-in takes the pictures' place, so their retry is asked for here.
+  const addresses = images.map((i) => i.large).join(' ')
+  useEffect(() => {
+    const releases = addresses.split(' ').filter(Boolean).map((url) => imageQueue.want(url, priority))
+    return () => releases.forEach((release) => release())
+  }, [addresses, priority, printing.id])
+
+  if (missing) {
+    const until = states[unshowable] === 'paused' ? imageQueue.pausedUntil(images[unshowable]!.large) : null
+    return (
+      <div className="flex justify-center">
         <div
           data-testid="image-placeholder"
-          className="flex aspect-[5/7] w-4/5 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 p-3 text-center"
+          className="flex aspect-[5/7] w-4/5 max-w-64 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-500 p-3 text-center"
         >
-          <p className="text-sm text-muted">Image unavailable</p>
+          <NoImageArt className="h-1/4" />
+          <p className="mt-2 text-base font-semibold">{noImageText(until)}</p>
           <p className="mt-2 text-lg font-bold">{printing.name}</p>
-          <p>
-            {codeAndNumber(printing.set, printing.num)}
-          </p>
-          <p className="text-sm">{setName}</p>
+          <p className="text-base">{codeAndNumber(printing.set, printing.num)}</p>
+          <p className="text-base">{setName}</p>
         </div>
-      )}
+      </div>
+    )
+  }
+  return (
+    <div className="flex justify-center gap-2">
+      {images.map((image, i) => (
+        <QueuedImg
+          key={image.large}
+          url={image.large}
+          priority={priority}
+          size="panel"
+          alt={`${printing.name}${images.length > 1 ? `, face ${i + 1}` : ''}`}
+          className={`aspect-[5/7] min-w-0 rounded-xl bg-slate-200 dark:bg-slate-800 ${
+            images.length > 1 ? 'w-1/2' : 'w-4/5 max-w-64'
+          }`}
+        />
+      ))}
     </div>
   )
 }

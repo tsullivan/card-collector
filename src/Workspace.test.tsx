@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Modal } from './components/Modal.tsx'
 import { prepareCardData } from './lib/data/load.ts'
 import type { CardData } from './lib/data/load.ts'
-import { ImagePreloader } from './lib/preload.ts'
 import { SheetQueue } from './lib/sheets/queue.ts'
 import type { DeckLister } from './lib/sheets/transport.ts'
 import { indexFile, printing, token } from './test/fixtures.ts'
@@ -42,18 +41,12 @@ HTMLDialogElement.prototype.close = function () {
   queueMicrotask(() => this.dispatchEvent(new Event('close')))
 }
 
-const preloads: string[][] = []
-
 beforeEach(() => {
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
     setItem: (k: string, v: string) => storage.set(k, v),
     removeItem: (k: string) => storage.delete(k),
-  })
-  preloads.length = 0
-  vi.spyOn(ImagePreloader.prototype, 'want').mockImplementation((urls) => {
-    preloads.push(urls)
   })
 })
 afterEach(() => {
@@ -198,26 +191,15 @@ describe('keyboard', () => {
     expect(t.adds()[0].payload).toMatchObject({ kind: 'Token', details: '1/1 White // 1/1 White' })
   })
 
-  test.each(['fails', 'takes over 5 s'])('a placeholder allows Enter when the image %s', async (how) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+  test('a placeholder allows Enter when the image fails', () => {
     const t = setup()
     fireEvent.change(t.search(), { target: { value: 'bolt' } })
     t.enter()
     expect(screen.queryByTestId('image-placeholder')).toBeNull()
-    if (how === 'fails') fireEvent.error(t.panelImages()[0])
-    else await act(() => vi.advanceTimersByTimeAsync(5000))
+    act(() => void fireEvent.error(t.panelImages()[0]))
     expect(screen.getByTestId('image-placeholder').textContent).toContain('FDC #163')
     t.enter()
     expect(t.adds()).toHaveLength(1)
-  })
-
-  test('preloads: the likely printing from search, and neighbors in the grid', async () => {
-    const t = setup()
-    await t.user.type(t.search(), 'bolt')
-    // The panel itself loads the printing the grid would highlight.
-    expect(t.panelImages()[0].src).toBe('https://img/fdc-163-l.jpg')
-    t.enter()
-    expect(preloads.at(-1)).toEqual(['https://img/m10-146-l.jpg', 'https://img/slc-83-l.jpg'])
   })
 
   test('held keys neither accept nor add', async () => {
@@ -1131,21 +1113,5 @@ describe('decks', () => {
     await t.user.selectOptions(deckMenu(), 'Sync decks from sheet')
     await act(async () => {})
     expect(message('Couldn’t reach the sheet: HTTP 503')).toBeTruthy()
-  })
-})
-
-describe('preloader', () => {
-  test('keeps few loads running and cancels unneeded ones', () => {
-    vi.restoreAllMocks()
-    const made: { src: string }[] = []
-    const preloader = new ImagePreloader(() => {
-      const loader = { src: '' }
-      made.push(loader)
-      return loader
-    })
-    preloader.want(['a', 'b', 'c', 'd', 'e'])
-    expect(made.map((l) => l.src)).toEqual(['a', 'b', 'c', 'd'])
-    preloader.want(['b', 'f'])
-    expect(made.map((l) => l.src)).toEqual(['', 'b', '', '', 'f'])
   })
 })

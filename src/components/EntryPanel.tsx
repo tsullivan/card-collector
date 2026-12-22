@@ -1,8 +1,7 @@
 import { codeAndNumber } from '../lib/codes.ts'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { game } from '../games/current.ts'
-import type { ImageStatus } from '../hooks/usePanelImage.ts'
 import { useReplay } from '../hooks/useReplay.ts'
 import { finishesOf, finishLabel, languageChoices, priceFor, variantBadges } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
@@ -19,6 +18,7 @@ import { CardDetails } from './CardDetails.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
+import { QueuedImg } from './QueuedImg.tsx'
 import { VariantFields } from './VariantFields.tsx'
 
 interface EntryProps {
@@ -26,9 +26,6 @@ interface EntryProps {
   printing: Printing | null
   sets: SetMap | null
   settings: EntrySettings | null
-  imageStatus: ImageStatus
-  onImageLoad: (url: string) => void
-  onImageError: () => void
   /** Increases on each add. */
   added: number
   quantityRef: RefObject<HTMLInputElement | null>
@@ -45,9 +42,6 @@ interface ReadonlyProps {
   mode: 'readonly'
   card: OwnedCard | null
   sets: SetMap | null
-  imageStatus: ImageStatus
-  onImageLoad: (url: string) => void
-  onImageError: () => void
   /** Shown when there's no card. */
   emptyText: string
   /** A link to search for the card. Without it, the panel has none. */
@@ -62,27 +56,18 @@ interface ReadonlyProps {
 type Props = EntryProps | ReadonlyProps
 
 /** The printing's picture, name, set, badges and token details. */
-function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageError, saved }: {
+function PrintingSummary({ printing, sets, saved }: {
   printing: Printing
   /** The sheet row's details, if it has them. */
   saved?: Record<string, string>
   sets: SetMap | null
-  imageStatus: ImageStatus
-  onImageLoad: (url: string) => void
-  onImageError: () => void
 }) {
   const set = sets?.get(printing.set)
   const details = printing.faces ?? []
   const facts = printingFacts(printing)
   return (
     <>
-      <PrintingImage
-        printing={printing}
-        setName={set?.name}
-        status={imageStatus}
-        onLoad={onImageLoad}
-        onError={onImageError}
-      />
+      <PrintingImage printing={printing} setName={set?.name} priority="panel" />
 
       <h2 className="mt-3 text-lg font-bold">{printing.name}</h2>
       <p className="text-sm text-muted">
@@ -127,22 +112,16 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
 
 /** A card the loaded card data doesn't have: what its sheet row says. */
 function RowSummary({ card }: { card: OwnedCard }) {
-  const [failed, setFailed] = useState(false)
   return (
     <>
       <div className="flex justify-center">
-        {card.imageUrl && !failed ? (
-          <img
-            src={card.imageUrl}
-            alt={card.name}
-            className="aspect-[5/7] w-4/5 max-w-64 rounded-xl bg-slate-200 dark:bg-slate-800"
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <p className="flex aspect-[5/7] w-4/5 items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-sm text-muted">
-            Image unavailable
-          </p>
-        )}
+        <QueuedImg
+          url={card.imageUrl}
+          priority="panel"
+          size="panel"
+          alt={card.name}
+          className="aspect-[5/7] w-4/5 max-w-64 rounded-xl bg-slate-200 dark:bg-slate-800"
+        />
       </div>
       <h2 className="mt-3 text-lg font-bold">{card.name}</h2>
       <p className="text-sm text-muted">
@@ -200,9 +179,6 @@ function ReadonlyPanel(props: ReadonlyProps) {
           printing={card.printing}
           saved={card.extras}
           sets={props.sets}
-          imageStatus={props.imageStatus}
-          onImageLoad={props.onImageLoad}
-          onImageError={props.onImageError}
         />
       ) : (
         <RowSummary card={card} />
@@ -247,7 +223,7 @@ export function EntryPanel(props: Props) {
 }
 
 function EntryForm(props: EntryProps) {
-  const { printing, sets, settings, imageStatus } = props
+  const { printing, sets, settings } = props
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter') {
@@ -269,13 +245,7 @@ function EntryForm(props: EntryProps) {
   return (
     // Keys from the fields inside bubble up to here.
     <div onKeyDown={onKeyDown}>
-      <PrintingSummary
-        printing={printing}
-        sets={sets}
-        imageStatus={imageStatus}
-        onImageLoad={props.onImageLoad}
-        onImageError={props.onImageError}
-      />
+      <PrintingSummary printing={printing} sets={sets} />
       {!game.noPrices && (
         <p className="mt-2 text-sm">
           Price:{' '}

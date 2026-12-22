@@ -12,7 +12,6 @@ import { SearchBar } from './components/SearchBar.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
-import { usePanelImage } from './hooks/usePanelImage.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
 import {
   CONDITIONS,
@@ -31,7 +30,6 @@ import type { Finish, Printing } from './lib/data/types.ts'
 import { buildPayload } from './lib/entryPayload.ts'
 import type { EntrySettings } from './lib/entryPayload.ts'
 import { parseQuantity } from './lib/parseQuery.ts'
-import { ImagePreloader } from './lib/preload.ts'
 import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
@@ -133,7 +131,6 @@ export function SearchMode({
   const filterRef = useRef<HTMLInputElement>(null)
   const quantityRef = useRef<HTMLInputElement>(null)
   const columnsRef = useRef(1)
-  const [preloader] = useState(() => new ImagePreloader())
 
   const suggestions = useNameSearch(data, text)
   const { remote, remoteError } = cards
@@ -167,7 +164,6 @@ export function SearchMode({
   }
   const printingId = printing?.id ?? null
 
-  const image = usePanelImage(printing)
 
   const settings: EntrySettings | null = printing && {
     qty: qty ?? 1,
@@ -179,18 +175,6 @@ export function SearchMode({
         ? languageChoice.value
         : defaultLanguage(printing, language),
   }
-
-  useEffect(() => {
-    if (!grid) {
-      preloader.want([])
-      return
-    }
-    const index = visible.findIndex((p) => p.id === printingId)
-    if (index < 0) return
-    const cols = columnsRef.current
-    const offsets = cols > 1 ? [1, -1, cols, -cols] : [1, -1]
-    preloader.want(offsets.flatMap((o) => visible[index + o]?.images.map((i) => i.large) ?? []))
-  }, [grid, visible, printingId, preloader])
 
   const focusSearch = () => searchRef.current?.focus()
   /** Where typing goes: the grid's filter while it's open, otherwise search. */
@@ -422,9 +406,6 @@ export function SearchMode({
               printing={printing}
               sets={data?.sets ?? null}
               settings={settings}
-              imageStatus={image.status}
-              onImageLoad={image.onLoad}
-              onImageError={image.onError}
               added={added}
               quantityRef={quantityRef}
               onQuantity={setQty}

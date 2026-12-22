@@ -284,9 +284,14 @@ Press `?` outside a text field, or use the header button, to see this in the app
 | Cmd/Ctrl+Z in an empty field | Undo the last entry |
 | `/` | Focus search |
 
-Enter adds the highlighted printing right away; it doesn't wait for the image. The panel names the
-set and collector number while the image loads, and if the image fails or takes more than 5
-seconds, the printing's details appear in its place.
+Enter adds the highlighted printing right away; it doesn't wait for the image.
+
+Card images, in Search and Trade, share one queue that starts at most one request a second, to be
+gentle with the image servers. An open dialog's image goes first, then the side panel's, then what's
+on screen, then set icons. A spinner shows while an image waits. If it fails, or takes more than 30
+seconds once asked for, a placeholder appears (in the panel, with the printing's details); picking
+the card again retries it. When the comics helper says GCD's lookup limit is reached, covers pause
+until the time shown.
 
 ## Looking at the interface with fake data (dev only)
 

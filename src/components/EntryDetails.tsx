@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
 import { finishLabel, variantBadges } from '../lib/cards.ts'
@@ -7,6 +7,7 @@ import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
 import { Modal } from './Modal.tsx'
+import { QueuedImg } from './QueuedImg.tsx'
 
 interface Props {
   entry: Entry
@@ -41,24 +42,16 @@ function Rows({
 }
 
 function Images({ urls, name }: { urls: string[]; name: string }) {
-  const [failed, setFailed] = useState<string[]>([])
-  const shown = urls.filter((url) => !failed.includes(url))
-  if (!shown.length) {
-    return (
-      <p className="flex aspect-[5/7] items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-sm text-muted">
-        Image unavailable
-      </p>
-    )
-  }
   return (
     <div className="flex flex-col gap-2">
-      {shown.map((url, i) => (
-        <img
+      {(urls.length ? urls : ['']).map((url, i) => (
+        <QueuedImg
           key={url}
-          src={url}
-          alt={shown.length > 1 ? `${name}, face ${i + 1}` : name}
+          url={url}
+          priority="dialog"
+          size="panel"
+          alt={urls.length > 1 ? `${name}, face ${i + 1}` : name}
           className="aspect-[5/7] w-full rounded-xl bg-slate-200 dark:bg-slate-800"
-          onError={() => setFailed((f) => [...f, url])}
         />
       ))}
     </div>

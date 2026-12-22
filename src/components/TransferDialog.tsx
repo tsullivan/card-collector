@@ -6,6 +6,7 @@ import type { OwnedCard } from '../lib/owned.ts'
 import type { TransferReply } from '../lib/sheets/transport.ts'
 import { planTransfer, transferText } from '../lib/transfer.ts'
 import type { TransferMove } from '../lib/transfer.ts'
+import { QueuedImg } from './QueuedImg.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Modal } from './Modal.tsx'
 
@@ -97,17 +98,19 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
         </div>
         <ul aria-label="Cards to move" className="min-h-0 divide-y divide-slate-200 overflow-y-auto px-4 dark:divide-slate-800">
           {cards.map((card) => {
-            const image = card.printing?.images[0]?.normal ?? card.imageUrl
+            const image = card.printing?.images[0]?.large ?? card.imageUrl
             const value = typed[card.id] ?? String(card.quantity)
             const quantity = quantityOf(card)
             const bad = quantity === null || quantity < 1 || quantity > card.quantity
             return (
               <li key={card.id} className="flex items-center gap-3 py-2">
-                {image ? (
-                  <img src={image} alt="" className="h-14 w-10 shrink-0 rounded bg-slate-200 dark:bg-slate-800" />
-                ) : (
-                  <span className="h-14 w-10 shrink-0 rounded bg-slate-200 dark:bg-slate-800" />
-                )}
+                <QueuedImg
+                  url={image}
+                  priority="screen"
+                  size="thumb"
+                  alt=""
+                  className="h-14 w-10 shrink-0 rounded bg-slate-200 dark:bg-slate-800"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{card.name}</span>
                   <span className="block truncate text-sm text-muted">
