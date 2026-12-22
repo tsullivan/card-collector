@@ -161,3 +161,38 @@ test('a box counts its publishers and decades', () => {
   })
   expect(decades).toMatchObject({ title: 'Decades', rows: [{ label: '2020s', cards: 3 }] })
 })
+
+describe('the Trade filter and a row’s details', () => {
+  const row = (extras?: Record<string, string>) =>
+    ownedCards([deckRow({ name: ff2.name, set: ff2.set, collectorNumber: ff2.num, cardId: ff2.id, ...(extras ? { extras } : {}) })], data)
+  const extras = {
+    Notes: 'signed by hand',
+    Writers: 'David Michelinie',
+    Pencillers: 'Todd McFarlane',
+    Characters: 'Venom; Spider-Man',
+    Synopsis: 'Eddie Brock finds a costume.',
+  }
+  const found = (filter: string, cards = row(extras)) => filterOwned(cards, filter, data.sets).length
+
+  test('finds a comic by a writer, an artist or a character', () => {
+    expect(found('michelinie')).toBe(1)
+    expect(found('todd mcfarlane')).toBe(1)
+    expect(found('venom')).toBe(1)
+    expect(found('spider')).toBe(1)
+    expect(found('michelinie venom')).toBe(1)
+  })
+
+  test('needs every word, and the start of a word', () => {
+    expect(found('michelinie claremont')).toBe(0)
+    expect(found('chelinie')).toBe(0)
+  })
+
+  test('does not look in the story or the notes', () => {
+    expect(found('brock')).toBe(0)
+    expect(found('signed')).toBe(0)
+  })
+
+  test('finds nothing by a detail the row lacks', () => {
+    expect(found('michelinie', row())).toBe(0)
+  })
+})

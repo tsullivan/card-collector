@@ -15,6 +15,7 @@ import { printingFacts } from '../lib/printingFacts.ts'
 import { instantText, searchFor } from '../lib/owned.ts'
 import type { CardSearch } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
+import { CardDetails } from './CardDetails.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
@@ -61,8 +62,10 @@ interface ReadonlyProps {
 type Props = EntryProps | ReadonlyProps
 
 /** The printing's picture, name, set, badges and token details. */
-function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageError }: {
+function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageError, saved }: {
   printing: Printing
+  /** The sheet row's details, if it has them. */
+  saved?: Record<string, string>
   sets: SetMap | null
   imageStatus: ImageStatus
   onImageLoad: (url: string) => void
@@ -117,6 +120,7 @@ function PrintingSummary({ printing, sets, imageStatus, onImageLoad, onImageErro
           </div>
         ))}
       </dl>
+      <CardDetails cardId={printing.id} saved={saved} />
     </>
   )
 }
@@ -194,6 +198,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
       {card.printing ? (
         <PrintingSummary
           printing={card.printing}
+          saved={card.extras}
           sets={props.sets}
           imageStatus={props.imageStatus}
           onImageLoad={props.onImageLoad}
