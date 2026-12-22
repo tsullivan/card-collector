@@ -9,11 +9,19 @@
  * code, never to the page. The token GCD gives back is kept in `data-cache/comics/token`, as GCD
  * limits how often one can sign in, and a restart of the server shouldn't need a new one.
  *
+ * The same helper searches the Grand Comics Database file on this Mac, which is far too big for the
+ * page: `/comics-api/search?q=fantastic+four` answers with the issues of the series those words
+ * name, and `/comics-api/series?codes=s225304,s192395` with those series, as a sheet's rows name
+ * them. The file is the newest `.db` in `~/comics-data/gcd`, or `GCD_DATABASE` in `.env.local`.
+ *
  * Node only. Must only use TypeScript syntax that Node can strip.
  */
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createSearch } from './search.ts'
+import type { Slice } from './search.ts'
 
 const API = 'https://www.comics.org/api/v2'
 const USER_AGENT = 'card-collector-local/1.0'
@@ -187,6 +195,54 @@ export function createCoverService(options: CoverOptions): (id: string) => Promi
   }
 }
 
+/** Where the GCD file is: `GCD_DATABASE`, or the newest `.db` in `~/comics-data/gcd`. */
+async function findDatabase(env: Record<string, string>): Promise<string | null> {
+  if (env.GCD_DATABASE) return env.GCD_DATABASE
+  const folder = join(homedir(), 'comics-data', 'gcd')
+  const newest = (await readdir(folder).catch(() => [] as string[])).filter((f) => f.endsWith('.db')).sort().at(-1)
+  return newest ? join(folder, newest) : null
+}
+
+export type SliceReply<T = Slice> = { status: 200; slice: T } | { status: 400 | 404 | 503; error: string }
+
+interface Opened {
+  search: ReturnType<typeof createSearch>
+}
+
+/** Opens the GCD file when first asked, so a server that never searches doesn't read it. */
+export function createSliceService(env: Record<string, string>): {
+  search(text: string): Promise<SliceReply>
+  byCodes(codes: string[]): Promise<SliceReply>
+} {
+  let opened: Promise<Opened | string> | null = null
+  const open = () =>
+    (opened ??= (async () => {
+      const file = await findDatabase(env)
+      if (!file) return 'No Grand Comics Database file. Download it from comics.org into ~/comics-data/gcd, or set GCD_DATABASE in .env.local.'
+      try {
+        const { DatabaseSync } = await import('node:sqlite')
+        const db = new DatabaseSync(file, { readOnly: true })
+        return { search: createSearch(db) }
+      } catch (error) {
+        return `Could not open ${file} (${(error as Error).message}).`
+      }
+    })())
+  const run = async <T>(ask: (opened: Opened) => T | null): Promise<SliceReply<T>> => {
+    const got = await open()
+    if (typeof got === 'string') {
+      // Try again on the next ask, as the file may have been put there since.
+      opened = null
+      return { status: 503, error: got }
+    }
+    const answer = ask(got)
+    return answer === null ? { status: 404, error: 'No such issue.' } : { status: 200, slice: answer }
+  }
+  return {
+    search: (text) => (text.trim().length < 2 ? Promise.resolve({ status: 400, error: 'Give at least two letters.' }) : run((o) => o.search.search(text))),
+    byCodes: (codes) => run((o) => o.search.byCodes(codes)),
+  }
+}
+
 /** A Vite plugin, so `npm run dev` and `npm run dev:fake` serve the covers. */
 export function comicsHelper(env: Record<string, string>, root: string) {
   const service = createCoverService({
@@ -195,9 +251,30 @@ export function comicsHelper(env: Record<string, string>, root: string) {
     username: env.GCD_USERNAME,
     password: env.GCD_PASSWORD,
   })
+  const slices = createSliceService(env)
+  const sendSlice = (res: ServerResponse, reply: Promise<SliceReply<unknown>>) =>
+    reply.then(
+      (r) => {
+        res.statusCode = r.status
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(r.status === 200 ? r.slice : { error: r.error }))
+      },
+      (error: Error) => {
+        console.warn(`comics: search failed (${error.message})`)
+        res.statusCode = 500
+        res.end()
+      },
+    )
   return {
     name: 'comics-helper',
     configureServer(server: { middlewares: { use(path: string, handler: (req: IncomingMessage, res: ServerResponse) => void): void } }) {
+      const params = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://helper').searchParams
+      server.middlewares.use('/comics-api/search', (req, res) => {
+        sendSlice(res, slices.search(params(req).get('q') ?? ''))
+      })
+      server.middlewares.use('/comics-api/series', (req, res) => {
+        sendSlice(res, slices.byCodes((params(req).get('codes') ?? '').split(',').filter(Boolean)))
+      })
       server.middlewares.use('/comics-api/cover', (req, res) => {
         const id = (req.url ?? '').replace(/^\//, '').split(/[?/]/)[0] ?? ''
         service(id).then(

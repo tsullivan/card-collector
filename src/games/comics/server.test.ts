@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { createCoverService } from './server.ts'
+import { createCoverService, createSliceService } from './server.ts'
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
 const COVER = 'https://files1.comics.org/img/gcd/covers_by_id/1786/w400/1786192.jpg?verify=abc'
@@ -272,4 +272,20 @@ test('lookups are spaced out', async () => {
   await Promise.all([s('30'), s('31'), s('32')])
   expect(waits.length).toBeGreaterThanOrEqual(2)
   expect(waits.every((ms) => ms > 0 && ms <= 1100)).toBe(true)
+})
+
+describe('the search service', () => {
+  const env = { GCD_DATABASE: join(tmpdir(), 'no-such-gcd-file.db') }
+
+  test('says what is missing when there is no database', async () => {
+    const slices = createSliceService(env)
+    const reply = await slices.search('fantastic four')
+    expect(reply.status).toBe(503)
+    expect('error' in reply && reply.error).toMatch(/Could not open/)
+    expect((await slices.byCodes(['s1'])).status).toBe(503)
+  })
+
+  test('wants at least two letters', async () => {
+    expect((await createSliceService(env).search(' a ')).status).toBe(400)
+  })
 })

@@ -16,6 +16,7 @@ export const game: Game = {
   // A comic has one finish. Covers are separate printings.
   finishes: [{ id: 'normal', label: 'Normal' }],
   languages: [{ code: 'en', name: 'English' }],
+  remote: true,
   noSetCodes: true,
   noPrices: true,
   // Marvel's issues read "2 (728)": the count before the bracket is what's said aloud.

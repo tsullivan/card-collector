@@ -63,6 +63,11 @@ export interface Game extends GameMeta {
   languages: readonly { code: string; name: string }[]
   /** A collector number as it's compared, so that "7" finds a printed "007" where a game pads them. */
   numberKey(num: string): string
+  /**
+   * The game's whole index is too big for the page, so a helper at `/<id>-api` sends the series the
+   * page needs, as search and the deck's rows ask. What's in the loaded index is only a start.
+   */
+  remote?: boolean
   /** Set codes mean nothing to read, as with a comic's series, so only names and numbers are shown. */
   noSetCodes?: boolean
   /** The game has no prices: none are shown or sorted by, and a deck has no value. */

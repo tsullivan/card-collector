@@ -175,6 +175,8 @@ export function TradeMode({
   const { data } = cardState
   const { state, reload } = useDeckRows(readDeck, sheet.id, deck)
   const rows = state.status === 'ok' ? state.rows : NO_ROWS
+  const { remote } = cardState
+  useEffect(() => remote?.series(rows.map((row) => row.set)), [remote, rows])
   const owned = useMemo(() => ownedCards(rows, data), [rows, data])
   const ownedData = useMemo(() => (data && state.status === 'ok' ? ownedCardData(data, owned) : null), [data, owned, state.status])
 

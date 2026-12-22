@@ -136,6 +136,15 @@ export function SearchMode({
   const [preloader] = useState(() => new ImagePreloader())
 
   const suggestions = useNameSearch(data, text)
+  const { remote, remoteError } = cards
+  useEffect(() => remote?.search(text), [remote, text])
+  const messageRef = useRef(onMessage)
+  useLayoutEffect(() => {
+    messageRef.current = onMessage
+  })
+  useEffect(() => {
+    if (remoteError) messageRef.current(remoteError)
+  }, [remoteError])
 
   const sorted = grid ? sortedPrintings(grid.entry) : null
   const gridFilter = grid?.filter ?? ''
