@@ -84,23 +84,29 @@ function database(): DatabaseSync {
       synopsis text, script text, pencils text, inks text, colors text, letters text, editing text, characters text, deleted integer default 0);
     create table gcd_credit_type (id integer primary key, name text);
     create table gcd_creator (id integer primary key, gcd_official_name text);
+    create table gcd_creator_name_detail (id integer primary key, name text, creator_id integer);
     create table gcd_story_credit (id integer primary key, story_id integer, credit_type_id integer, creator_id integer, credit_name text, deleted integer default 0);
     create table gcd_issue_credit (id integer primary key, issue_id integer, credit_type_id integer, creator_id integer, credit_name text, deleted integer default 0);
     create table gcd_character (id integer primary key, name text);
+    create table gcd_character_name_detail (id integer primary key, name text, character_id integer);
     create table gcd_story_character (id integer primary key, story_id integer, character_id integer, deleted integer default 0);
     create table gcd_group_name_detail (id integer primary key, name text);
     create table gcd_group_character (id integer primary key, story_id integer, group_name_id integer);
     insert into gcd_story_type values (1, 'comic story'), (2, 'cover');
     insert into gcd_credit_type values (1, 'script'), (2, 'pencils and inks'), (3, 'editing');
-    insert into gcd_creator values (1, 'David Michelinie'), (2, 'Todd McFarlane'), (3, 'Tom DeFalco');
+    -- Credits and characters give a name's id, 11 and up here, which in GCD is also someone else's id.
+    insert into gcd_creator values (1, 'David Michelinie'), (2, 'Todd McFarlane'), (3, 'Tom DeFalco'),
+      (11, 'Wrong Writer'), (12, 'Wrong Artist'), (13, 'Wrong Editor');
+    insert into gcd_creator_name_detail values (11, 'Dave Michelinie', 1), (12, 'Todd McFarlane', 2), (13, 'Tom DeFalco', 3);
     insert into gcd_issue values (5, 'Old Editor', 0), (6, '', 1);
     insert into gcd_story values (50, 5, 2, 0, '', '', '', '', '', '', '', '', '', '', 0);
     insert into gcd_story values (51, 5, 1, 1, 'Venom', 'superhero', 'A story.', '', '', '', '', '', '', 'Jack Sr. (dies)', 0);
     insert into gcd_story values (52, 5, 1, 2, 'Deleted', '', '', 'Nobody', '', '', '', '', '', '', 1);
-    insert into gcd_story_credit values (1, 51, 1, 1, '', 0), (2, 50, 2, 2, '', 0), (3, 51, 2, 2, '', 0), (4, 51, 1, null, 'A Name', 0), (5, 51, 1, 3, '', 1);
-    insert into gcd_issue_credit values (1, 5, 3, 3, '', 0);
-    insert into gcd_character values (1, 'Venom'), (2, 'Spider-Man');
-    insert into gcd_story_character values (1, 51, 1, 0), (2, 51, 2, 0), (3, 51, 2, 1);
+    insert into gcd_story_credit values (1, 51, 1, 11, '', 0), (2, 50, 2, 12, '', 0), (3, 51, 2, 12, '', 0), (4, 51, 1, null, 'A Name', 0), (5, 51, 1, 13, '', 1);
+    insert into gcd_issue_credit values (1, 5, 3, 13, '', 0);
+    insert into gcd_character values (1, 'Venom'), (2, 'Spider-Man'), (11, 'Wrong Villain'), (12, 'Wrong Hero');
+    insert into gcd_character_name_detail values (11, 'Venom', 1), (12, 'Spider-Man', 2);
+    insert into gcd_story_character values (1, 51, 11, 0), (2, 51, 12, 0), (3, 51, 12, 1);
     insert into gcd_group_name_detail values (1, 'Avengers');
     insert into gcd_group_character values (1, 51, 1);
   `)
