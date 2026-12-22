@@ -17,6 +17,8 @@ interface Tab {
   patterns: Record<string, string>
   /** Cell notes, by "row:column" (0-based). */
   notes: Record<string, string>
+  /** The grid's width. Google makes a tab 26 wide, and refuses a write past it. */
+  columns: number
 }
 
 interface Book {
@@ -66,11 +68,11 @@ export class FakeSheetsApi {
     return book
   }
 
-  private addTab(book: Book, title: string): Tab {
+  private addTab(book: Book, title: string, columns = 26): Tab {
     if (book.tabs.some((t) => t.title.toLowerCase() === title.toLowerCase())) {
       throw new RequestError(400, `A sheet with the name "${title}" already exists.`)
     }
-    const tab: Tab = { sheetId: book.nextId++, title, rows: [], frozen: 0, hidden: [], formats: {}, patterns: {}, notes: {} }
+    const tab: Tab = { sheetId: book.nextId++, title, rows: [], frozen: 0, hidden: [], formats: {}, patterns: {}, notes: {}, columns }
     book.tabs.push(tab)
     return tab
   }
@@ -154,8 +156,8 @@ export class FakeSheetsApi {
     const id = `new-${++this.counter}`
     const props = body.properties as { title: string }
     const book = this.addBook(id, props.title, [])
-    for (const sheet of (body.sheets ?? []) as { properties: { title: string; gridProperties?: { frozenRowCount?: number } } }[]) {
-      const tab = this.addTab(book, sheet.properties.title)
+    for (const sheet of (body.sheets ?? []) as { properties: { title: string; gridProperties?: { frozenRowCount?: number; columnCount?: number } } }[]) {
+      const tab = this.addTab(book, sheet.properties.title, (sheet.properties.gridProperties as { columnCount?: number } | undefined)?.columnCount)
       tab.frozen = sheet.properties.gridProperties?.frozenRowCount ?? 0
     }
     return { spreadsheetId: id, properties: { title: props.title } }
@@ -164,7 +166,7 @@ export class FakeSheetsApi {
   private info(book: Book) {
     return {
       properties: { title: book.title, timeZone: book.timeZone },
-      sheets: book.tabs.map((t) => ({ properties: { sheetId: t.sheetId, title: t.title } })),
+      sheets: book.tabs.map((t) => ({ properties: { sheetId: t.sheetId, title: t.title, gridProperties: { columnCount: t.columns } } })),
     }
   }
 
@@ -238,6 +240,9 @@ export class FakeSheetsApi {
   }
 
   private write(tab: Tab, row: number, column: number, cell: Record<string, any>) {
+    if (column >= tab.columns) {
+      throw new RequestError(400, `Range (${tab.title}) exceeds grid limits. Max columns: ${tab.columns}`)
+    }
     while (tab.rows.length <= row) tab.rows.push([])
     const cells = tab.rows[row]
     while (cells.length <= column) cells.push(null)
@@ -250,8 +255,8 @@ export class FakeSheetsApi {
 
   private apply(book: Book, request: Record<string, any>): Record<string, unknown> {
     if (request.addSheet) {
-      const tab = this.addTab(book, request.addSheet.properties.title)
-      return { addSheet: { properties: { sheetId: tab.sheetId, title: tab.title } } }
+      const tab = this.addTab(book, request.addSheet.properties.title, request.addSheet.properties.gridProperties?.columnCount)
+      return { addSheet: { properties: { sheetId: tab.sheetId, title: tab.title, gridProperties: { columnCount: tab.columns } } } }
     }
     if (request.updateCells) {
       const { range, rows, fields } = request.updateCells
@@ -276,6 +281,11 @@ export class FakeSheetsApi {
       rows.forEach((row: { values: Record<string, any>[] }, r: number) =>
         row.values.forEach((cell, c) => this.write(tab, last + r, c, cell)),
       )
+      return {}
+    }
+    if (request.appendDimension) {
+      const { sheetId, dimension, length } = request.appendDimension
+      if (dimension === 'COLUMNS') this.tabById(book, sheetId).columns += length
       return {}
     }
     if (request.deleteDimension) {

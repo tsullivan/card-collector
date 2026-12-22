@@ -52,6 +52,9 @@ describe('a game with extra columns', () => {
   test('a new row is written with its details, and Notes left empty for the person', async () => {
     expect(await send(make())).toMatchObject({ type: 'ok', action: 'appended' })
     expect(fake.tab(BOOK, 'Collection')!.rows[0]).toEqual(DECK_COLUMNS)
+    // Google makes a tab 26 wide, so the app asks for one wide enough.
+    expect(DECK_COLUMNS.length).toBeGreaterThan(26)
+    expect(fake.tab(BOOK, 'Collection')!.columns).toBe(DECK_COLUMNS.length)
     const [row] = fake.rows(BOOK)
     expect(row[KEY]).toBe('100|normal|NM|en')
     expect(row[EXTRA_AT]).toBeFalsy()
@@ -92,9 +95,29 @@ describe('a game with extra columns', () => {
     ])
     expect(await make().transport({ id: 'o1', op: 'add', entry: payload({ sheetId: 'old', cardId: '8', set: 's1', finish: 'normal' }) }, signal())).toMatchObject({ action: 'appended' })
     expect(fake.tab('old', 'Collection')!.rows[0]).toEqual(DECK_COLUMNS)
+    // Its grid was 26 wide, and is widened once, by what it lacks.
+    expect(fake.tab('old', 'Collection')!.columns).toBe(DECK_COLUMNS.length)
     const rows = fake.rows('old')
     expect(rows[0][EXTRA_AT + 1]).toBeFalsy()
     expect(rows[1][EXTRA_AT + 1 + original.columns.indexOf('Writers')]).toBe('Writer of 8')
+  })
+
+  test('a tab that is already wide is not widened again, and one with more columns keeps them', async () => {
+    fake.addBook('wide', 'Wide', ['Collection', 'Log'])
+    fake.tab('wide', 'Collection')!.columns = 40
+    await make().transport({ id: 'w1', op: 'add', entry: payload({ sheetId: 'wide', cardId: '5', set: 's1', finish: 'normal' }) }, signal())
+    await make().transport({ id: 'w2', op: 'add', entry: payload({ sheetId: 'wide', cardId: '6', set: 's1', finish: 'normal' }) }, signal())
+    expect(fake.tab('wide', 'Collection')!.columns).toBe(40)
+    expect(fake.rows('wide')).toHaveLength(2)
+  })
+
+  test('a tab is widened by the first add only', async () => {
+    const api = make()
+    fake.addBook('old2', 'Old2', ['Collection', 'Log'])
+    await api.transport({ id: 'a1', op: 'add', entry: payload({ sheetId: 'old2', cardId: '5', set: 's1', finish: 'normal' }) }, signal())
+    await api.transport({ id: 'a2', op: 'add', entry: payload({ sheetId: 'old2', cardId: '6', set: 's1', finish: 'normal' }) }, signal())
+    expect(fake.tab('old2', 'Collection')!.columns).toBe(DECK_COLUMNS.length)
+    expect(fake.requests.filter((r) => JSON.stringify(r.body).includes('appendDimension'))).toHaveLength(1)
   })
 
   test('someone’s own column where the extras go is left alone, and no details are written', async () => {
@@ -128,6 +151,7 @@ describe('a game with extra columns', () => {
       fake.rows(BOOK)[0][EXTRA_AT] = 'signed'
       expect(await move('Short Box')).toMatchObject({ type: 'ok' })
       expect(fake.tab(BOOK, 'Short Box')!.rows[0]).toEqual(DECK_COLUMNS)
+      expect(fake.tab(BOOK, 'Short Box')!.columns).toBe(DECK_COLUMNS.length)
       const [row] = fake.rows(BOOK, 'Short Box')
       expect(row[EXTRA_AT]).toBe('signed')
       expect(row[EXTRA_AT + 1 + original.columns.indexOf('Writers')]).toBe('Writer of 100')
@@ -138,6 +162,7 @@ describe('a game with extra columns', () => {
       fake.put(BOOK, 'Old Box', [[...COLLECTION_COLUMNS]])
       expect(await move('Old Box')).toMatchObject({ type: 'ok' })
       expect(fake.tab(BOOK, 'Old Box')!.rows[0]).toEqual(DECK_COLUMNS)
+      expect(fake.tab(BOOK, 'Old Box')!.columns).toBe(DECK_COLUMNS.length)
       expect(fake.rows(BOOK, 'Old Box')[0][EXTRA_AT + 1 + original.columns.indexOf('Writers')]).toBe('Writer of 100')
     })
   })

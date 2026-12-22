@@ -259,6 +259,45 @@ describe('with an account', () => {
   })
 })
 
+describe('what is served as a cover', () => {
+  const picture = (response: Response) =>
+    service({
+      fetch: (async (url: string) => (url.includes('/issues/') ? new Response(JSON.stringify({ cover_url: COVER })) : response)) as typeof fetch,
+    })
+
+  test('is refused when it is not a picture, and not kept', async () => {
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      const reply = await picture(new Response('<script>alert(1)</script>', { headers: { 'Content-Type': 'text/html' } }))('60')
+      expect(reply.status).toBe(502)
+      expect(await readdir(dir)).toEqual([])
+    } finally {
+      console.warn = warn
+    }
+  })
+
+  test('is refused when it is far too big, by its length or its bytes', async () => {
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      const told = await picture(new Response(JPEG, { headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(50 * 1024 * 1024) } }))('61')
+      expect(told.status).toBe(502)
+      const big = new Uint8Array(11 * 1024 * 1024)
+      const sent = await picture(new Response(big, { headers: { 'Content-Type': 'image/jpeg' } }))('62')
+      expect(sent.status).toBe(502)
+      expect(await readdir(dir)).toEqual([])
+    } finally {
+      console.warn = warn
+    }
+  })
+
+  test('is served with its own picture type', async () => {
+    const reply = await picture(new Response(JPEG, { headers: { 'Content-Type': 'image/png' } }))('63')
+    expect(reply).toMatchObject({ status: 200, type: 'image/png' })
+  })
+})
+
 test('lookups are spaced out', async () => {
   const waits: number[] = []
   let clock = 5_000_000

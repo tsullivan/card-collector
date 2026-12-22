@@ -33,6 +33,7 @@ interface Options {
 }
 
 export const SEARCH_DELAY_MS = 250
+export const SERIES_PER_ASK = 50
 
 export function createRemote(base: CardData, options: Options): Remote {
   const doFetch = options.doFetch ?? fetch
@@ -76,17 +77,24 @@ export function createRemote(base: CardData, options: Options): Remote {
       if (key.length < 2 || searched.has(key)) return
       timer = setTimeout(() => {
         searched.add(key)
-        void bring(`search?q=${encodeURIComponent(key)}`)
+        // A search that failed is made again when the words are typed again.
+        void bring(`search?q=${encodeURIComponent(key)}`).then((ok) => {
+          if (!ok) searched.delete(key)
+        })
       }, options.delayMs ?? SEARCH_DELAY_MS)
     },
     series(codes) {
       const wanted = [...new Set(codes)].filter((code) => !asked.has(code))
       if (!wanted.length) return
       for (const code of wanted) asked.add(code)
-      // A series that failed is asked for again the next time.
-      void bring(`series?codes=${encodeURIComponent(wanted.join(','))}`).then((ok) => {
-        if (!ok) for (const code of wanted) asked.delete(code)
-      })
+      // The helper answers for at most this many series at a time, so a big deck is asked in turns.
+      for (let i = 0; i < wanted.length; i += SERIES_PER_ASK) {
+        const group = wanted.slice(i, i + SERIES_PER_ASK)
+        // A series that failed is asked for again the next time.
+        void bring(`series?codes=${encodeURIComponent(group.join(','))}`).then((ok) => {
+          if (!ok) for (const code of group) asked.delete(code)
+        })
+      }
     },
   }
 }

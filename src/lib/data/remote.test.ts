@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { printing } from '../../test/fixtures.ts'
 import { cardDataFrom } from './load.ts'
 import type { CardData } from './load.ts'
-import { createRemote, SEARCH_DELAY_MS } from './remote.ts'
+import { createRemote, SEARCH_DELAY_MS, SERIES_PER_ASK } from './remote.ts'
 import type { Printing, SetInfo } from './types.ts'
 
 const set = (code: string): SetInfo => ({ code, name: `Series ${code}`, type: 'series' })
@@ -78,19 +78,40 @@ describe('search', () => {
     expect(seen).toEqual([])
   })
 
-  it('says why when the helper cannot answer, and does not ask again for the same words', async () => {
+  it('says why when the helper cannot answer', async () => {
     answers['/comics-api/search?q=gamma'] = () => new Response(JSON.stringify({ error: 'No Grand Comics Database file.' }), { status: 503 })
     const r = remote()
     r.search('gamma')
     await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS)
     expect(errors).toEqual(['Couldn’t look up more cards: No Grand Comics Database file.'])
+  })
+})
+
+describe('a search that failed', () => {
+  it('is made again when the words are typed again', async () => {
+    answers['/comics-api/search?q=gamma'] = () => new Response('', { status: 500 })
+    const r = remote()
     r.search('gamma')
     await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS)
-    expect(urls).toHaveLength(1)
+    answers['/comics-api/search?q=gamma'] = slice([set('s9')], [comic('9', 's9', 'Gamma')])
+    r.search('gamma')
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS)
+    expect(urls).toHaveLength(2)
+    expect(seen).toHaveLength(1)
   })
 })
 
 describe('series', () => {
+  it('asks for a big deck in groups the helper can answer', async () => {
+    const codes = Array.from({ length: SERIES_PER_ASK * 2 + 5 }, (_, i) => `s${1000 + i}`)
+    remote().series(codes)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urls).toHaveLength(3)
+    const asked = urls.map((u) => decodeURIComponent(u.split('codes=')[1]!).split(','))
+    expect(asked.map((g) => g.length)).toEqual([SERIES_PER_ASK, SERIES_PER_ASK, 5])
+    expect(asked.flat()).toEqual(codes)
+  })
+
   it('asks for the series it does not have, once', async () => {
     answers['/comics-api/series?codes=s2%2Cs3'] = slice([set('s2'), set('s3')], [comic('2', 's2', 'Beta'), comic('3', 's3', 'Gamma')])
     const r = remote()

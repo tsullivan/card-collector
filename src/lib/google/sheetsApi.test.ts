@@ -53,6 +53,9 @@ describe('a game without extra columns', () => {
     await api.readDeck(BOOK, 'Collection', signal())
     expect(fake.tab(BOOK, 'Collection')!.rows[0]).toHaveLength(17)
     expect(fake.rows(BOOK)[0]).toHaveLength(17)
+    // No wider than Google makes it, and nothing asked to widen it.
+    expect(fake.tab(BOOK, 'Collection')!.columns).toBe(26)
+    expect(fake.requests.some((r) => JSON.stringify(r.body).includes('appendDimension'))).toBe(false)
     const ranges = fake.requests.flatMap((r) => r.url.searchParams.getAll('ranges')).filter((r) => r.includes('!A1:') && !r.endsWith(':I1'))
     expect(ranges.length).toBeGreaterThan(0)
     expect(ranges.every((r) => /!A1:Q1?$/.test(r))).toBe(true)

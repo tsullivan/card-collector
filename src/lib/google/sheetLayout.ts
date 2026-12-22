@@ -7,6 +7,8 @@ export type Json = Record<string, unknown>
 export interface Tab {
   sheetId: number
   title: string
+  /** How many columns the tab's grid has, when known. Google makes a new tab 26 wide. */
+  columns?: number
 }
 
 export const LOG_SHEET = 'Log'
@@ -33,6 +35,28 @@ export function columnLetters(index: number): string {
   for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters
   return letters
 }
+/** Columns in a tab Google makes without being asked. Writing past them is refused. */
+export const DEFAULT_COLUMNS = 26
+
+/** Properties for a new deck tab: wide enough for the game's columns, which Google doesn't make it. */
+export const deckGrid = (): Json => (DECK_COLUMNS.length > DEFAULT_COLUMNS ? { columnCount: DECK_COLUMNS.length } : {})
+
+/**
+ * What it takes for a deck tab to hold the game's columns: more columns on its grid, if it has
+ * fewer. Never fewer, as that would delete the person's own. Send `requests` first in the batch,
+ * and call `done` once the batch is written, so the tab isn't widened twice.
+ */
+export function widenDeck(tab: Tab): { requests: Json[]; done: () => void } {
+  const have = tab.columns
+  if (have === undefined || have >= DECK_COLUMNS.length) return { requests: [], done: () => {} }
+  return {
+    requests: [{ appendDimension: { sheetId: tab.sheetId, dimension: 'COLUMNS', length: DECK_COLUMNS.length - have } }],
+    done: () => {
+      tab.columns = DECK_COLUMNS.length
+    },
+  }
+}
+
 /** The last column of a deck tab, for ranges such as `A1:Q`. */
 export const DECK_END = columnLetters(DECK_COLUMNS.length - 1)
 

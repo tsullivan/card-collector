@@ -32,6 +32,8 @@ const USER_AGENT = 'card-collector-local/1.0'
 const SPACING_MS = 1100
 /** How long to leave GCD alone after it says to, when it doesn't say for how long. */
 const DEFAULT_COOLDOWN_S = 600
+/** The biggest cover picture kept and served. GCD's are well under a megabyte. */
+const MAX_PICTURE_BYTES = 10 * 1024 * 1024
 /** How long "has no cover" is believed: covers are added to GCD over time, new issues' last. */
 const NO_COVER_MS = 24 * 60 * 60 * 1000
 
@@ -180,10 +182,21 @@ export function createCoverService(options: CoverOptions): (id: string) => Promi
       console.warn(`comics: the picture for issue ${id} answered HTTP ${picture.status}`)
       return { status: 502 }
     }
+    // Only a picture, of a sensible size: it is served from the app's own address.
+    const type = picture.headers.get('Content-Type') ?? 'image/jpeg'
+    const size = Number(picture.headers.get('Content-Length') ?? 0)
+    if (!/^image\/(jpeg|png|webp|gif)\b/i.test(type) || size > MAX_PICTURE_BYTES) {
+      console.warn(`comics: the picture for issue ${id} isn't a picture of a fit size (${type || 'no type'}, ${size} bytes)`)
+      return { status: 502 }
+    }
     const body = new Uint8Array(await picture.arrayBuffer())
+    if (body.length > MAX_PICTURE_BYTES) {
+      console.warn(`comics: the picture for issue ${id} is too big (${body.length} bytes)`)
+      return { status: 502 }
+    }
     await mkdir(dir, { recursive: true })
     await writeFile(file, body)
-    return { status: 200, type: picture.headers.get('Content-Type') ?? 'image/jpeg', body }
+    return { status: 200, type, body }
   }
 
   return (id) => {

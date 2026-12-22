@@ -41,6 +41,7 @@ import {
   COL,
   DECK_COLUMNS,
   DECK_END,
+  deckGrid,
   date,
   deleteRow,
   EXTRA_AT,
@@ -55,6 +56,7 @@ import {
   number,
   NUMBER_COLUMNS,
   text,
+  widenDeck,
 } from './sheetLayout.ts'
 import type { Json, Tab } from './sheetLayout.ts'
 import { game } from '../../games/current.ts'
@@ -199,15 +201,19 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       return { book: cached.book, fresh: false }
     }
     const params = new URLSearchParams({
-      fields: 'properties(title,timeZone),sheets(properties(sheetId,title))',
+      fields: 'properties(title,timeZone),sheets(properties(sheetId,title,gridProperties(columnCount)))',
     })
     const json = await call('GET', `${API}/${encodeURIComponent(sheetId)}?${params}`, null, signal)
     const props = (json.properties ?? {}) as { title?: string; timeZone?: string }
-    const sheets = (json.sheets ?? []) as { properties: Tab }[]
+    const sheets = (json.sheets ?? []) as { properties: Tab & { gridProperties?: { columnCount?: number } } }[]
     const book: Book = {
       title: props.title ?? '',
       timeZone: props.timeZone || 'UTC',
-      tabs: sheets.map((s) => ({ sheetId: s.properties.sheetId, title: s.properties.title })),
+      tabs: sheets.map((s) => ({
+        sheetId: s.properties.sheetId,
+        title: s.properties.title,
+        ...(s.properties.gridProperties?.columnCount ? { columns: s.properties.gridProperties.columnCount } : {}),
+      })),
     }
     books.set(sheetId, { book, at: now().getTime() })
     return { book, fresh: true }
@@ -259,13 +265,20 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
   ): Promise<void> {
     const replies = await batchUpdate(
       sheetId,
-      titles.map((title) => ({ addSheet: { properties: { title } } })),
+      // A deck's tab is made wide enough for the game's columns. Google's own is 26.
+      titles.map((title) => {
+        const grid = title === LOG_SHEET ? {} : deckGrid()
+        return { addSheet: { properties: { title, ...(Object.keys(grid).length ? { gridProperties: grid } : {}) } } }
+      }),
       signal,
       fresh,
     )
     replies.forEach((reply, i) => {
-      const props = (reply.addSheet as { properties?: Tab } | undefined)?.properties
-      if (props) book.tabs.push({ sheetId: props.sheetId, title: props.title })
+      const props = (reply.addSheet as { properties?: Tab & { gridProperties?: { columnCount?: number } } } | undefined)?.properties
+      if (props) {
+        const columns = props.gridProperties?.columnCount
+        book.tabs.push({ sheetId: props.sheetId, title: props.title, ...(columns ? { columns } : {}) })
+      }
       else throw new Failure({ type: 'temporary', message: `Couldn’t make the tab “${titles[i]}”` })
     })
   }
@@ -363,9 +376,11 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const toExtras = toRows.length ? extrasState(toRows[0] ?? []) : EXTRA_COLUMNS.length ? 'ok' : 'none'
     const fromHas = extrasState(fromRows[0] ?? []) === 'ok'
     const copyExtras = fromHas && (toExtras === 'ok' || toExtras === 'blank')
+    const widenTo = toExtras === 'ok' || toExtras === 'blank' ? widenDeck(to) : widenDeck({ ...to, columns: undefined })
     const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock, timeZone: book.timeZone, copyExtras })
     if (!plan.ok) return plan.reply
     const requests = [
+      ...widenTo.requests,
       ...(toRows.length ? [] : headerRequests(to, DECK_COLUMNS, COL.key)),
       ...(toRows.length && toExtras === 'blank' ? [extraHeaderRequest(to)] : []),
       ...(ids.length ? [] : headerRequests(log, LOG_COLUMNS, null)),
@@ -373,6 +388,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     ]
     progress.writing = true
     await batchUpdate(sheetId, requests, signal, fresh)
+    widenTo.done()
     progress.writing = false
     const problem = await checkTransfer(sheetId, ref, log, plan.written, request, signal)
     return problem ?? { type: 'ok', moves: plan.results }
@@ -532,6 +548,9 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const tabExtras = empty ? (EXTRA_COLUMNS.length ? 'ok' : 'none') : extrasState(deckHeader)
     if (tabExtras === 'blank') requests.push(extraHeaderRequest(deck))
     const withExtras = tabExtras === 'ok' || tabExtras === 'blank'
+    // The tab's grid must reach the last column before anything is written there.
+    const widen = withExtras ? widenDeck(deck) : widenDeck({ ...deck, columns: undefined })
+    requests.unshift(...widen.requests)
     if (idColumn.length === 0) requests.push(...headerRequests(log, LOG_COLUMNS, null))
 
     let result: Json
@@ -585,6 +604,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     })
     progress.writing = true
     await batchUpdate(sheetId, requests, signal, fresh)
+    widen.done()
     progress.writing = false
     if (reply.type !== 'ok') return reply
     const copies = keyColumn.filter((k, i) => i > 0 && k === key).length
@@ -773,8 +793,10 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
           },
         }
         // An empty tab gets its header too, so that it's listed as a deck.
+        const widen = values.length ? widenDeck({ ...tab, columns: undefined }) : widenDeck(tab)
         const header = values.length ? [] : headerRequests(tab, DECK_COLUMNS, COL.key)
-        await batchUpdate(sheetId, [...header, note], signal, true)
+        await batchUpdate(sheetId, [...widen.requests, ...header, note], signal, true)
+        widen.done()
         return { type: 'ok', description }
       } catch (error) {
         return decksFailure(error)
@@ -795,7 +817,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       const json = await call('POST', API, {
         properties: { title },
         sheets: [
-          { properties: { title: DEFAULT_DECK, gridProperties: { frozenRowCount: 1 } } },
+          { properties: { title: DEFAULT_DECK, gridProperties: { frozenRowCount: 1, ...deckGrid() } } },
           { properties: { title: LOG_SHEET } },
         ],
       }, undefined)

@@ -19,7 +19,7 @@
  * Must only use TypeScript syntax that Node can strip.
  */
 import { createWriteStream } from 'node:fs'
-import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -83,7 +83,9 @@ const sets = new Map<string, SetInfo>()
 const now = new Date().toISOString()
 await mkdir(out, { recursive: true })
 const path = join(out, 'index.json')
-const stream = createWriteStream(path)
+// Written beside it and moved into place when whole, so a run that stops leaves the old index.
+const partial = `${path}.partial`
+const stream = createWriteStream(partial)
 const write = (text: string) =>
   stream.write(text) ? Promise.resolve() : new Promise<void>((done) => stream.once('drain', () => done()))
 
@@ -102,6 +104,7 @@ for (const r of query.iterate(...params) as Iterable<Row>) {
 if (!count) throw new Error(`No issues found for ${scope} in ${file}`)
 await write(`],"sets":${JSON.stringify([...sets.values()])}}`)
 await new Promise<void>((done, fail) => stream.end((error?: Error | null) => (error ? fail(error) : done())))
+await rename(partial, path)
 await writeFile(join(out, 'status.json'), JSON.stringify({ checkedAt: now }))
 
 const bytes = (await stat(path)).size
