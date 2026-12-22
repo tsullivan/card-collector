@@ -28,17 +28,14 @@ export const SEARCH_SHORTCUTS: [string, string][] = [
 /** Trade mode's keys. */
 export const TRADE_SHORTCUTS: [string, string][] = [
   [examples.deckFilter, 'Show only the cards that match, as you type'],
-  ['↓ ↑ in search', 'Choose a suggestion'],
-  ['Enter in search', 'Show only the chosen card, printing or set; with none chosen, go to the list'],
-  ['Esc in search', 'Clear the search'],
-  ['← → ↑ ↓', 'Pick a card, then move to the next one: from the filter, a card or the page, but not from search or other fields'],
+  ['← → ↑ ↓', 'Pick a card, then move to the next one: from the filter, a card or the page, but not from other fields'],
   ['Enter in the filter', 'Select or unselect the picked card'],
   ['Tab, Shift+Tab', 'Go through the cards, after the list’s buttons'],
   ['Space or Enter on a card', 'Select or unselect it'],
   ['Typing on a card', 'Type in the filter'],
   ['Esc on a card', 'Go back to the filter'],
-  ['Esc in the filter', 'Clear the filter, then show the whole deck, then go back to search'],
+  ['Esc in the filter', 'Clear the filter'],
   ['⌘/Ctrl+Z in an empty field', 'Undo the last transfer'],
-  ['/', 'Focus search (outside text fields)'],
+  ['/', 'Focus the filter (outside text fields)'],
   ['?', 'Show these shortcuts (outside text fields)'],
 ]

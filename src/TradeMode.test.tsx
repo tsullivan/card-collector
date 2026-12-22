@@ -115,7 +115,6 @@ function setup({
     />,
   )
   const user = userEvent.setup()
-  const search = () => screen.getByRole('combobox', { name: 'Search this deck' }) as HTMLInputElement
   const filter = () => screen.getByRole('textbox', { name: 'Filter cards' }) as HTMLInputElement
   const tiles = () => within(screen.getByRole('listbox', { name: /^Cards in/ })).getAllByRole('option')
   /** The box to click, which is for the mouse and hidden from screen readers. */
@@ -130,7 +129,7 @@ function setup({
   const highlightedTiles = () => tiles().filter((el) => el.className.split(' ').includes('border-indigo-500')).map(cardOf)
   const panel = () => screen.getByRole('region', { name: 'Card panel' })
   const loaded = () => screen.findByRole('listbox', { name: /^Cards in/ })
-  return { queue, readDeck, transferFn, transfers, user, search, filter, tiles, tileNames, tile, cardOf, transferButton, checkboxOf, shown, highlightedTiles, panel, loaded }
+  return { queue, readDeck, transferFn, transfers, user, filter, tiles, tileNames, tile, cardOf, transferButton, checkboxOf, shown, highlightedTiles, panel, loaded }
 }
 
 /** Descriptions kept in memory. */
@@ -159,7 +158,7 @@ describe('switching modes', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Mode' })).toBeNull()
     await t.loaded()
-    expect(document.activeElement).toBe(t.search())
+    expect(document.activeElement).toBe(t.filter())
     expect(storage.get('mtg-typeahead.mode')).toBe('trade')
     expect(screen.getByRole('button', { name: 'Mode: Trade' })).toBeTruthy()
     expect(icon()).toBe('trade')
@@ -471,43 +470,8 @@ describe('viewing a deck', () => {
   })
 })
 
-describe('searching a deck', () => {
-  test('only offers cards in the deck, and choosing one narrows the list', async () => {
-    const t = setup()
-    await t.loaded()
-    await t.user.type(t.search(), 'bolt')
-    const suggestions = within(screen.getByRole('listbox', { name: 'Suggestions' })).getAllByRole('option')
-    // Boltwave is in the card data, but not in the deck.
-    expect(suggestions.map((s) => s.textContent)).toEqual(['Lightning BoltCard'])
-    // None is chosen until the arrow keys pick one.
-    expect(suggestions[0].getAttribute('aria-selected')).toBe('false')
-    await t.user.keyboard('{ArrowDown}{Enter}')
-
-    expect(t.search().value).toBe('')
-    expect(document.activeElement).toBe(t.filter())
-    expect(t.tileNames()).toEqual([
-      '4× Lightning Bolt (M10 #146, Nonfoil, NM, en)',
-      '1× Lightning Bolt (M10 #146, Foil, LP, en)',
-    ])
-    expect(screen.getByRole('button', { name: /Showing only Lightning Bolt/ })).toBeTruthy()
-  })
-
-  test('the filter narrows further; Esc clears it, then the search, then returns to search', async () => {
-    const t = setup()
-    await t.loaded()
-    await t.user.type(t.search(), 'bolt{ArrowDown}{Enter}')
-    await t.user.type(t.filter(), 'foil')
-    expect(t.tileNames()).toEqual(['1× Lightning Bolt (M10 #146, Foil, LP, en)'])
-    expect(screen.getByText('1 of 2 rows')).toBeTruthy()
-    await t.user.keyboard('{Escape}')
-    expect(t.tiles()).toHaveLength(2)
-    await t.user.keyboard('{Escape}')
-    expect(t.tiles()).toHaveLength(4)
-    await t.user.keyboard('{Escape}')
-    expect(document.activeElement).toBe(t.search())
-  })
-
-  test('the words narrow the list as you type: name, type line, token, set', async () => {
+describe('filtering a deck', () => {
+  test('the filter narrows as you type: name, type line, token, set, finish', async () => {
     const t = setup({
       decks: {
         Collection: [
@@ -521,46 +485,42 @@ describe('searching a deck', () => {
     const names = () => t.tiles().map((el) => t.cardOf(el).replace(/ \(.*/, ''))
     expect(t.tiles()).toHaveLength(6)
 
-    await t.user.type(t.search(), 'soldier')
+    await t.user.type(t.filter(), 'soldier')
     expect(names()).toEqual(['1× Kor Skyfisher'])
-    // No suggestion is chosen, so Enter keeps the words and goes to the list.
-    await t.user.keyboard('{Enter}')
-    expect(document.activeElement).toBe(t.filter())
-    expect(t.search().value).toBe('soldier')
-    expect(names()).toEqual(['1× Kor Skyfisher'])
-
-    await t.user.clear(t.search())
-    await t.user.type(t.search(), 'Legendary')
+    await t.user.clear(t.filter())
+    await t.user.type(t.filter(), 'Legendary')
     expect(names()).toEqual(['1× Ajani Goldmane'])
-    await t.user.clear(t.search())
-    await t.user.type(t.search(), 'token')
+    await t.user.clear(t.filter())
+    await t.user.type(t.filter(), 'token')
     expect(names()).toEqual(['3× Goblin'])
-    await t.user.clear(t.search())
-    await t.user.type(t.search(), 'instant m10')
+    await t.user.clear(t.filter())
+    await t.user.type(t.filter(), 'foil')
+    expect(names()).toEqual(['1× Lightning Bolt'])
+    await t.user.clear(t.filter())
+    await t.user.type(t.filter(), 'instant m10')
     expect(names()).toEqual(['4× Lightning Bolt', '1× Lightning Bolt', '2× Shock'])
     expect(screen.getByText('3 of 6 rows')).toBeTruthy()
   })
 
-  test('with no match, the list is empty; Esc in search shows the deck again', async () => {
+  test('with no match, the list is empty; Esc shows the deck again', async () => {
     const t = setup()
     await t.loaded()
-    await t.user.type(t.search(), 'human')
-    expect(screen.queryByRole('list', { name: /^Cards in/ })?.querySelectorAll('li') ?? []).toHaveLength(0)
+    await t.user.type(t.filter(), 'human')
     expect(screen.getByText('No cards in Collection match.')).toBeTruthy()
-    // The empty list says it; the search doesn't add its own message.
-    expect(screen.queryByText('No eligible printing for that set and number.')).toBeNull()
     await t.user.keyboard('{Escape}')
-    expect(t.search().value).toBe('')
+    expect(t.filter().value).toBe('')
     expect(t.tiles()).toHaveLength(4)
   })
 
-  test('the chip shows the whole deck again', async () => {
+  test('there is no search box, and / goes to the filter', async () => {
     const t = setup()
     await t.loaded()
-    await t.user.type(t.search(), 'shock{ArrowDown}{Enter}')
-    expect(t.tiles()).toHaveLength(1)
-    await t.user.click(screen.getByRole('button', { name: /Showing only Shock/ }))
-    expect(t.tiles()).toHaveLength(4)
+    expect(screen.queryByRole('combobox', { name: /search/i })).toBeNull()
+    expect(document.activeElement).toBe(t.filter())
+    t.filter().blur()
+    await t.user.keyboard('/')
+    expect(document.activeElement).toBe(t.filter())
+    expect(t.filter().value).toBe('')
   })
 
   describe('with a card active', () => {
@@ -578,12 +538,12 @@ describe('searching a deck', () => {
     })
 
     test.each([
-      ['the chip', async (t: ReturnType<typeof setup>) => t.user.click(screen.getByRole('button', { name: /Showing only Shock/ }))],
-      ['Esc in the filter', async (t: ReturnType<typeof setup>) => t.user.type(t.filter(), '{Escape}')],
-    ])('showing the whole deck again with %s keeps it active and in sight', async (_, clear) => {
+      ['Esc', async (t: ReturnType<typeof setup>) => t.user.type(t.filter(), '{Escape}')],
+      ['deleting the words', async (t: ReturnType<typeof setup>) => t.user.clear(t.filter())],
+    ])('clearing the filter with %s keeps it active and in sight', async (_, clear) => {
       const t = setup()
       await t.loaded()
-      await t.user.type(t.search(), 'shock{ArrowDown}{Enter}')
+      await t.user.type(t.filter(), 'shock')
       await t.user.click(t.tile(/Shock/))
       scrolledTo = new Set()
       await clear(t)
@@ -593,24 +553,12 @@ describe('searching a deck', () => {
       expect([...scrolledTo]).toEqual([SHOCK])
     })
 
-    test.each(['search', 'filter'] as const)('clearing the %s box keeps it active and in sight', async (box) => {
-      const t = setup()
-      await t.loaded()
-      await t.user.type(t[box](), 'shock')
-      await t.user.click(t.tile(/Shock/))
-      scrolledTo = new Set()
-      await t.user.clear(t[box]())
-      expect(t.tiles()).toHaveLength(4)
-      expect(t.highlightedTiles()).toEqual([SHOCK])
-      expect([...scrolledTo]).toEqual([SHOCK])
-    })
-
-    test('the next search shows its first card, not the place the last one left', async () => {
+    test('the next filter shows its first card, not the place the last one left', async () => {
       const t = setup()
       await t.loaded()
       await t.user.click(t.tile(/Shock/))
       scrolledTo = new Set()
-      await t.user.type(t.search(), 'm10')
+      await t.user.type(t.filter(), 'm10')
       expect([...scrolledTo]).toEqual(['4× Lightning Bolt (M10 #146, Nonfoil, NM, en)'])
     })
   })
@@ -726,10 +674,6 @@ describe('selecting', () => {
     await t.user.keyboard('{ArrowLeft}')
     expect(document.activeElement).toBe(t.tiles()[0])
 
-    // But not in the search box, whose suggestions use them.
-    t.search().focus()
-    await t.user.keyboard('{ArrowRight}')
-    expect(document.activeElement).toBe(t.search())
     expect(t.highlightedTiles()).toEqual(['3× Goblin (TGK1 #4, Nonfoil, NM, en)'])
   })
 

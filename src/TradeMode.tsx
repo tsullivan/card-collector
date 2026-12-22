@@ -10,30 +10,20 @@ import { DeckInfoDialog } from './components/DeckInfoDialog.tsx'
 import { InfoLink } from './components/InfoLink.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
 import { RecentTransfers } from './components/RecentTransfers.tsx'
-import { SearchBar } from './components/SearchBar.tsx'
 import { TileBadge, TileBody } from './components/TileBody.tsx'
 import { TransferDialog } from './components/TransferDialog.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
-import type { CardData } from './lib/data/load.ts'
 import { useDeckDescription } from './hooks/useDeckDescription.ts'
 import { useDeckRows } from './hooks/useDeckRows.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
-import { useNameSearch } from './hooks/useNameSearch.ts'
 import { useTransferState } from './hooks/useTransfers.ts'
 import { useReveal } from './hooks/useReveal.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
 import { finishesOf, finishLabel } from './lib/cards.ts'
 import type { SetInfo } from './lib/data/types.ts'
 import { sameDeck } from './lib/decks.ts'
-import {
-  cardCount,
-  describeOwned,
-  filterOwned,
-  ownedCardData,
-  ownedCards,
-  scopeOf,
-} from './lib/owned.ts'
-import type { CardSearch, OwnedCard, Scope } from './lib/owned.ts'
+import { cardCount, describeOwned, filterOwned, ownedCards } from './lib/owned.ts'
+import type { CardSearch, OwnedCard } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
@@ -43,22 +33,12 @@ import { QueuedImg } from './components/QueuedImg.tsx'
 import { writePref } from './lib/prefs.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
-import { suggestionByKey } from './lib/suggestions.ts'
 import { canUndo } from './lib/transferHistory.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
 import { NO_TERMS, urlFor } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
 
 const NO_ROWS: DeckRow[] = []
-
-/** An "Only …" the address names, not shown yet. */
-interface PendingScope {
-  key: string
-  /** The deck's card data that didn't have it. */
-  tried?: CardData
-}
-
-const pendingFor = (key: string | null): PendingScope | null => (key ? { key } : null)
 
 const ACTION_BUTTON =
   'cursor-pointer rounded-md border border-slate-400 px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-500'
@@ -157,13 +137,13 @@ export function TradeMode({
   descriptions?: DeckDescriptions
   /** Recent transfers, which also sends them. Null when moving cards isn't available. */
   transfers: TransferHistory | null
-  /** Set to this mode's way of sending typing back to its search box. */
+  /** Set to this mode's way of sending typing back to its filter. */
   focusTypingRef: RefObject<() => void>
-  /** The search to show first, such as one from the address. */
+  /** The filter and card to show first, such as ones from the address. */
   startTerms: Terms
-  /** Set to this mode's way of showing a search from Back or Forward. */
+  /** Set to this mode's way of showing a view from Back or Forward. */
   restoreRef: RefObject<(terms: Terms) => void>
-  /** Told where the search stands, for the address bar. */
+  /** Told where the filter and card stand, for the address bar. */
   onTerms: (terms: Terms, replace?: boolean) => void
   /** Goes to Search with these words typed in, and this suggestion open if there is one. */
   onSearchCard: (search: CardSearch) => void
@@ -178,14 +158,7 @@ export function TradeMode({
   const { remote } = cardState
   useEffect(() => remote?.series(rows.map((row) => row.set)), [remote, rows])
   const owned = useMemo(() => ownedCards(rows, data), [rows, data])
-  const ownedData = useMemo(() => (data && state.status === 'ok' ? ownedCardData(data, owned) : null), [data, owned, state.status])
 
-  const [text, setText] = useState(startTerms.q)
-  // No suggestion is chosen until the arrow keys pick one, so Enter keeps what the words show.
-  const [active, setActive] = useState(-1)
-  const [scope, setScope] = useState<Scope | null>(null)
-  /** An "Only …" from the address, to show once the deck's cards are there to find it in. */
-  const [pendingScope, setPendingScope] = useState(() => pendingFor(startTerms.pick))
   const [filter, setFilter] = useState(startTerms.filter)
   const [highlightedId, setHighlightedId] = useState<string | null>(startTerms.card)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -195,24 +168,16 @@ export function TradeMode({
   const description = useDeckDescription(descriptions, sheet.id, deck)
   const transferState = useTransferState(transfers)
 
-  const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
   const columnsRef = useRef(1)
-  /** What to scroll to once a change to the search shows: the active card, or the first one found. */
+  /** What to scroll to once a change to the filter shows: the active card, or the first one found. */
   const revealRef = useRef<'active' | 'first' | null>(null)
   const reveal = useReveal()
 
-  const suggestions = useNameSearch(ownedData, text)
-  const scoped = useMemo(
-    () => (scope ? owned.filter((c) => c.printing && scope.printingIds.has(c.printing.id)) : owned),
-    [owned, scope],
-  )
-  // The search's words narrow the list as you type, as the filter's do.
-  const searched = useMemo(() => filterOwned(scoped, text, data?.sets ?? null), [scoped, text, data])
   const [sort, setSort] = useState<SortId>(savedSort)
   const visible = useMemo(
-    () => sortOwned(filterOwned(searched, filter, data?.sets ?? null), sort),
-    [searched, filter, data, sort],
+    () => sortOwned(filterOwned(owned, filter, data?.sets ?? null), sort),
+    [owned, filter, data, sort],
   )
   // Nothing is highlighted until you pick a card.
   const highlighted = visible.find((c) => c.id === highlightedId) ?? null
@@ -301,38 +266,21 @@ export function TradeMode({
     void transfers.retry(id)?.then((reply) => settled(record, `Moved ${transferText(cards, record.from, record.to)}.`, reply))
   }
 
-  if (pendingScope && ownedData && pendingScope.tried !== ownedData) {
-    const suggestion = suggestionByKey(ownedData, pendingScope.key)
-    if (suggestion) {
-      setPendingScope(null)
-      setScope(scopeOf(suggestion))
-    } else {
-      // Kept, so the address doesn't change by itself: that would end Forward.
-      setPendingScope({ ...pendingScope, tried: ownedData })
-    }
-  }
-
-  // Until the "Only …" it names shows, the address keeps it.
-  const pick = scope?.key ?? pendingScope?.key ?? null
   // The card in the panel, which the address keeps too. Until the deck is read there's nothing to
   // find it in, so the address keeps the one it names.
   const card = state.status === 'ok' ? (highlighted?.id ?? null) : highlightedId
   useEffect(() => {
-    onTerms({ q: text, pick, filter, card })
-  }, [text, pick, filter, card, onTerms])
+    onTerms({ ...NO_TERMS, filter, card })
+  }, [filter, card, onTerms])
 
   useLayoutEffect(() => {
     restoreRef.current = (terms: Terms) => {
-      setText(terms.q)
-      setActive(-1)
       setFilter(terms.filter)
       setHighlightedId(terms.card)
-      setScope(null)
-      setPendingScope(pendingFor(terms.pick))
     }
   })
 
-  // Clearing a search brings the rest of the deck back around the active card, which could push it
+  // Clearing the filter brings the rest of the deck back around the active card, which could push it
   // out of sight. Starting the next one shows what it found from the top again.
   const willChange = (was: string, next: string) => {
     if (was === next) return
@@ -345,11 +293,9 @@ export function TradeMode({
     if (id) reveal(id)
   })
 
-  const focusSearch = () => searchRef.current?.focus()
-  /** Where typing goes: the filter once the deck is showing, otherwise search. */
-  const focusTyping = () => (filterRef.current ?? searchRef.current)?.focus()
+  const focusFilter = () => filterRef.current?.focus()
   useLayoutEffect(() => {
-    focusTypingRef.current = focusSearch
+    focusTypingRef.current = focusFilter
   })
 
   const toggle = (id: string) =>
@@ -359,17 +305,10 @@ export function TradeMode({
       return next
     })
 
-  /** Shows the whole deck again. The active card is in it, so it stays active. */
-  const clearScope = () => {
-    revealRef.current = 'active'
-    setScope(null)
-    setPendingScope(null)
-  }
-
   useHotkeys({
     suspended: transferOpen || infoOpen || dialogOpen,
     undo: undoLast,
-    focusSearch,
+    focusSearch: focusFilter,
     toggleHelp: onToggleHelp,
     cycleFinish: () => {},
   })
@@ -377,9 +316,9 @@ export function TradeMode({
   const rowsText = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`
   const cardsText = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`
   const shownCount =
-    visible.length === scoped.length
-      ? cardsText(cardCount(scoped))
-      : `${visible.length} of ${rowsText(scoped.length)}`
+    visible.length === owned.length
+      ? cardsText(cardCount(owned))
+      : `${visible.length} of ${rowsText(owned.length)}`
   const notes = [
     saving ? `${saving} still saving: Refresh when they’re done` : '',
     state.status === 'ok' && state.refreshing ? 'Refreshing…' : '',
@@ -423,19 +362,6 @@ export function TradeMode({
         listLabel={`Cards in ${deck}`}
         title={deck}
         count={count}
-        chips={
-          scope && (
-            <button
-              type="button"
-              aria-label={`Showing only ${scope.label}. Show all of ${deck}`}
-              className="cursor-pointer rounded-full border border-indigo-400 px-2 py-0.5 text-sm"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={clearScope}
-            >
-              Only {scope.label} ✕
-            </button>
-          )
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {selectedCards.length ? (
@@ -519,11 +445,7 @@ export function TradeMode({
         onEnter={() => {
           if (highlighted) toggle(highlighted.id)
         }}
-        onBack={() => {
-          if (scope) clearScope()
-          else focusSearch()
-        }}
-        autoFocus={false}
+        onBack={() => {}}
       />
     )
   }
@@ -531,46 +453,7 @@ export function TradeMode({
   return (
     <>
       <Columns
-        search={
-          <SearchBar
-            data={ownedData}
-            loading={state.status === 'loading' || (!data && !cardState.error)}
-            inputRef={searchRef}
-            text={text}
-            qty={null}
-            // An empty list already says nothing matches.
-            suggestions={{ ...suggestions, noLookupMatch: false }}
-            active={active}
-            open
-            label="Search this deck"
-            placeholder={`Find in ${deck}: name, type, set code. Also ${game.text.examples.setNumber}`}
-            onChange={(value) => {
-              willChange(text, value)
-              setText(value)
-              setActive(-1)
-            }}
-            onActiveChange={setActive}
-            onAccept={(suggestion) => {
-              setScope(scopeOf(suggestion))
-              setPendingScope(null)
-              setText('')
-              setActive(-1)
-              setFilter('')
-              setHighlightedId(null)
-              // The arrow keys and Enter work from the filter.
-              filterRef.current?.focus()
-            }}
-            // The words stay, narrowing the list; the arrow keys and Tab work from the filter.
-            onEnterText={() => filterRef.current?.focus()}
-            onRemoveQty={() => {}}
-            onClear={() => {
-              willChange(text, '')
-              setText('')
-              setActive(-1)
-            }}
-            onFocus={() => {}}
-          />
-        }
+        search={null}
         main={main}
         aside={
           <>
@@ -592,7 +475,7 @@ export function TradeMode({
               onUndo={(id, logId) => {
                 undoMove(id, logId)
                 // As in Search, typing goes back where it was.
-                focusTyping()
+                focusFilter()
               }}
               onRetryUndo={(id, logId) => undoMove(id, logId, true)}
               onDismiss={(id, logId) => transfers?.dismiss(id, logId)}
