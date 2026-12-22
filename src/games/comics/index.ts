@@ -1,5 +1,6 @@
 /** Comic books, one printing per issue and cover. */
 import type { Game } from '../game.ts'
+import { barcodeDigits, matchBarcode } from './barcode.ts'
 import { matchesDate, splitDate, tidySearch } from './dates.ts'
 import { deckInfo } from './deckInfo.ts'
 import { DETAIL_COLUMNS } from './details.ts'
@@ -30,6 +31,10 @@ export const game: Game = {
   parseSetNumber: () => null,
   companionSet: () => undefined,
   tidySearch,
+  findBarcode: (text, printings) => {
+    const digits = barcodeDigits(text)
+    return digits ? matchBarcode(printings, (printing) => printing.barcode, digits) : null
+  },
   splitDate,
   matchesDate,
   // A variant's cover is described by its artist, as in "Joe Jusko Cover".
@@ -40,7 +45,7 @@ export const game: Game = {
   typeGroup: (card) => card.printing?.type || 'Other',
   text: {
     searchLabel: 'Search comics',
-    searchPlaceholder: 'Series, number, month or year: fantastic four 2 october 2025',
+    searchPlaceholder: 'Series, number, date or barcode: fantastic four 2 october 2025',
     emptyEntry: 'Search for a comic to see what Enter will add.',
     printingFilter: 'Filter: cover artist, number, month, year',
     setFilter: 'Filter: series name or number',

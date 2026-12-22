@@ -99,6 +99,7 @@ export function transform(issue: RawIssue): Printing {
   }
   const published = coverMonth(issue.keyDate)
   if (published) out.published = published
+  if (issue.barcode) out.barcode = issue.barcode
   if (issue.isVariant) {
     out.badges = [issue.variantName || 'Variant']
     // Covers share a name, series and number, so the sheet's row says which this is.

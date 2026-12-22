@@ -37,6 +37,8 @@ export interface Printing {
   released: string
   /** The cover date as YYYY-MM, or YYYY when the month isn't known. Comics only. */
   published?: string
+  /** The digits on the cover's barcode. Comics only. */
+  barcode?: string
   lang: string
   /** The type line, e.g. "Legendary Creature — Human Wizard". Faces are joined with " // ". */
   type: string

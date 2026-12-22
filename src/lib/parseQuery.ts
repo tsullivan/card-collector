@@ -15,11 +15,14 @@ export interface ParsedQuery {
 }
 
 // The space is required, so set codes such as 2xm, 10e and 40k aren't quantities.
-const QUANTITY = /^\s*([1-9]\d?)x?\s+/i
+const QUANTITY = /^\s*([1-9]\d?)(x?)\s+/i
 
 export function parseQuantity(input: string): { qty: number | null; text: string } {
   const match = QUANTITY.exec(input)
   if (!match) return { qty: null, text: input }
+  // Where barcodes are searched, "7 61941 34172 9" begins with a number too: without an "x", it is a
+  // quantity only once a word follows.
+  if (game.findBarcode && !match[2] && !/^[^\d\s-]/.test(input.slice(match[0].length))) return { qty: null, text: input }
   return { qty: Number(match[1]), text: input.slice(match[0].length) }
 }
 

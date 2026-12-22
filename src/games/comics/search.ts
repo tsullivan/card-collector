@@ -6,6 +6,7 @@
  * Node only. Must only use TypeScript syntax that Node can strip.
  */
 import type { Printing, SetInfo } from '../../lib/data/types.ts'
+import { barcodeDigits, barcodeTries } from './barcode.ts'
 import { parseDateWord, splitDate, tidySearch } from './dates.ts'
 import { ISSUE_SELECT, rawIssue } from './gcd.ts'
 import type { Row } from './gcd.ts'
@@ -120,6 +121,27 @@ export function createSearch(db: Db, options: SearchOptions = {}) {
     return found
   }
 
+  /** The series with an issue of this barcode, the newest first. */
+  function seriesOfBarcode(digits: string): number[] {
+    for (const { start } of barcodeTries(digits)) {
+      // The first half uses the barcode index (`+deleted` keeps SQLite from picking a worse one).
+      // The second finds a code that isn't the first of several.
+      const rows = db
+        .prepare(
+          `select s.id from gcd_series s join stddata_language l on l.id = s.language_id
+            where s.deleted = 0 and l.code = 'en' and s.id in (
+              select series_id from gcd_issue where +deleted = 0 and barcode >= ? and barcode < ?
+              union
+              select series_id from gcd_issue where +deleted = 0 and barcode like '%;%' and barcode like ?)
+            order by s.year_began desc, s.id`,
+        )
+        // ':' is the character after '9'.
+        .all(start, `${start}:`, `%; ${start}%`) as Row[]
+      if (rows.length) return rows.map((r) => Number(r.id))
+    }
+    return []
+  }
+
   /** Every issue and cover of these series. */
   function issuesOf(ids: number[]): Slice {
     if (!ids.length) return { sets: [], printings: [] }
@@ -138,9 +160,12 @@ export function createSearch(db: Db, options: SearchOptions = {}) {
   return {
     /**
      * The series that every word of the text begins a word of, the best match and the biggest first.
-     * With a year, those with such an issue that year come before all others.
+     * With a year, those with such an issue that year come before all others. A barcode instead
+     * brings the series that have it.
      */
     search(text: string): Slice {
+      const barcode = barcodeDigits(text)
+      if (barcode) return issuesOf(seriesOfBarcode(barcode).slice(0, maxSeries))
       const words = seriesWords(text)
       if (!words.length) return { sets: [], printings: [] }
       const whole = words.join(' ')
