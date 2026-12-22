@@ -57,7 +57,7 @@ export const game: Game = {
     emptyEntry: 'Search for a card or token to see what Enter will add.',
     printingFilter: 'Filter: set, number, 1/1, red',
     setFilter: 'Filter: name, number, 1/1',
-    deckFilter: 'Filter: set, number, foil, LP',
+    deckFilter: 'Filter: name, type, set, foil',
     detailsLabel: 'Token details',
     rankLabel: 'EDHREC popularity rank',
     examples: {
