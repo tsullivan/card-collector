@@ -285,7 +285,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const games = asked.length ? asked : GAME_IDS
   let failed = 0
   for (const game of games) {
-    // Comics have no download to build from yet: `scripts/comics-sample.ts` makes their sample.
+    // Comics have no download to build from yet: `scripts/comics-index.ts` makes their index from a GCD file.
     const module = (await import(`../src/games/${game}/source.ts`).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ERR_MODULE_NOT_FOUND') return null
       throw error
