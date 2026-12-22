@@ -18,7 +18,8 @@ export function printingFacts(printing: Printing): PrintingFacts {
       return `${finishLabel(f)} ${price ? `$${price}` : '—'}`
     })
     .join(' · ')
-  const source: PrintingFacts['source'] = [['Released', printing.released], ['Prices in card data', prices]]
+  const source: PrintingFacts['source'] = [['Released', printing.released]]
+  if (!game.noPrices) source.push(['Prices in card data', prices])
   if (printing.rank !== undefined) source.push([game.text.rankLabel, printing.rank])
   return {
     printing: [['Printed language', languageText(printing.lang)], ...(printing.facts ?? [])],

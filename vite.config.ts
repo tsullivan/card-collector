@@ -1,9 +1,12 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { comicsHelper } from './src/games/comics/server.ts'
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  // The comics helper fetches cover pictures, with the GCD account in `.env.local` if there is one.
+  plugins: [react(), tailwindcss(), comicsHelper(loadEnv(mode, process.cwd(), 'GCD_'), process.cwd())],
   // Google only accepts sign-ins from the exact address registered for the app. Fake mode has its
   // own, so its stored settings and queue stay apart.
   server: { port: mode === 'fake' ? 5174 : 5173, strictPort: true },

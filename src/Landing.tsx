@@ -3,10 +3,13 @@ import { meta as mtg } from './games/mtg/meta.ts'
 import mtgLogo from './games/mtg/logo.svg'
 import { meta as pokemon } from './games/pokemon/meta.ts'
 import pokemonLogo from './games/pokemon/logo.svg'
+import { meta as comics } from './games/comics/meta.ts'
+import comicsLogo from './games/comics/logo.svg'
 
 const CHOICES = [
   { ...mtg, logo: mtgLogo, width: 746 },
   { ...pokemon, logo: pokemonLogo, width: 920 },
+  { ...comics, logo: comicsLogo, width: 780 },
 ]
 
 export function Landing({ search = '' }: { search?: string }) {

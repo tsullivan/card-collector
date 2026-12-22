@@ -1,0 +1,107 @@
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it } from 'vitest'
+import { createSearch, normalize, seriesWords } from './search.ts'
+
+function database(): DatabaseSync {
+  const db = new DatabaseSync(':memory:')
+  db.exec(`
+    create table stddata_language (id integer primary key, code text);
+    create table gcd_indicia_publisher (id integer primary key, name text);
+    create table gcd_series (id integer primary key, name text, year_began integer, issue_count integer,
+      language_id integer, deleted integer default 0);
+    create table gcd_issue (id integer primary key, series_id integer, number text, publication_date text,
+      key_date text, on_sale_date text, page_count real, barcode text, variant_name text, variant_of_id integer,
+      indicia_publisher_id integer, deleted integer default 0);
+    insert into stddata_language values (1, 'en'), (2, 'fr');
+    insert into gcd_indicia_publisher values (1, 'Marvel');
+  `)
+  const series = db.prepare('insert into gcd_series (id, name, year_began, issue_count, language_id, deleted) values (?, ?, ?, ?, ?, ?)')
+  series.run(10, 'Fantastic Four', 1961, 3, 1, 0)
+  series.run(11, 'Fantastic Four', 2025, 2, 1, 0)
+  series.run(12, 'Fantastic Four Unlimited', 1993, 1, 1, 0)
+  series.run(13, 'Les Quatre Fantastiques', 1970, 1, 2, 0)
+  series.run(14, 'Fantastic Gone', 1990, 1, 1, 1)
+  series.run(15, 'Spider-Man', 1990, 1, 1, 0)
+  const issue = db.prepare(
+    `insert into gcd_issue (id, series_id, number, publication_date, key_date, on_sale_date, variant_name, variant_of_id, indicia_publisher_id, deleted)
+     values (?, ?, ?, 'October 2025', '2025-10-00', '2025-10-08', ?, ?, 1, ?)`,
+  )
+  issue.run(100, 10, '1', '', null, 0)
+  issue.run(101, 10, '2', '', null, 0)
+  issue.run(102, 10, '3', '', null, 0)
+  issue.run(110, 11, '1', '', null, 0)
+  issue.run(111, 11, '1', 'Jusko Cover', 110, 0)
+  issue.run(120, 12, '1', '', null, 0)
+  issue.run(130, 13, '1', '', null, 0)
+  issue.run(140, 14, '1', '', null, 0)
+  issue.run(150, 15, '1', '', null, 0)
+  issue.run(151, 10, '99', '', null, 1)
+  return db
+}
+
+describe('seriesWords', () => {
+  it('keeps the words that name a series', () => {
+    expect(seriesWords('fantastic four 2')).toEqual(['fantastic', 'four'])
+    expect(seriesWords('Fantastic Four #2 October 2025')).toEqual(['fantastic', 'four'])
+    expect(seriesWords('queen in black')).toEqual(['queen', 'in', 'black'])
+    expect(seriesWords('  2 ')).toEqual([])
+  })
+  it('drops accents and marks', () => {
+    expect(normalize('Spider-Man: Réunion!')).toBe('spider man reunion')
+  })
+})
+
+describe('search', () => {
+  const find = (text: string) => createSearch(database()).search(text)
+
+  it('brings every issue and cover of the series the words name, best match first', () => {
+    const slice = find('fantastic four')
+    // The two with exactly that name, the bigger first, then the one that only begins with it.
+    expect(slice.sets.map((s) => s.code)).toEqual(['s10', 's11', 's12'])
+    expect(slice.sets[0]!.name).toBe('Fantastic Four (1961)')
+    expect(slice.printings.map((p) => p.id)).toEqual(['100', '101', '102', '110', '111', '120'])
+    expect(slice.printings.find((p) => p.id === '111')).toMatchObject({ details: 'Jusko Cover', set: 's11' })
+  })
+
+  it('leaves out other languages, deleted series and deleted issues', () => {
+    const ids = find('fantastic').printings.map((p) => p.id)
+    expect(ids).not.toContain('130')
+    expect(ids).not.toContain('140')
+    expect(ids).not.toContain('151')
+  })
+
+  it('ignores the number and the date after the name', () => {
+    expect(find('fantastic four 2 october 2025').printings).toHaveLength(6)
+  })
+
+  it('matches the start of each word, in any order', () => {
+    expect(find('four fan').sets.map((s) => s.code)).toContain('s10')
+    expect(find('spid').sets.map((s) => s.code)).toEqual(['s15'])
+    expect(find('nothing here').printings).toEqual([])
+    expect(find('2').printings).toEqual([])
+  })
+
+  it('stops at the series and issue limits, but always brings the first series', () => {
+    const db = database()
+    expect(createSearch(db, { maxSeries: 1 }).search('fantastic four').sets.map((s) => s.code)).toEqual(['s10'])
+    expect(createSearch(db, { maxIssues: 4 }).search('fantastic four').sets.map((s) => s.code)).toEqual(['s10'])
+    expect(createSearch(db, { maxIssues: 1 }).search('fantastic four').sets.map((s) => s.code)).toEqual(['s10'])
+  })
+})
+
+describe('byCodes', () => {
+  it('brings the series a sheet names, and skips anything else', () => {
+    const slice = createSearch(database()).byCodes(['s15', 's11', 'x1', 's1; drop table gcd_issue', 'MH3', 's15'])
+    expect(slice.sets.map((s) => s.code).sort()).toEqual(['s11', 's15'])
+    expect(slice.printings.map((p) => p.id).sort()).toEqual(['110', '111', '150'])
+    expect(createSearch(database()).byCodes([])).toEqual({ sets: [], printings: [] })
+  })
+
+  it('brings at most 50 series', () => {
+    const codes = Array.from({ length: 80 }, (_, i) => `s${i + 1}`)
+    const asked: unknown[][] = []
+    const db = { prepare: () => ({ all: (...p: unknown[]) => (asked.push(p), []) }) }
+    createSearch(db).byCodes(codes)
+    expect(asked[0]).toHaveLength(50)
+  })
+})

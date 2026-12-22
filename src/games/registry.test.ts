@@ -5,6 +5,7 @@ import { GAME_IDS } from './ids.ts'
 test('reads the game from the address', () => {
   expect(gameFromPath('/mtg')).toBe('mtg')
   expect(gameFromPath('/pokemon/')).toBe('pokemon')
+  expect(gameFromPath('/comics')).toBe('comics')
   for (const path of ['/', '', '/yugioh', '/mtg/decks', '/MTG']) expect(gameFromPath(path)).toBeNull()
 })
 

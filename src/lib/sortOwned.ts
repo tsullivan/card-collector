@@ -6,7 +6,7 @@ import type { OwnedCard } from './owned.ts'
 
 export type SortId = 'name' | 'name-desc' | 'added' | 'added-old' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
 
-export const SORTS: { id: SortId; label: string }[] = [
+const ALL_SORTS: { id: SortId; label: string }[] = [
   { id: 'name', label: 'Name (A to Z)' },
   { id: 'name-desc', label: 'Name (Z to A)' },
   { id: 'added', label: 'Date added (newest)' },
@@ -17,6 +17,8 @@ export const SORTS: { id: SortId; label: string }[] = [
   { id: 'price-low', label: 'Price (low to high)' },
   { id: 'type', label: 'Card type' },
 ]
+
+export const SORTS = ALL_SORTS.filter((s) => !game.noPrices || !s.id.startsWith('price'))
 
 /** The order used last, or by name. */
 export function savedSort(): SortId {

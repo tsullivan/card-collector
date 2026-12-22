@@ -1,4 +1,5 @@
 /** The orders Search can list printings in: one card's, or a whole set's. */
+import { game } from '../games/current.ts'
 import { defaultFinish, priceFor } from './cards.ts'
 import type { Printing } from './data/types.ts'
 import { readPref } from './prefs.ts'
@@ -6,7 +7,7 @@ import { typeGroupOf, typeRank } from './sortOwned.ts'
 
 export type PrintingSortId = 'best' | 'name' | 'name-desc' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
 
-export const PRINTING_SORTS: { id: PrintingSortId; label: string }[] = [
+const ALL_SORTS: { id: PrintingSortId; label: string }[] = [
   { id: 'best', label: 'Best match' },
   { id: 'name', label: 'Name (A to Z)' },
   { id: 'name-desc', label: 'Name (Z to A)' },
@@ -16,6 +17,8 @@ export const PRINTING_SORTS: { id: PrintingSortId; label: string }[] = [
   { id: 'price-low', label: 'Price (low to high)' },
   { id: 'type', label: 'Card type' },
 ]
+
+export const PRINTING_SORTS = ALL_SORTS.filter((s) => !game.noPrices || !s.id.startsWith('price'))
 
 /** The order used last, or the usual one. */
 export function savedPrintingSort(): PrintingSortId {

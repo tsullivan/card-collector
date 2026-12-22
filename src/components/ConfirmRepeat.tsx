@@ -1,3 +1,5 @@
+import { game } from '../games/current.ts'
+import { codeAndNumber } from '../lib/codes.ts'
 import { useId, useRef, useState } from 'react'
 import { usePanelImage } from '../hooks/usePanelImage.ts'
 import {
@@ -124,8 +126,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
             <div>
               <p className="font-semibold">{payload.name}</p>
               <p className="text-sm text-muted">
-                {payload.setName || 'Unknown set'} · {payload.set.toUpperCase()} #
-                {payload.collectorNumber}
+                {[payload.setName || 'Unknown set', codeAndNumber(payload.set, payload.collectorNumber)].join(' · ')}
               </p>
             </div>
             {versions.length > 1 && data ? (
@@ -179,12 +180,14 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 Sheet: <span className="font-semibold">{original.sheetName}</span>
               </p>
             )}
-            <p className="text-sm">
-              Price:{' '}
-              <span className="font-semibold">
-                {payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'}
-              </span>
-            </p>
+            {!game.noPrices && (
+              <p className="text-sm">
+                Price:{' '}
+                <span className="font-semibold">
+                  {payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'}
+                </span>
+              </p>
+            )}
             <p role="status" className="text-sm text-muted">
               {sameRow
                 ? 'Adds to the same sheet row.'

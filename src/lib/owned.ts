@@ -1,4 +1,5 @@
 /** The cards in a deck, as Trade shows them. */
+import { codeAndNumber, setCode } from './codes.ts'
 import { game } from '../games/current.ts'
 import { finishLabel } from './cards.ts'
 import { cardDataFrom } from './data/load.ts'
@@ -92,20 +93,21 @@ export function scopeOf(suggestion: Suggestion): Scope {
     const p = suggestion.printing
     return {
       key: suggestion.key,
-      label: `${p.name} (${p.set.toUpperCase()} #${p.num})`,
+      label: `${p.name} (${codeAndNumber(p.set, p.num)})`,
       printingIds: new Set([p.id]),
     }
   }
   const label =
-    suggestion.type === 'name' && suggestion.set
-      ? `${suggestion.entry.name} (${suggestion.set.toUpperCase()})`
+    suggestion.type === 'name' && suggestion.set && setCode(suggestion.set)
+      ? `${suggestion.entry.name} (${setCode(suggestion.set)})`
       : suggestion.entry.name
   return { key: suggestion.key, label, printingIds: new Set(suggestion.entry.printings.map((p) => p.id)) }
 }
 
 /**
  * Every word must match the start of a word in the name, flavor name or type line ("human", "legendary",
- * "token"), the printing (as in the printing grid), or the row's finish, condition or language.
+ * "token"), the printing (as in the printing grid), the row's finish, condition or language, or a
+ * detail the row holds, such as a comic's writer.
  */
 export function filterOwned(cards: OwnedCard[], filter: string, sets: SetMap | null): OwnedCard[] {
   const terms = filterTerms(filter)
@@ -116,10 +118,17 @@ export function filterOwned(cards: OwnedCard[], filter: string, sets: SetMap | n
     // The sheet's Kind column too, for a row the card data lacks.
     const types = ` ${normalize(card.printing?.type ?? '')} ${normalize(card.kind)}`
     const setName = ` ${normalize(card.setName)}`
+    // The details the row holds, such as a comic's writers, artists and characters. Not the story or notes.
+    const credits = ` ${normalize(
+      Object.entries(card.extras ?? {})
+        .filter(([column]) => column !== 'Synopsis' && column !== 'Notes')
+        .map(([, value]) => value)
+        .join(' '),
+    )}`
     const finish = finishLabel(card.finish).toLowerCase()
     return terms.every((term) => {
       const word = normalize(term)
-      if (word && (name.includes(` ${word}`) || types.includes(` ${word}`))) return true
+      if (word && (name.includes(` ${word}`) || types.includes(` ${word}`) || credits.includes(` ${word}`))) return true
       if (finish.startsWith(term) || card.condition.toLowerCase() === term || card.language.toLowerCase() === term) {
         return true
       }
