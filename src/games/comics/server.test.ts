@@ -285,6 +285,12 @@ describe('the search service', () => {
     expect((await slices.byCodes(['s1'])).status).toBe(503)
   })
 
+  test('details need an issue number and the database', async () => {
+    const slices = createSliceService(env)
+    expect((await slices.details('abc')).status).toBe(400)
+    expect((await slices.details('44451')).status).toBe(503)
+  })
+
   test('wants at least two letters', async () => {
     expect((await createSliceService(env).search(' a ')).status).toBe(400)
   })

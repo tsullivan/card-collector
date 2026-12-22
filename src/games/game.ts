@@ -68,6 +68,15 @@ export interface Game extends GameMeta {
    * page needs, as search and the deck's rows ask. What's in the loaded index is only a start.
    */
   remote?: boolean
+  /**
+   * More facts about a printing than the index holds, such as a comic's credits, read from the
+   * helper when one is added or shown. `columns` are the headings, in the order they are saved.
+   */
+  details?: {
+    columns: readonly string[]
+    /** Each column's text for a card by its ID, empty when there is nothing. Rejects if the helper can't say. */
+    load(cardId: string): Promise<Record<string, string>>
+  }
   /** Set codes mean nothing to read, as with a comic's series, so only names and numbers are shown. */
   noSetCodes?: boolean
   /** The game has no prices: none are shown or sorted by, and a deck has no value. */

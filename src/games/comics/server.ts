@@ -12,7 +12,8 @@
  * The same helper searches the Grand Comics Database file on this Mac, which is far too big for the
  * page: `/comics-api/search?q=fantastic+four` answers with the issues of the series those words
  * name, and `/comics-api/series?codes=s225304,s192395` with those series, as a sheet's rows name
- * them. The file is the newest `.db` in `~/comics-data/gcd`, or `GCD_DATABASE` in `.env.local`.
+ * them. `/comics-api/details/<issue id>` answers with what GCD says of one issue besides its dates:
+ * credits, characters, genre and story. The file is the newest `.db` in `~/comics-data/gcd`, or `GCD_DATABASE` in `.env.local`.
  *
  * Node only. Must only use TypeScript syntax that Node can strip.
  */
@@ -20,8 +21,10 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readDetails } from './details.ts'
+import type { IssueDetails } from './details.ts'
 import { createSearch } from './search.ts'
-import type { Slice } from './search.ts'
+import type { Db, Slice } from './search.ts'
 
 const API = 'https://www.comics.org/api/v2'
 const USER_AGENT = 'card-collector-local/1.0'
@@ -207,12 +210,14 @@ export type SliceReply<T = Slice> = { status: 200; slice: T } | { status: 400 | 
 
 interface Opened {
   search: ReturnType<typeof createSearch>
+  db: Db
 }
 
 /** Opens the GCD file when first asked, so a server that never searches doesn't read it. */
 export function createSliceService(env: Record<string, string>): {
   search(text: string): Promise<SliceReply>
   byCodes(codes: string[]): Promise<SliceReply>
+  details(id: string): Promise<SliceReply<IssueDetails>>
 } {
   let opened: Promise<Opened | string> | null = null
   const open = () =>
@@ -222,7 +227,7 @@ export function createSliceService(env: Record<string, string>): {
       try {
         const { DatabaseSync } = await import('node:sqlite')
         const db = new DatabaseSync(file, { readOnly: true })
-        return { search: createSearch(db) }
+        return { search: createSearch(db), db }
       } catch (error) {
         return `Could not open ${file} (${(error as Error).message}).`
       }
@@ -237,9 +242,21 @@ export function createSliceService(env: Record<string, string>): {
     const answer = ask(got)
     return answer === null ? { status: 404, error: 'No such issue.' } : { status: 200, slice: answer }
   }
+  /** Each comic's details are read once. */
+  const known = new Map<number, IssueDetails>()
   return {
     search: (text) => (text.trim().length < 2 ? Promise.resolve({ status: 400, error: 'Give at least two letters.' }) : run((o) => o.search.search(text))),
     byCodes: (codes) => run((o) => o.search.byCodes(codes)),
+    details: (id) => {
+      if (!/^\d{1,9}$/.test(id)) return Promise.resolve({ status: 400, error: 'Give an issue number.' })
+      const cached = known.get(Number(id))
+      if (cached) return Promise.resolve({ status: 200, slice: cached })
+      return run((o) => {
+        const details = readDetails(o.db, Number(id))
+        if (details) known.set(Number(id), details)
+        return details
+      })
+    },
   }
 }
 
@@ -274,6 +291,10 @@ export function comicsHelper(env: Record<string, string>, root: string) {
       })
       server.middlewares.use('/comics-api/series', (req, res) => {
         sendSlice(res, slices.byCodes((params(req).get('codes') ?? '').split(',').filter(Boolean)))
+      })
+      server.middlewares.use('/comics-api/details', (req, res) => {
+        const id = (req.url ?? '').replace(/^\//, '').split(/[?/]/)[0] ?? ''
+        sendSlice(res, slices.details(id))
       })
       server.middlewares.use('/comics-api/cover', (req, res) => {
         const id = (req.url ?? '').replace(/^\//, '').split(/[?/]/)[0] ?? ''

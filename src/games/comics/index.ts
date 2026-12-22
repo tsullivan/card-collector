@@ -2,9 +2,13 @@
 import type { Game } from '../game.ts'
 import { matchesDate, splitDate } from './dates.ts'
 import { deckInfo } from './deckInfo.ts'
+import { DETAIL_COLUMNS } from './details.ts'
+import { createDetailsLoader } from './loadDetails.ts'
 import logoUrl from './logo.svg'
 import { meta } from './meta.ts'
 import watermarkUrl from './watermark.svg'
+
+const loadIssue = createDetailsLoader()
 
 export const game: Game = {
   ...meta,
@@ -17,6 +21,7 @@ export const game: Game = {
   finishes: [{ id: 'normal', label: 'Normal' }],
   languages: [{ code: 'en', name: 'English' }],
   remote: true,
+  details: { columns: DETAIL_COLUMNS, load: loadIssue },
   noSetCodes: true,
   noPrices: true,
   // Marvel's issues read "2 (728)": the count before the bracket is what's said aloud.
