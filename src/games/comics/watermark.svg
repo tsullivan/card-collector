@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -43 417 417" fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round">
+  <!-- A comic book standing up, with its spine on the left and a speech bubble on the cover. -->
+  <rect x="40" y="-20" width="313" height="370" rx="10"/>
+  <path d="M40 -20 V350 M76 -20 V350"/>
+  <path d="M120 60 H310 a10 10 0 0 1 10 10 V170 a10 10 0 0 1 -10 10 H220 L180 225 V180 H120 a10 10 0 0 1 -10 -10 V70 a10 10 0 0 1 10 -10 Z"/>
+</svg>

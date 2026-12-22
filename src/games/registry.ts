@@ -7,6 +7,7 @@ import type { GameId } from './ids.ts'
 const LOADERS: Record<GameId, () => Promise<{ game: Game }>> = {
   mtg: () => import('./mtg/index.ts'),
   pokemon: () => import('./pokemon/index.ts'),
+  comics: () => import('./comics/index.ts'),
 }
 
 /** `/mtg` or `/pokemon/` name a game. Anything else gets the landing page. */
