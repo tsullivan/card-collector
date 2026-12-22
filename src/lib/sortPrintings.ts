@@ -15,7 +15,7 @@ const ALL_SORTS: { id: PrintingSortId; label: string }[] = [
   { id: 'released-old', label: 'Released date (oldest)' },
   { id: 'price', label: 'Price (high to low)' },
   { id: 'price-low', label: 'Price (low to high)' },
-  { id: 'type', label: 'Card type' },
+  { id: 'type', label: game.typeSortLabel ?? 'Card type' },
 ]
 
 export const PRINTING_SORTS = ALL_SORTS.filter((s) => !game.noPrices || !s.id.startsWith('price'))

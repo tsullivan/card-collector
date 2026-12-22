@@ -12,7 +12,7 @@ describe('an issue', () => {
       set: 's225304',
       num: '2 (728)',
       released: '2025-08-13',
-      type: 'Marvel Worldwide Inc.',
+      type: 'Marvel',
       finishes: ['normal'],
       prices: {},
       url: 'https://www.comics.org/issue/2763388/',

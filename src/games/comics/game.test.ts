@@ -3,6 +3,7 @@ import '../../test/comics.ts'
 import { describe, expect, test } from 'vitest'
 import { prepareCardData } from '../../lib/data/load.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
+import type { Printing } from '../../lib/data/types.ts'
 import { ownedCards, filterOwned } from '../../lib/owned.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
@@ -156,7 +157,7 @@ test('a box counts its publishers and decades', () => {
   const [publishers, decades] = game.deckInfo(rows)
   expect(publishers).toMatchObject({
     title: 'Publishers',
-    rows: [{ label: 'Marvel Worldwide Inc.', cards: 3 }],
+    rows: [{ label: 'Marvel', cards: 3 }],
     note: '1 not in the comic data',
   })
   expect(decades).toMatchObject({ title: 'Decades', rows: [{ label: '2020s', cards: 3 }] })
@@ -195,4 +196,12 @@ describe('the Trade filter and a row’s details', () => {
   test('finds nothing by a detail the row lacks', () => {
     expect(found('michelinie', row())).toBe(0)
   })
+})
+
+test('the type sort is by publisher, with "Other" for none', () => {
+  const group = (printing: Printing | null) => game.typeGroup!({ kind: 'comic', printing })
+  expect(game.typeSortLabel).toBe('Publisher')
+  expect(group(comic({ publisher: 'DC Comics' }))).toBe('DC Comics')
+  expect(group(comic({ publisher: '' }))).toBe('Other')
+  expect(group(null)).toBe('Other')
 })

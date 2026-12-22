@@ -26,6 +26,7 @@ export interface RawIssue {
   /** The cover's own description, such as "Peach Momoko Cover". Empty for the main issue. */
   variantName: string
   isVariant: boolean
+  /** The series' publisher, such as "Marvel", not the company named in the issue's fine print. */
   publisher: string
 }
 

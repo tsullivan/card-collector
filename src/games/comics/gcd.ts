@@ -6,11 +6,11 @@ import type { RawIssue } from './transform.ts'
 
 /** Every issue's columns that `rawIssue` reads. Add a `where` and `order by`. */
 export const ISSUE_SELECT = `select i.id, i.series_id, s.name as series_name, s.year_began, i.number, i.publication_date,
-          i.key_date, i.on_sale_date, i.page_count, i.barcode, i.variant_name, i.variant_of_id, ip.name as publisher
+          i.key_date, i.on_sale_date, i.page_count, i.barcode, i.variant_name, i.variant_of_id, p.name as publisher
      from gcd_issue i
      join gcd_series s on s.id = i.series_id
      join stddata_language l on l.id = s.language_id
-     left join gcd_indicia_publisher ip on ip.id = i.indicia_publisher_id`
+     left join gcd_publisher p on p.id = s.publisher_id`
 
 export type Row = Record<string, string | number | null>
 
