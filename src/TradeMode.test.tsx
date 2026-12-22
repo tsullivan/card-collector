@@ -562,6 +562,58 @@ describe('searching a deck', () => {
     await t.user.click(screen.getByRole('button', { name: /Showing only Shock/ }))
     expect(t.tiles()).toHaveLength(4)
   })
+
+  describe('with a card active', () => {
+    const SHOCK = '2× Shock (M10 #50, Nonfoil, NM, en)'
+    /** The cards scrolled to, however many times. jsdom doesn't scroll. */
+    let scrolledTo: Set<string | null>
+    beforeEach(() => {
+      scrolledTo = new Set()
+      Element.prototype.scrollIntoView = function () {
+        scrolledTo.add(this.getAttribute('aria-label'))
+      }
+    })
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+
+    test.each([
+      ['the chip', async (t: ReturnType<typeof setup>) => t.user.click(screen.getByRole('button', { name: /Showing only Shock/ }))],
+      ['Esc in the filter', async (t: ReturnType<typeof setup>) => t.user.type(t.filter(), '{Escape}')],
+    ])('showing the whole deck again with %s keeps it active and in sight', async (_, clear) => {
+      const t = setup()
+      await t.loaded()
+      await t.user.type(t.search(), 'shock{ArrowDown}{Enter}')
+      await t.user.click(t.tile(/Shock/))
+      scrolledTo = new Set()
+      await clear(t)
+      expect(t.tiles()).toHaveLength(4)
+      expect(t.highlightedTiles()).toEqual([SHOCK])
+      expect(within(t.panel()).getByText('Shock')).toBeTruthy()
+      expect([...scrolledTo]).toEqual([SHOCK])
+    })
+
+    test.each(['search', 'filter'] as const)('clearing the %s box keeps it active and in sight', async (box) => {
+      const t = setup()
+      await t.loaded()
+      await t.user.type(t[box](), 'shock')
+      await t.user.click(t.tile(/Shock/))
+      scrolledTo = new Set()
+      await t.user.clear(t[box]())
+      expect(t.tiles()).toHaveLength(4)
+      expect(t.highlightedTiles()).toEqual([SHOCK])
+      expect([...scrolledTo]).toEqual([SHOCK])
+    })
+
+    test('the next search shows its first card, not the place the last one left', async () => {
+      const t = setup()
+      await t.loaded()
+      await t.user.click(t.tile(/Shock/))
+      scrolledTo = new Set()
+      await t.user.type(t.search(), 'm10')
+      expect([...scrolledTo]).toEqual(['4× Lightning Bolt (M10 #146, Nonfoil, NM, en)'])
+    })
+  })
 })
 
 describe('selecting', () => {

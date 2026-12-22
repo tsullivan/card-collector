@@ -199,7 +199,8 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
   - Hover over **info**, or move to it with the keyboard, to see the description without opening
     anything. Esc hides it. It's read once; opening **info** or choosing **Refresh** reads it again.
   - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
-    The panel can't change anything. No card is picked when the list opens.
+    The panel can't change anything. No card is picked when the list opens. The card stays picked when
+    you clear the search, and the list scrolls to it.
   - **Search for …**, under the card's details, goes to Search with the card's set and number typed
     in (the link reads `Search for SLD 2587`), as if you'd then pressed Enter: the card's printings
     are open with that one active in the side panel, ready to add. A card the card data lacks is

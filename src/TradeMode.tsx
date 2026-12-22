@@ -20,6 +20,7 @@ import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
 import { useTransferState } from './hooks/useTransfers.ts'
 import { usePanelImage } from './hooks/usePanelImage.ts'
+import { useReveal } from './hooks/useReveal.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
 import { finishesOf, finishLabel } from './lib/cards.ts'
 import type { SetInfo } from './lib/data/types.ts'
@@ -194,6 +195,9 @@ export function TradeMode({
   const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
   const columnsRef = useRef(1)
+  /** What to scroll to once a change to the search shows: the active card, or the first one found. */
+  const revealRef = useRef<'active' | 'first' | null>(null)
+  const reveal = useReveal()
 
   const suggestions = useNameSearch(ownedData, text)
   const scoped = useMemo(
@@ -326,6 +330,19 @@ export function TradeMode({
     }
   })
 
+  // Clearing a search brings the rest of the deck back around the active card, which could push it
+  // out of sight. Starting the next one shows what it found from the top again.
+  const willChange = (was: string, next: string) => {
+    if (was === next) return
+    if (!next) revealRef.current = 'active'
+    else if (!was) revealRef.current = 'first'
+  }
+  useEffect(() => {
+    const id = revealRef.current === 'active' ? highlighted?.id : revealRef.current && visible[0]?.id
+    revealRef.current = null
+    if (id) reveal(id)
+  })
+
   const focusSearch = () => searchRef.current?.focus()
   /** Where typing goes: the filter once the deck is showing, otherwise search. */
   const focusTyping = () => (filterRef.current ?? searchRef.current)?.focus()
@@ -340,10 +357,11 @@ export function TradeMode({
       return next
     })
 
+  /** Shows the whole deck again. The active card is in it, so it stays active. */
   const clearScope = () => {
+    revealRef.current = 'active'
     setScope(null)
     setPendingScope(null)
-    setHighlightedId(null)
   }
 
   useHotkeys({
@@ -491,7 +509,10 @@ export function TradeMode({
         filterRef={filterRef}
         columnsRef={columnsRef}
         emptyText={owned.length ? `No cards in ${deck} match.` : `${deck} has no cards yet.`}
-        onFilterChange={setFilter}
+        onFilterChange={(value) => {
+          willChange(filter, value)
+          setFilter(value)
+        }}
         onHighlight={setHighlightedId}
         onEnter={() => {
           if (highlighted) toggle(highlighted.id)
@@ -522,6 +543,7 @@ export function TradeMode({
             label="Search this deck"
             placeholder={`Find in ${deck}: name, type, set code. Also ${game.text.examples.setNumber}`}
             onChange={(value) => {
+              willChange(text, value)
               setText(value)
               setActive(-1)
             }}
@@ -540,6 +562,7 @@ export function TradeMode({
             onEnterText={() => filterRef.current?.focus()}
             onRemoveQty={() => {}}
             onClear={() => {
+              willChange(text, '')
               setText('')
               setActive(-1)
             }}
