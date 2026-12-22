@@ -34,6 +34,9 @@ export const game: Game = {
   // A variant's cover is described by its artist, as in "Joe Jusko Cover".
   filterText: (printing) => printing.details ?? '',
   deckInfo,
+  // A comic's type is its publisher. One without goes under "Other", not its kind.
+  typeSortLabel: 'Publisher',
+  typeGroup: (card) => card.printing?.type || 'Other',
   text: {
     searchLabel: 'Search comics',
     searchPlaceholder: 'Series, number, month or year: fantastic four 2 october 2025',

@@ -16,7 +16,7 @@ export const rawIssue = (overrides: Partial<RawIssue> = {}): RawIssue => ({
   barcode: '75960621122700211',
   variantName: '',
   isVariant: false,
-  publisher: 'Marvel Worldwide Inc.',
+  publisher: 'Marvel',
   ...overrides,
 })
 

@@ -96,6 +96,8 @@ export interface Game extends GameMeta {
   filterText?(printing: Printing): string
   /** What a deck holds, after its value. Given every row in the deck. */
   deckInfo(cards: OwnedCard[]): InfoSection[]
+  /** What the type sort is called, if not "Card type". */
+  typeSortLabel?: string
   /** The groups Trade's "Card type" sort lists, in order. A group not named here comes after, then "Other". */
   typeGroups?: readonly string[]
   /** The group a row is under. Without it, a row is grouped by its kind. */

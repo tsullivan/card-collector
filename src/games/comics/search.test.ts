@@ -6,14 +6,14 @@ function database(): DatabaseSync {
   const db = new DatabaseSync(':memory:')
   db.exec(`
     create table stddata_language (id integer primary key, code text);
-    create table gcd_indicia_publisher (id integer primary key, name text);
+    create table gcd_publisher (id integer primary key, name text);
     create table gcd_series (id integer primary key, name text, year_began integer, issue_count integer,
-      language_id integer, deleted integer default 0);
+      language_id integer, publisher_id integer default 1, deleted integer default 0);
     create table gcd_issue (id integer primary key, series_id integer, number text, publication_date text,
       key_date text, on_sale_date text, page_count real, barcode text, variant_name text, variant_of_id integer,
-      indicia_publisher_id integer, deleted integer default 0);
+      deleted integer default 0);
     insert into stddata_language values (1, 'en'), (2, 'fr');
-    insert into gcd_indicia_publisher values (1, 'Marvel');
+    insert into gcd_publisher values (1, 'Marvel');
   `)
   const series = db.prepare('insert into gcd_series (id, name, year_began, issue_count, language_id, deleted) values (?, ?, ?, ?, ?, ?)')
   series.run(10, 'Fantastic Four', 1961, 3, 1, 0)
@@ -23,8 +23,8 @@ function database(): DatabaseSync {
   series.run(14, 'Fantastic Gone', 1990, 1, 1, 1)
   series.run(15, 'Spider-Man', 1990, 1, 1, 0)
   const issue = db.prepare(
-    `insert into gcd_issue (id, series_id, number, publication_date, key_date, on_sale_date, variant_name, variant_of_id, indicia_publisher_id, deleted)
-     values (?, ?, ?, 'October 2025', '2025-10-00', '2025-10-08', ?, ?, 1, ?)`,
+    `insert into gcd_issue (id, series_id, number, publication_date, key_date, on_sale_date, variant_name, variant_of_id, deleted)
+     values (?, ?, ?, 'October 2025', '2025-10-00', '2025-10-08', ?, ?, ?)`,
   )
   issue.run(100, 10, '1', '', null, 0)
   issue.run(101, 10, '2', '', null, 0)
@@ -59,6 +59,7 @@ describe('search', () => {
     // The two with exactly that name, the bigger first, then the one that only begins with it.
     expect(slice.sets.map((s) => s.code)).toEqual(['s10', 's11', 's12'])
     expect(slice.sets[0]!.name).toBe('Fantastic Four (1961)')
+    expect(slice.printings[0]!.type).toBe('Marvel')
     expect(slice.printings.map((p) => p.id)).toEqual(['100', '101', '102', '110', '111', '120'])
     expect(slice.printings.find((p) => p.id === '111')).toMatchObject({ details: 'Jusko Cover', set: 's11' })
   })
