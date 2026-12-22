@@ -377,7 +377,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const fromHas = extrasState(fromRows[0] ?? []) === 'ok'
     const copyExtras = fromHas && (toExtras === 'ok' || toExtras === 'blank')
     const widenTo = toExtras === 'ok' || toExtras === 'blank' ? widenDeck(to) : widenDeck({ ...to, columns: undefined })
-    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock, timeZone: book.timeZone, copyExtras })
+    const plan = transferRequests({ request, from, to, fromRows, toRows, log, clock, timeZone: book.timeZone, copyExtras, fromExtras: fromHas, toHoldsNotes: toExtras === 'ok' || toExtras === 'blank' })
     if (!plan.ok) return plan.reply
     const requests = [
       ...widenTo.requests,
@@ -566,16 +566,13 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       reply = { type: 'ok', action, quantity: after }
       let extras: string[] | null = null
       if (withExtras && game.details && !row && after > 0) {
-        // Read once per comic, so adding a second copy elsewhere doesn't ask again.
+        // Read once per comic, so adding a second copy elsewhere doesn't ask again. If the helper
+        // can't answer, the row is saved without them: a missing helper mustn't hold up the queue.
         try {
           const found = await game.details.load(entry.cardId)
           extras = ['', ...game.details.columns.map((column) => found[column] ?? '')]
         } catch (error) {
-          return {
-            type: 'temporary',
-            notWritten: true,
-            message: `Couldn’t read the details of ${entry.name}: ${(error as Error).message}`,
-          }
+          console.warn(`Saved ${entry.name} without its details: ${(error as Error).message}`)
         }
       }
       requests.push(...changeRequests(deck, row, entry, key, after, op, clock, extras))

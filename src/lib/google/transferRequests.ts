@@ -49,6 +49,10 @@ export interface TransferInput {
   timeZone: string
   /** Both tabs have the extra columns, so a copied row takes its details with it. */
   copyExtras?: boolean
+  /** The source tab has the extra columns, so its Notes are read. */
+  fromExtras?: boolean
+  /** The destination has, or is given, the extra columns, so it can take Notes. */
+  toHoldsNotes?: boolean
 }
 
 interface Found {
@@ -106,7 +110,7 @@ const refuse = (code: string, message: string): TransferPlan => ({
 })
 
 export function transferRequests(input: TransferInput): TransferPlan {
-  const { request, from, to, fromRows, toRows, log, clock, timeZone, copyExtras = false } = input
+  const { request, from, to, fromRows, toRows, log, clock, timeZone, copyExtras = false, fromExtras = false, toHoldsNotes = false } = input
   const { id, moves, undoOf } = request
   const sources = index(fromRows)
   const targets = index(toRows)
@@ -125,6 +129,19 @@ export function transferRequests(input: TransferInput): TransferPlan {
       return refuse(
         'changed',
         `“${from.title}” now has ${source.quantity} of ${name}, not ${move.seen}. Refresh and try again.`,
+      )
+    }
+  }
+
+  // A row that is moved away whole is deleted, and its Notes would go with it. They are added to
+  // the destination's row, so there must be a Notes column to take them.
+  const notesOf = (cells: unknown[]) => (fromExtras ? String(cells[EXTRA_AT] ?? '').trim() : '')
+  for (const [key, total] of wanted) {
+    const source = sources.get(key)!
+    if (total === source.quantity && notesOf(source.cells) && !toHoldsNotes) {
+      return refuse(
+        'notes_lost',
+        `Moving all of ${nameOf(source.cells, key)} would delete its Notes, and “${to.title}” has no Notes column to keep them in. Copy the Notes first, or move fewer.`,
       )
     }
   }
@@ -186,6 +203,12 @@ export function transferRequests(input: TransferInput): TransferPlan {
     const target = targets.get(key)
     if (target) {
       updates.push(cellAt(to, target.row, COL.quantity, number(after)), cellAt(to, target.row, COL.updated, date(clock)))
+      // The source row is gone once its last copy has moved, so its Notes join the destination's.
+      const moved = notesOf(sources.get(key)!.cells)
+      if (moved && fromNow.get(key) === 0) {
+        const kept = String(target.cells[EXTRA_AT] ?? '').trim()
+        if (!kept.includes(moved)) updates.push(cellAt(to, target.row, EXTRA_AT, text(kept ? `${kept}\n${moved}` : moved)))
+      }
       written.push({ tab: to, row: target.row, key, deleted: false, copies: target.copies })
     } else {
       appends.push({ values: copyRow(sources.get(key)!.cells, after, clock, timeZone, copyExtras) })

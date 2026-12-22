@@ -40,7 +40,6 @@ const send = (api: ReturnType<typeof make>, entry: Partial<EntryPayload> = {}) =
     { id: `id-${++n}`, op: 'add', entry: payload({ sheetId: BOOK, cardId: '100', name: 'Venom #1', set: 's1', collectorNumber: '1', finish: 'normal', ...entry }) },
     signal(),
   )
-const writers = () => fake.rows(BOOK).map((r) => r[EXTRA_AT + 1 + original.columns.indexOf('Writers')])
 
 describe('a game with extra columns', () => {
   test('has Notes and then the game’s columns after the Key', () => {
@@ -72,18 +71,17 @@ describe('a game with extra columns', () => {
     expect(fake.rows(BOOK)).toHaveLength(1)
   })
 
-  test('a comic the helper cannot read is not written, and is tried again', async () => {
+  test('a comic the helper cannot read is still saved, without its details', async () => {
     load.mockRejectedValueOnce(new Error('No Grand Comics Database file.'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const api = make()
-    expect(await send(api)).toEqual({
-      type: 'temporary',
-      notWritten: true,
-      message: 'Couldn’t read the details of Venom #1: No Grand Comics Database file.',
-    })
-    expect(fake.rows(BOOK)).toHaveLength(0)
-    expect(fake.logRows(BOOK)).toHaveLength(0)
-    expect(await send(api)).toMatchObject({ action: 'appended' })
-    expect(writers()).toEqual(['Writer of 100'])
+    expect(await send(api)).toMatchObject({ type: 'ok', action: 'appended', quantity: 1 })
+    expect(warn).toHaveBeenCalledWith('Saved Venom #1 without its details: No Grand Comics Database file.')
+    warn.mockRestore()
+    const [row] = fake.rows(BOOK)
+    expect(row[KEY]).toBe('100|normal|NM|en')
+    expect(row.slice(EXTRA_AT).every((c) => !c)).toBe(true)
+    expect(fake.logRows(BOOK)).toHaveLength(1)
   })
 
   test('a tab from before the extra columns gets their headings, and keeps its rows', async () => {
@@ -155,6 +153,58 @@ describe('a game with extra columns', () => {
       const [row] = fake.rows(BOOK, 'Short Box')
       expect(row[EXTRA_AT]).toBe('signed')
       expect(row[EXTRA_AT + 1 + original.columns.indexOf('Writers')]).toBe('Writer of 100')
+    })
+
+    const NOTES = EXTRA_AT
+    const notesIn = (tab: string) => fake.rows(BOOK, tab).map((r) => r[NOTES])
+
+    test('adds the Notes of a row moved away whole to the row it joins', async () => {
+      await send(make())
+      fake.rows(BOOK)[0][NOTES] = 'signed CGC 9.8'
+      await move('Short Box') // Short Box now holds it, with the Notes
+      fake.tab(BOOK, 'Collection')!.rows.splice(1)
+      await send(make()) // a new copy in Collection, with its own Notes
+      fake.rows(BOOK)[0][NOTES] = 'bagged'
+      expect(
+        await make().transfer(
+          { id: 't2', sheetId: BOOK, from: 'Short Box', to: 'Collection', moves: [{ from: 'Short Box', to: 'Collection', key: '100|normal|NM|en', quantity: 1, seen: 1 }] },
+          signal(),
+        ),
+      ).toMatchObject({ type: 'ok' })
+      expect(fake.rows(BOOK, 'Short Box')).toHaveLength(0)
+      expect(notesIn('Collection')).toEqual(['bagged\nsigned CGC 9.8'])
+    })
+
+    test('leaves the Notes on the row when only some of it moves, and copies them to the new row', async () => {
+      await send(make())
+      await send(make())
+      fake.rows(BOOK)[0][NOTES] = 'signed'
+      await move('Short Box')
+      expect(notesIn('Collection')).toEqual(['signed'])
+      expect(notesIn('Short Box')).toEqual(['signed'])
+    })
+
+    test('does not repeat Notes the destination already has', async () => {
+      await send(make())
+      fake.rows(BOOK)[0][NOTES] = 'signed'
+      await move('Short Box')
+      await send(make())
+      fake.rows(BOOK)[0][NOTES] = 'signed'
+      await make().transfer(
+        { id: 't3', sheetId: BOOK, from: 'Short Box', to: 'Collection', moves: [{ from: 'Short Box', to: 'Collection', key: '100|normal|NM|en', quantity: 1, seen: 1 }] },
+        signal(),
+      )
+      expect(notesIn('Collection')).toEqual(['signed'])
+    })
+
+    test('refuses to delete a row’s Notes when the destination has nowhere to keep them', async () => {
+      await send(make())
+      fake.rows(BOOK)[0][NOTES] = 'signed'
+      fake.put(BOOK, 'Old Box', [[...COLLECTION_COLUMNS, 'My own notes']])
+      const reply = await move('Old Box')
+      expect(reply).toMatchObject({ type: 'rejected', code: 'notes_lost' })
+      expect(fake.rows(BOOK)).toHaveLength(1)
+      expect(fake.rows(BOOK, 'Old Box')).toHaveLength(0)
     })
 
     test('gives an older deck its headings first', async () => {
