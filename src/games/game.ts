@@ -67,6 +67,15 @@ export interface Game extends GameMeta {
   parseSetNumber(text: string): SetNumberQuery | null
   /** Another set that a number lookup in this one also searches, such as its token set. */
   companionSet(code: string, sets: SetMap): string | undefined
+  /** A date ending the search, such as "october 2025", split from the name before it. Comics only. */
+  splitDate?(text: string): { name: string; date: string } | null
+  /**
+   * Whether a printing's date fits one word of the grid filter, such as "oct" or "2025", or null
+   * when the word is no date. A date word means only that: it doesn't match names or numbers.
+   */
+  matchesDate?(printing: Printing, word: string): boolean | null
+  /** More words the grid and Trade filters find a printing by, such as a comic's cover artist. */
+  filterText?(printing: Printing): string
   /** What a deck holds, after its value. Given every row in the deck. */
   deckInfo(cards: OwnedCard[]): InfoSection[]
   /** The groups Trade's "Card type" sort lists, in order. A group not named here comes after, then "Other". */

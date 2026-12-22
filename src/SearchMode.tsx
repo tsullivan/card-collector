@@ -220,7 +220,7 @@ export function SearchMode({
   const accept = (suggestion: Suggestion) => {
     onMessage('')
     setPending(null)
-    setGrid(gridFor(suggestion))
+    setGrid(gridFor(suggestion, suggestion.type === 'set' ? '' : suggestion.filter))
   }
 
   if (pending && data && pending.tried !== data) {

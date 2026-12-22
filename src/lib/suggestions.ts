@@ -11,9 +11,9 @@ import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
 
 export type Suggestion =
-  | { type: 'lookup'; key: string; entry: NameEntry; printing: Printing }
+  | { type: 'lookup'; key: string; entry: NameEntry; printing: Printing; filter?: string }
   /** `set` is there when only that set's printings are offered. */
-  | { type: 'name'; key: string; entry: NameEntry; set?: string }
+  | { type: 'name'; key: string; entry: NameEntry; set?: string; filter?: string }
   /** Everything in a set. */
   | { type: 'set'; key: string; entry: NameEntry; set: string }
 
@@ -111,6 +111,22 @@ export function suggestionByKey(data: CardData, key: string): Suggestion | null 
 }
 
 export function suggest(data: CardData, text: string): Suggestions {
+  // "fantastic four 2 october 2025": the comics that were published then, and the grid opens
+  // filtered to it. When nothing was, the words are read as part of the name, as in "spider-man 2099".
+  const dated = game.splitDate?.(text)
+  if (dated) {
+    const terms = filterTerms(dated.date)
+    const items = suggestFor(data, dated.name)
+      .items.filter(
+        (s) => s.type === 'set' || s.entry.printings.some((p) => terms.every((term) => game.matchesDate!(p, term) === true)),
+      )
+      .map((s): Suggestion => (s.type === 'set' ? s : { ...s, filter: dated.date }))
+    if (items.length) return { items, noLookupMatch: false }
+  }
+  return suggestFor(data, text)
+}
+
+function suggestFor(data: CardData, text: string): Suggestions {
   const query = game.parseSetNumber(text)
   const hits: Suggestion[] = []
   if (query) {
@@ -185,12 +201,16 @@ export function printingMatches(p: Printing, term: string, sets: SetMap, byName 
   const word = normalize(term)
   // Every printing in a set grid has the same set code, so it can't narrow anything.
   if (!byName && (p.set.startsWith(term) || parent?.startsWith(term))) return true
+  const dated = game.matchesDate?.(p, term)
+  if (dated !== null && dated !== undefined) return dated
   const num = p.num.toLowerCase()
   if (num.startsWith(term) || game.numberKey(num) === game.numberKey(term)) return true
   // "1/1" is power/toughness, not two words of a set name.
   if (!term.includes('/') && word && label.includes(` ${word}`)) return true
   // A printed alternate name, such as Snap's "Kushala Daora's Fury".
   if (word && p.flavorName && ` ${normalize(p.flavorName)}`.includes(` ${word}`)) return true
+  const extra = game.filterText?.(p)
+  if (word && extra && ` ${normalize(extra)}`.includes(` ${word}`)) return true
   return !!p.faces?.some(
     (face) =>
       face.stats === term ||
