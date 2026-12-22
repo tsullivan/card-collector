@@ -6,7 +6,7 @@
  * Node only. Must only use TypeScript syntax that Node can strip.
  */
 import type { Printing, SetInfo } from '../../lib/data/types.ts'
-import { splitDate } from './dates.ts'
+import { parseDateWord, splitDate, tidySearch } from './dates.ts'
 import { ISSUE_SELECT, rawIssue } from './gcd.ts'
 import type { Row } from './gcd.ts'
 import { seriesCode, seriesInfo, transform } from './transform.ts'
@@ -53,10 +53,23 @@ export function normalize(text: string): string {
  * issue number, a month and a year say which issue, which the page works out.
  */
 export function seriesWords(text: string): string[] {
-  const name = splitDate(text)?.name ?? text
+  const tidy = tidySearch(text)
+  const name = splitDate(tidy)?.name ?? tidy
   return normalize(name)
     .split(' ')
     .filter((word) => word && !/^\d+$/.test(word))
+}
+
+/**
+ * The year a search ends with, and the issue number before it, as in "vampirella 8 2017". Null
+ * without a year. The number is '' if there is none.
+ */
+export function yearAndNumber(text: string): { year: string; number: string } | null {
+  const split = splitDate(tidySearch(text))
+  const year = split?.date.split(' ').map((word) => parseDateWord(word)?.year).find(Boolean)
+  if (!split || !year) return null
+  const number = /\s#?(\d+)$/.exec(split.name)?.[1] ?? ''
+  return { year, number }
 }
 
 export function createSearch(db: Db, options: SearchOptions = {}) {
@@ -88,6 +101,25 @@ export function createSearch(db: Db, options: SearchOptions = {}) {
     return all
   }
 
+  /** Which of these series have an issue dated that year, with that number if one is given. */
+  function datedIn(ids: number[], { year, number }: { year: string; number: string }): Set<number> {
+    const found = new Set<number>()
+    // In turns, as SQLite limits how many values one query takes.
+    for (let i = 0; i < ids.length; i += 500) {
+      const group = ids.slice(i, i + 500)
+      const rows = db
+        .prepare(
+          `select distinct series_id from gcd_issue
+            where deleted = 0 and series_id in (${group.map(() => '?').join(',')})
+              and (substr(key_date, 1, 4) = ? or substr(on_sale_date, 1, 4) = ?)
+              ${number ? "and (number = ? or number like ? || ' %')" : ''}`,
+        )
+        .all(...group, year, year, ...(number ? [number, number] : [])) as Row[]
+      for (const row of rows) found.add(Number(row.series_id))
+    }
+    return found
+  }
+
   /** Every issue and cover of these series. */
   function issuesOf(ids: number[]): Slice {
     if (!ids.length) return { sets: [], printings: [] }
@@ -104,7 +136,10 @@ export function createSearch(db: Db, options: SearchOptions = {}) {
   }
 
   return {
-    /** The series that every word of the text begins a word of, the best match and the biggest first. */
+    /**
+     * The series that every word of the text begins a word of, the best match and the biggest first.
+     * With a year, those with such an issue that year come before all others.
+     */
     search(text: string): Slice {
       const words = seriesWords(text)
       if (!words.length) return { sets: [], printings: [] }
@@ -113,6 +148,21 @@ export function createSearch(db: Db, options: SearchOptions = {}) {
       const found = series()
         .filter((s) => words.every((w) => s.words.some((sw) => sw.startsWith(w))))
         .sort((a, b) => rank(a) - rank(b) || b.issueCount - a.issueCount || a.id - b.id)
+      const when = yearAndNumber(text)
+      if (when) {
+        const ids = found.map((s) => s.id)
+        let dated = datedIn(ids, when)
+        // The number may have been part of the title, as in "x-men 2099 1996".
+        if (!dated.size && found.some((s) => s.words.includes(when.number))) dated = datedIn(ids, { ...when, number: '' })
+        // Sorting keeps the order within each half.
+        found.sort((a, b) => Number(dated.has(b.id)) - Number(dated.has(a.id)))
+      }
+      // A number can be part of a title, as in "X-Men 2099": series with it in their name come first.
+      const numbers = normalize(tidySearch(text))
+        .split(' ')
+        .filter((word) => /^\d+$/.test(word))
+      const inName = (s: Series) => numbers.filter((n) => s.words.includes(n)).length
+      found.sort((a, b) => inName(b) - inName(a))
       const chosen: number[] = []
       let issues = 0
       for (const s of found.slice(0, maxSeries)) {

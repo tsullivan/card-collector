@@ -1,6 +1,6 @@
 /** Comic books, one printing per issue and cover. */
 import type { Game } from '../game.ts'
-import { matchesDate, splitDate } from './dates.ts'
+import { matchesDate, splitDate, tidySearch } from './dates.ts'
 import { deckInfo } from './deckInfo.ts'
 import { DETAIL_COLUMNS } from './details.ts'
 import { createDetailsLoader } from './loadDetails.ts'
@@ -29,6 +29,7 @@ export const game: Game = {
   // Comics are found by series and number, as in "fantastic four 2".
   parseSetNumber: () => null,
   companionSet: () => undefined,
+  tidySearch,
   splitDate,
   matchesDate,
   // A variant's cover is described by its artist, as in "Joe Jusko Cover".

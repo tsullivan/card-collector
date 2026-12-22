@@ -110,7 +110,8 @@ export function suggestionByKey(data: CardData, key: string): Suggestion | null 
   return named ? { type: 'name', key, entry: named, set: code } : null
 }
 
-export function suggest(data: CardData, text: string): Suggestions {
+export function suggest(data: CardData, typed: string): Suggestions {
+  const text = game.tidySearch?.(typed) ?? typed
   // "fantastic four 2 october 2025": the comics that were published then, and the grid opens
   // filtered to it. When nothing was, the words are read as part of the name, as in "spider-man 2099".
   const dated = game.splitDate?.(text)
