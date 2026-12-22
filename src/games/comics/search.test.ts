@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { createSearch, normalize, seriesWords } from './search.ts'
+import { createSearch, normalize, seriesWords, yearAndNumber } from './search.ts'
 
 function database(): DatabaseSync {
   const db = new DatabaseSync(':memory:')
@@ -51,7 +51,43 @@ describe('seriesWords', () => {
   })
 })
 
+describe('yearAndNumber', () => {
+  it('reads the year that ends a search, and the number before it', () => {
+    expect(yearAndNumber('vampirella 8 2017')).toEqual({ year: '2017', number: '8' })
+    expect(yearAndNumber('vampirella #8 november 2017')).toEqual({ year: '2017', number: '8' })
+    expect(yearAndNumber('vampirella 11/2017')).toEqual({ year: '2017', number: '' })
+    expect(yearAndNumber('vampirella 8')).toBeNull()
+    expect(yearAndNumber('vampirella november')).toBeNull()
+  })
+})
+
 describe('search', () => {
+  it('keeps a number that is part of a title, and reads "Vol. 1, No. 33"', () => {
+    const db = database()
+    db.exec(`
+      insert into gcd_series (id, name, year_began, issue_count, language_id) values (17, 'Fantastic Four 2099', 1996, 1, 1);
+      insert into gcd_issue (id, series_id, number, key_date, on_sale_date) values (170, 17, '3', '1996-03-00', '1996-01-10');
+    `)
+    const search = createSearch(db, { maxSeries: 1 })
+    for (const text of ['fantastic four 2099 3', 'fantastic four 2099 1996', 'Fantastic Four 2099 Vol. 1, No. 3, March, 1996']) {
+      expect(search.search(text).sets.map((s) => s.code)).toEqual(['s17'])
+    }
+  })
+
+  it('brings a small series first when it has the issue of that year', () => {
+    const db = database()
+    db.exec(`
+      insert into gcd_series (id, name, year_began, issue_count, language_id) values (16, 'Fantastic Four', 2017, 1, 1);
+      insert into gcd_issue (id, series_id, number, key_date, on_sale_date) values (160, 16, '8 (10)', '2017-00-00', '2017-11-29');
+    `)
+    const search = createSearch(db, { maxSeries: 1 })
+    expect(search.search('fantastic four 8').sets.map((s) => s.code)).toEqual(['s10'])
+    expect(search.search('fantastic four 8 2017').sets.map((s) => s.code)).toEqual(['s16'])
+    expect(search.search('fantastic four 2017').sets.map((s) => s.code)).toEqual(['s16'])
+    // No series has that number that year, so the usual order stands.
+    expect(search.search('fantastic four 9 2017').sets.map((s) => s.code)).toEqual(['s10'])
+  })
+
   const find = (text: string) => createSearch(database()).search(text)
 
   it('brings every issue and cover of the series the words name, best match first', () => {

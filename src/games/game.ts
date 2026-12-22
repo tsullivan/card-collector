@@ -86,6 +86,8 @@ export interface Game extends GameMeta {
   /** Another set that a number lookup in this one also searches, such as its token set. */
   companionSet(code: string, sets: SetMap): string | undefined
   /** A date ending the search, such as "october 2025", split from the name before it. Comics only. */
+  /** Takes out of a search the words that say nothing, such as "Vol. 1" and "No.". */
+  tidySearch?: (text: string) => string
   splitDate?(text: string): { name: string; date: string } | null
   /**
    * Whether a printing's date fits one word of the grid filter, such as "oct" or "2025", or null

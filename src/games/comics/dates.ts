@@ -15,6 +15,19 @@ interface When {
 
 const pad = (n: string) => n.padStart(2, '0')
 
+/**
+ * A search written the way a comic is described, "X-Men 2099 Vol. 1, No. 33, June, 1996", as the
+ * words to search for: the volume, "No." and commas are left out.
+ */
+export function tidySearch(text: string): string {
+  return text
+    .replace(/\b(?:vol\.?|volume)\s*\d+\b/gi, ' ')
+    .replace(/\b(?:no\.|no(?=\s*-?\d)|number(?=\s*-?\d)|issue(?=\s*-?\d))\s*#?/gi, ' ')
+    .replace(/,/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /** What one word says about a date, or null if it isn't about one. */
 export function parseDateWord(word: string): When | null {
   const w = word.toLowerCase().replace(/[,.]$/, '')
