@@ -2,10 +2,12 @@ import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
 import { finishLabel, variantBadges } from '../lib/cards.ts'
+import { setCode } from '../lib/codes.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
+import { CardDetails } from './CardDetails.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { Modal } from './Modal.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
@@ -81,8 +83,10 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
   // A failed entry's reason is already part of its status.
   if (error && status !== 'failed') entryRows.push(['Last problem', error])
 
+  const setName = payload.setName || 'Unknown set'
+  const code = setCode(payload.set)
   const printingRows: [string, ReactNode][] = [
-    ['Set', `${payload.setName || 'Unknown set'} (${payload.set.toUpperCase()})`],
+    ['Set', code ? `${setName} (${code})` : setName],
     ['Collector number', payload.collectorNumber],
   ]
   const sourceRows: [string, ReactNode][] = []
@@ -132,6 +136,8 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
                 entry are shown.
               </p>
             )}
+            {/* Such as a comic's writers and characters. */}
+            <CardDetails cardId={payload.cardId} />
             <Rows title={game.source.name} rows={sourceRows}>
               <a
                 className="mt-1 inline-block text-sm underline"
