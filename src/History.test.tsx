@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prepareCardData } from './lib/data/load.ts'
@@ -10,6 +10,16 @@ import { suggest, suggestionByKey } from './lib/suggestions.ts'
 import { readView } from './lib/viewHistory.ts'
 import { deckRow, indexFile, printing, token } from './test/fixtures.ts'
 import { Workspace } from './Workspace.tsx'
+
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true
+}
+HTMLDialogElement.prototype.close = function () {
+  if (!this.open) return
+  this.open = false
+  queueMicrotask(() => this.dispatchEvent(new Event('close')))
+}
 
 const data = prepareCardData(
   indexFile([
@@ -381,12 +391,66 @@ describe('Trade', () => {
   })
 })
 
+describe('the set link in Search’s panel', () => {
+  const setLink = () => screen.queryByRole('link', { name: 'Search for set' })
+
+  test('opens the card’s whole set as a step, and Back returns to the card', async () => {
+    const t = setup({ address: '/?mode=search&deck=Collection&q=M10+146&pick=id%7Cm10-146' })
+    await waitFor(() => expect(printingsOpen()).toBe(true))
+    const before = t.entries()
+    await t.user.click(setLink()!)
+
+    expect(searchBox().value).toBe('M10')
+    expect(printingsOpen()).toBe(true)
+    expect(t.address()).toMatchObject({ mode: 'search', q: 'M10', pick: 'set|m10' })
+    expect(t.entries()).toBe(before + 1)
+    expect(document.activeElement).toBe(printingsFilter())
+    // The set is open, so there is nowhere for the link to go.
+    expect(setLink()).toBeNull()
+
+    await go(-1)
+    expect(searchBox().value).toBe('M10 146')
+    expect(t.address().pick).toBe('id|m10-146')
+  })
+
+  test('Enter on the link follows it without adding the card', async () => {
+    const t = setup({ address: '/?mode=search&deck=Collection&q=M10+146&pick=id%7Cm10-146' })
+    await waitFor(() => expect(printingsOpen()).toBe(true))
+    setLink()!.focus()
+    await t.user.keyboard('{Enter}')
+    expect(t.address().pick).toBe('set|m10')
+    expect(screen.queryByText(/^Added /)).toBeNull()
+  })
+})
+
+describe('the links in a recent entry’s details', () => {
+  test('close the dialog and search for the card’s printings or set, as a step', async () => {
+    const t = setup({ address: '/?mode=search&deck=Collection&q=M10+146&pick=id%7Cm10-146' })
+    await waitFor(() => expect(printingsOpen()).toBe(true))
+    await t.user.keyboard('{Enter}')
+    const openDetails = () => t.user.click(within(screen.getByRole('region', { name: 'Recent entries' })).getByRole('button', { name: 'Lightning Bolt' }))
+
+    for (const [name, pick] of [['Search for set', 'set|m10'], ['Search for printings', 'id|m10-146']] as const) {
+      await openDetails()
+      const before = t.entries()
+      await t.user.click(within(screen.getByRole('dialog')).getByRole('link', { name }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(printingsOpen()).toBe(true)
+      expect(t.address()).toMatchObject({ mode: 'search', pick })
+      expect(t.entries()).toBe(before + 1)
+    }
+  })
+})
+
 describe('Search from a card in Trade', () => {
   const chooseCard = async (t: ReturnType<typeof setup>, name: RegExp) => {
     await deckLoaded()
     await t.user.click(deckTiles().find((tile) => name.test(tile.getAttribute('aria-label')!))!)
   }
-  const searchLink = () => screen.getByRole('link', { name: /^Search for / }) as HTMLAnchorElement
+  const searchLink = () => screen.getByRole('link', { name: 'Search for printings' }) as HTMLAnchorElement
+  const setLink = () => screen.getByRole('link', { name: 'Search for set' }) as HTMLAnchorElement
+  /** The words the printings link puts in the search box. */
+  const linkQuery = () => readView(new URL(searchLink().href).search).q
 
   test('sits below the deck details, and only once a card is chosen', async () => {
     const t = setup({ address: '/?mode=trade&deck=Collection' })
@@ -395,7 +459,7 @@ describe('Search from a card in Trade', () => {
     await chooseCard(t, /Lightning Bolt/)
     const details = document.querySelector('dl[aria-label="In this deck"]')!
     expect(details.compareDocumentPosition(searchLink()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(searchLink().textContent).toBe('Search for 4 M10 146')
+    expect(linkQuery()).toBe('4 M10 146')
   })
 
   test('goes to Search with the printings open, as after Enter, and Back returns to the deck', async () => {
@@ -441,7 +505,7 @@ describe('Search from a card in Trade', () => {
     await deckLoaded()
     expect(modeButton().getAttribute('aria-label')).toBe('Mode: Trade')
     // Still in the panel, and still marked in the list.
-    expect(searchLink().textContent).toBe('Search for 2 M10 50')
+    expect(linkQuery()).toBe('2 M10 50')
     const highlighted = deckTiles().filter((tile) => tile.className.split(' ').includes('border-indigo-500'))
     expect(highlighted.map((tile) => tile.getAttribute('aria-label'))).toEqual([expect.stringContaining('Shock')])
     expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
@@ -452,7 +516,7 @@ describe('Search from a card in Trade', () => {
     expect(printingsOpen()).toBe(true)
     await go(-1)
     await deckLoaded()
-    expect(searchLink().textContent).toBe('Search for 2 M10 50')
+    expect(linkQuery()).toBe('2 M10 50')
   })
 
   test('opens on the printing that was in the deck, not the one Search would offer first', async () => {
@@ -474,6 +538,23 @@ describe('Search from a card in Trade', () => {
     // Both printings are listed; the one from the deck is the one chosen.
     expect(document.querySelectorAll('#printing-grid [role="option"]').length).toBeGreaterThan(1)
     expect(document.querySelector('#printing-grid [aria-selected="true"]')?.id).toBe('tile-m10-146')
+  })
+
+  test('can search for the card’s whole set instead, as a step Back returns from', async () => {
+    const t = setup({ address: '/?mode=trade&deck=Collection' })
+    await chooseCard(t, /Lightning Bolt/)
+    expect(readView(new URL(setLink().href).search)).toMatchObject({ mode: 'search', q: 'M10', pick: 'set|m10' })
+    const before = t.entries()
+    await t.user.click(setLink())
+
+    expect(searchBox().value).toBe('M10')
+    expect(printingsOpen()).toBe(true)
+    expect(t.address()).toMatchObject({ mode: 'search', q: 'M10', pick: 'set|m10' })
+    expect(t.entries()).toBe(before + 1)
+
+    await go(-1)
+    await deckLoaded()
+    expect(modeButton().getAttribute('aria-label')).toBe('Mode: Trade')
   })
 
   test('is a link to the same search, to open in a new tab', async () => {
@@ -498,7 +579,7 @@ describe('Search from a card in Trade', () => {
   test('a token is searched by its set and number too', async () => {
     const t = setup({ address: '/?mode=trade&deck=Burn' })
     await chooseCard(t, /Elf/)
-    expect(searchLink().textContent).toBe('Search for TGK2 7')
+    expect(linkQuery()).toBe('TGK2 7')
     await t.user.click(searchLink())
     expect(searchBox().value).toBe('TGK2 7')
     expect(document.querySelector('#printing-grid [aria-selected="true"]')?.id).toBe('tile-tgk2-7')
@@ -516,7 +597,7 @@ describe('Search from a card in Trade', () => {
     await t.user.selectOptions(deckMenu(), 'Burn')
     await deckLoaded()
     await t.user.click(deckTiles()[0])
-    expect(searchLink().textContent).toBe('Search for Mystery Card')
+    expect(linkQuery()).toBe('Mystery Card')
     await t.user.click(searchLink())
     // Only the name is known, so it's typed in and nothing is opened for a guess.
     expect(searchBox().value).toBe('Mystery Card')

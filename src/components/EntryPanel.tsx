@@ -11,14 +11,16 @@ import type { Finish, Printing } from '../lib/data/types.ts'
 import type { EntrySettings } from '../lib/entryPayload.ts'
 import { conditionText, languageText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
-import { instantText, searchFor } from '../lib/owned.ts'
-import type { CardSearch } from '../lib/owned.ts'
+import { instantText, searchForSet } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { CardDetails } from './CardDetails.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
+import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
+import { SearchLink, SearchLinks } from './SearchLinks.tsx'
+import type { SearchTo } from './SearchLinks.tsx'
 import { VariantFields } from './VariantFields.tsx'
 
 interface EntryProps {
@@ -35,6 +37,8 @@ interface EntryProps {
   onLanguage: (language: string) => void
   onAdd: () => void
   onBack: () => void
+  /** A link to the printing's whole set. Without it, the panel has none. */
+  search?: SearchTo
 }
 
 /** Shows a card you have, with nothing to change. */
@@ -44,13 +48,8 @@ interface ReadonlyProps {
   sets: SetMap | null
   /** Shown when there's no card. */
   emptyText: string
-  /** A link to search for the card. Without it, the panel has none. */
-  search?: {
-    /** Where the link goes, so it can open in a new tab. */
-    href: (search: CardSearch) => string
-    /** A plain click: search here instead. */
-    onOpen: (search: CardSearch) => void
-  }
+  /** Links to search for the card and its set. Without it, the panel has none. */
+  search?: SearchTo
 }
 
 type Props = EntryProps | ReadonlyProps
@@ -63,8 +62,8 @@ function PrintingSummary({ printing, sets, saved }: {
   sets: SetMap | null
 }) {
   const set = sets?.get(printing.set)
-  const details = printing.faces ?? []
   const facts = printingFacts(printing)
+  const kind = kindOf(printing.kind)
   return (
     <>
       <PrintingImage printing={printing} setName={set?.name} priority="panel" />
@@ -73,38 +72,9 @@ function PrintingSummary({ printing, sets, saved }: {
       <p className="text-sm text-muted">
         {[set?.name ?? printing.set, codeAndNumber(printing.set, printing.num)].join(' · ')}
       </p>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {kindOf(printing.kind).marked && (
-          <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-            {kindOf(printing.kind).label}
-          </span>
-        )}
-        {variantBadges(printing).map((badge) => (
-          <span key={badge} className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">
-            {badge}
-          </span>
-        ))}
-      </div>
-      {details.map((face, i) => (
-        <div key={i} className="mt-2 text-sm">
-          {face.typeLine && <p>{face.typeLine}</p>}
-          <p className="font-medium">
-            {details.length > 1 && `${face.name}: `}
-            {[face.stats, face.colors].filter(Boolean).join(' · ')}
-          </p>
-          {face.text && (
-            <p className="whitespace-pre-line text-muted">{face.text}</p>
-          )}
-        </div>
-      ))}
-      <dl aria-label="Printing details" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {[...facts.printing, ...facts.source].map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Badges kind={kind.marked ? kind.label : undefined} badges={variantBadges(printing)} />
+      <CardFaces faces={printing.faces} className="mt-2" />
+      <DetailList label="Printing details" rows={[...facts.printing, ...facts.source]} className="mt-3 gap-y-0.5" />
       <CardDetails cardId={printing.id} saved={saved} />
     </>
   )
@@ -133,31 +103,6 @@ function RowSummary({ card }: { card: OwnedCard }) {
   )
 }
 
-/**
- * Goes to Search with this printing's set and number typed in and its printings open, as after
- * Enter, so Search shows this version in its side panel.
- */
-function SearchLink({ card, search }: { card: OwnedCard; search: NonNullable<ReadonlyProps['search']> }) {
-  const target = searchFor(card)
-  return (
-    <p className="mt-3 text-sm">
-      <a
-        className="font-medium underline"
-        href={search.href(target)}
-        onClick={(event) => {
-          // A new tab, window or download keeps the link's own address.
-          if (event.defaultPrevented || event.button !== 0) return
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-          event.preventDefault()
-          search.onOpen(target)
-        }}
-      >
-        Search for {target.query}
-      </a>
-    </p>
-  )
-}
-
 /** What the sheet row holds, as text. */
 function ReadonlyPanel(props: ReadonlyProps) {
   const { card } = props
@@ -183,15 +128,8 @@ function ReadonlyPanel(props: ReadonlyProps) {
       ) : (
         <RowSummary card={card} />
       )}
-      <dl aria-label="In this deck" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="font-medium break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {props.search && <SearchLink card={card} search={props.search} />}
+      <DetailList label="In this deck" rows={rows} className="mt-3 gap-y-0.5" valueClassName="font-medium" />
+      {props.search && <SearchLinks card={card} sets={props.sets} search={props.search} />}
       <p className="mt-3 text-center text-sm text-muted">
         Select cards, then Transfer to move them.{' '}
         {card.cardUrl && (
@@ -224,6 +162,7 @@ export function EntryPanel(props: Props) {
 
 function EntryForm(props: EntryProps) {
   const { printing, sets, settings } = props
+  const set = printing && sets && searchForSet(printing, sets)
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter') {
@@ -295,6 +234,11 @@ function EntryForm(props: EntryProps) {
           {game.source.name} page
         </a>
       </p>
+      {props.search && set && (
+        <p className="mt-2 text-center text-sm">
+          <SearchLink target={set} label="Search for set" search={props.search} />
+        </p>
+      )}
     </div>
   )
 }

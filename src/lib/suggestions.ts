@@ -2,7 +2,7 @@
 import { game } from '../games/current.ts'
 import { initialHighlight } from './cards.ts'
 import type { CardData } from './data/load.ts'
-import { kindOrder, mainKind, namesOf } from './data/kinds.ts'
+import { kindOf, kindOrder, mainKind, namesOf } from './data/kinds.ts'
 import { compareNumbers, comparePrintings, findBySetNumber } from './data/lookup.ts'
 import { groupNames, normalize, searchNames } from './data/rank.ts'
 import type { NameEntry } from './data/rank.ts'
@@ -32,11 +32,88 @@ const sortedCache = new WeakMap<NameEntry, Printing[]>()
 
 const setEntries = new WeakMap<Printing[], NameEntry>()
 
+/** A year at the end of a set's name, as a comic series has: "Vampirella (2017)". */
+const NAME_YEAR = / \((\d{4})\)$/
+
+/** The name with the year the set began, unless it has one. */
+function withYear(name: string, printings: Printing[]): string {
+  if (NAME_YEAR.test(name)) return name
+  let first = ''
+  for (const { released } of printings) if (released && (!first || released < first)) first = released
+  return first ? `${name} (${first.slice(0, 4)})` : name
+}
+
+interface NamedSet {
+  code: string
+  printings: Printing[]
+  /** Normalized name with its year. */
+  norm: string
+  /** Normalized name without it. */
+  name: string
+  year?: string
+}
+
+const namedSets = new WeakMap<CardData, NamedSet[]>()
+
+/** The sets to find by name. Kept, as working out their years reads every printing. */
+function setsByName(data: CardData): NamedSet[] {
+  let named = namedSets.get(data)
+  if (!named) {
+    named = []
+    for (const [code, printings] of data.bySet) {
+      const set = data.sets.get(code)
+      if (!set) continue
+      // A token set's tokens are already in its parent's grid.
+      if (set.parent && data.bySet.has(set.parent) && printings.every((p) => kindOf(p.kind).underParentSet)) continue
+      const full = withYear(set.name, printings)
+      named.push({
+        code,
+        printings,
+        norm: normalize(full),
+        name: normalize(full.replace(NAME_YEAR, '')),
+        year: NAME_YEAR.exec(full)?.[1],
+      })
+    }
+    namedSets.set(data, named)
+  }
+  return named
+}
+
+/** How many sets a name brings, ahead of the single cards. */
+const MAX_SETS = 6
+
+/**
+ * The sets whose name has a word starting with each typed word, apart from the set's own year: the
+ * exact name first, then names that start with the words, then the biggest.
+ */
+function matchingSets(data: CardData, text: string): NamedSet[] {
+  const typed = normalize(text)
+  if (typed.length < 3) return []
+  const found: { set: NamedSet; tier: number }[] = []
+  for (const set of setsByName(data)) {
+    const words = typed.split(' ').filter((word) => word !== set.year)
+    // The year alone names no set.
+    if (!words.length || !words.every((word) => ` ${set.name}`.includes(` ${word}`))) continue
+    const exact = typed === set.name || typed === set.norm
+    found.push({ set, tier: exact ? 0 : set.name.startsWith(words.join(' ')) ? 1 : 2 })
+  }
+  return found
+    .sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        b.set.printings.length - a.set.printings.length ||
+        a.set.norm.localeCompare(b.set.norm) ||
+        a.set.code.localeCompare(b.set.code),
+    )
+    .slice(0, MAX_SETS)
+    .map(({ set }) => set)
+}
+
 /** A whole set as one grid: cards, then tokens, each in collector number order. */
 function setEntry(data: CardData, code: string, printings: Printing[]): NameEntry {
   let entry = setEntries.get(printings)
   if (!entry) {
-    const name = data.sets.get(code)?.name ?? code.toUpperCase()
+    const name = withYear(data.sets.get(code)?.name ?? code.toUpperCase(), printings)
     entry = { key: `set|${code}`, name, kind: mainKind(), printings, norm: normalize(name), faceNorms: [] }
     setEntries.set(printings, entry)
     sortedCache.set(
@@ -80,6 +157,13 @@ function splitSetCode(data: CardData, text: string) {
 
 const asName = (entry: NameEntry): Suggestion => ({ type: 'name', key: entry.key, entry })
 
+const asSet = (data: CardData, code: string, printings: Printing[]): Suggestion => ({
+  type: 'set',
+  key: `set|${code}`,
+  entry: setEntry(data, code, printings),
+  set: code,
+})
+
 /**
  * The suggestion a key names, as `suggest` would offer it, without the words that found it.
  * Null when the data has no such card or set.
@@ -99,7 +183,7 @@ export function suggestionByKey(data: CardData, key: string): Suggestion | null 
   }
   if (head === 'set') {
     const printings = data.bySet.get(rest)
-    return printings ? { type: 'set', key, entry: setEntry(data, rest, printings), set: rest } : null
+    return printings ? asSet(data, rest, printings) : null
   }
   const entry = data.namesByKey.get(key)
   if (entry) return asName(entry)
@@ -117,10 +201,7 @@ const MAX_BARCODE_ISSUES = 12
 function suggestBarcode(data: CardData, { found, exact }: { found: Printing[]; exact: boolean }): Suggestions {
   if (found.length > 1 && (!exact || found.length > MAX_BARCODE_ISSUES)) {
     const codes = [...new Set(found.map((p) => p.set))]
-    const items = codes.map(
-      (code): Suggestion => ({ type: 'set', key: `set|${code}`, entry: setEntry(data, code, data.bySet.get(code)!), set: code }),
-    )
-    return { items, noLookupMatch: false }
+    return { items: codes.map((code) => asSet(data, code, data.bySet.get(code)!)), noLookupMatch: false }
   }
   const items: Suggestion[] = []
   for (const printing of [...found].sort((a, b) => compareNumbers(a.num, b.num) || comparePrintings(a, b))) {
@@ -143,10 +224,14 @@ export function suggest(data: CardData, typed: string): Suggestions {
   const dated = game.splitDate?.(text)
   if (dated) {
     const terms = filterTerms(dated.date)
+    const thenPublished = (s: Suggestion) =>
+      s.entry.printings.some((p) => terms.every((term) => game.matchesDate!(p, term) === true))
+    // A year alone may mean a whole series, first the ones that began then. A month means an issue.
+    const yearOnly = /^\d{4}$/.test(dated.date)
+    const beganThen = (s: Suggestion) => s.type === 'set' && s.entry.name.endsWith(`(${dated.date})`)
     const items = suggestFor(data, dated.name)
-      .items.filter(
-        (s) => s.type === 'set' || s.entry.printings.some((p) => terms.every((term) => game.matchesDate!(p, term) === true)),
-      )
+      .items.filter((s) => (s.type !== 'set' || yearOnly) && thenPublished(s))
+      .sort((a, b) => Number(beganThen(b)) - Number(beganThen(a)))
       .map((s): Suggestion => (s.type === 'set' ? s : { ...s, filter: dated.date }))
     if (items.length) return { items, noLookupMatch: false }
   }
@@ -168,26 +253,27 @@ function suggestFor(data: CardData, text: string): Suggestions {
   const typed = normalize(text)
   const code = text.toLowerCase()
   const whole = data.bySet.get(code)
-  const split = splitSetCode(data, text)
-  const literal = (entry: NameEntry) =>
-    whole
-      ? entry.norm === typed || entry.faceNorms.includes(typed)
-      : ` ${entry.norm} `.includes(` ${typed} `)
+  const split = whole ? null : splitSetCode(data, text)
+  const exact = (entry: NameEntry) => entry.norm === typed || entry.faceNorms.includes(typed)
+  const literal = (entry: NameEntry) => !whole && ` ${entry.norm} `.includes(` ${typed} `)
 
-  const scoped: Suggestion[] = []
-  if (whole) {
-    scoped.push({ type: 'set', key: `set|${code}`, entry: setEntry(data, code, whole), set: code })
-  } else if (split) {
-    for (const entry of searchNames(namesIn(split.code, split.printings), split.name)) {
-      scoped.push({ type: 'name', key: entry.key, entry, set: split.code })
-    }
-  }
+  // Whole sets come before single cards, except a card whose full name was typed. A set's code
+  // names that set, whatever other sets' names the letters begin.
+  const sets = matchingSets(data, text).filter((set) => set.code !== code)
+  const inSet = split
+    ? searchNames(namesIn(split.code, split.printings), split.name).map(
+        (entry): Suggestion => ({ type: 'name', key: entry.key, entry, set: split.code }),
+      )
+    : []
 
   const items = [
     ...hits,
-    ...matches.filter(literal).map(asName),
-    ...scoped,
-    ...matches.filter((m) => !literal(m)).map(asName),
+    ...matches.filter(exact).map(asName),
+    ...(whole ? [asSet(data, code, whole)] : []),
+    ...sets.map((set) => asSet(data, set.code, set.printings)),
+    ...matches.filter((m) => !exact(m) && literal(m)).map(asName),
+    ...inSet,
+    ...matches.filter((m) => !exact(m) && !literal(m)).map(asName),
   ]
   return { items, noLookupMatch: !!query && !items.length }
 }

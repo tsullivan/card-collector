@@ -2,17 +2,26 @@ import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
 import { finishLabel, variantBadges } from '../lib/cards.ts'
+import { setCode } from '../lib/codes.ts'
+import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
+import { CardDetails } from './CardDetails.tsx'
+import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { Modal } from './Modal.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
+import { SearchLinks } from './SearchLinks.tsx'
+import type { SearchTo } from './SearchLinks.tsx'
 
 interface Props {
   entry: Entry
   /** From the loaded card data. Null if it isn't loaded or no longer has this printing. */
   printing: Printing | null
+  sets: SetMap | null
+  /** Links to search for the card and its set. */
+  search: SearchTo
   onClose: () => void
 }
 
@@ -28,14 +37,7 @@ function Rows({
   return (
     <section>
       <h3 className="font-semibold">{title}</h3>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <DetailList rows={rows} className="mt-1 gap-y-0.5" />
       {children}
     </section>
   )
@@ -59,14 +61,13 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
 }
 
 /** Everything readable about one entry, in a modal dialog. */
-export function EntryDetails({ entry, printing, onClose }: Props) {
+export function EntryDetails({ entry, printing, sets, search, onClose }: Props) {
   const { payload, createdAt, error, status } = entry.item
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
   const close = () => dialogRef.current?.close()
 
-  const faces = printing?.faces ?? []
   const badges = printing ? variantBadges(printing) : []
   const images = printing?.images.length
     ? printing.images.map((i) => i.large)
@@ -88,8 +89,10 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
   // A failed entry's reason is already part of its status.
   if (error && status !== 'failed') entryRows.push(['Last problem', error])
 
+  const setName = payload.setName || 'Unknown set'
+  const code = setCode(payload.set)
   const printingRows: [string, ReactNode][] = [
-    ['Set', `${payload.setName || 'Unknown set'} (${payload.set.toUpperCase()})`],
+    ['Set', code ? `${setName} (${code})` : setName],
     ['Collector number', payload.collectorNumber],
   ]
   const sourceRows: [string, ReactNode][] = []
@@ -114,16 +117,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
             <h2 id={titleId} className="text-lg font-bold">
               {payload.name}
             </h2>
-            <div className="mt-0.5 flex flex-wrap gap-1">
-              <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-                {payload.kind}
-              </span>
-              {badges.map((badge) => (
-                <span key={badge} className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">
-                  {badge}
-                </span>
-              ))}
-            </div>
+            <Badges kind={payload.kind} badges={badges} />
           </div>
           <button
             type="button"
@@ -139,24 +133,30 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
             <Images urls={images} name={payload.name} />
           </div>
           <div className="flex flex-col gap-4">
-            {faces.map((face, i) => (
-              <section key={i}>
-                <h3 className="font-semibold">{face.name}</h3>
-                <p className="text-sm">{face.typeLine}</p>
-                <p className="text-sm font-medium">
-                  {[face.stats, face.colors].filter(Boolean).join(' · ')}
-                </p>
-                {face.text && <p className="mt-1 text-sm whitespace-pre-line">{face.text}</p>}
-              </section>
-            ))}
+            <CardFaces faces={printing?.faces} />
             <Rows title="Your entry" rows={entryRows} />
-            <Rows title="Printing" rows={printingRows} />
+            <Rows title="Printing" rows={printingRows}>
+              <SearchLinks
+                card={{ printing, name: payload.name, quantity: payload.quantity }}
+                sets={sets}
+                search={{
+                  href: search.href,
+                  // The dialog is in the way of the search, so it closes first.
+                  onOpen: (target) => {
+                    close()
+                    search.onOpen(target)
+                  },
+                }}
+              />
+            </Rows>
             {!printing && (
               <p className="text-sm text-muted">
                 This printing isn’t in the loaded card data, so only the details saved with the
                 entry are shown.
               </p>
             )}
+            {/* Such as a comic's writers and characters. */}
+            <CardDetails cardId={payload.cardId} />
             <Rows title={game.source.name} rows={sourceRows}>
               <a
                 className="mt-1 inline-block text-sm underline"

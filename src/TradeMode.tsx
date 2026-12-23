@@ -35,7 +35,7 @@ import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
 import { canUndo } from './lib/transferHistory.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
-import { NO_TERMS, urlFor } from './lib/viewHistory.ts'
+import { NO_TERMS, searchUrl } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
 
 const NO_ROWS: DeckRow[] = []
@@ -463,8 +463,7 @@ export function TradeMode({
               sets={data?.sets ?? null}
               emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
               search={{
-                href: ({ query, pick }) =>
-                  urlFor({ ...NO_TERMS, mode: 'search', deck, q: query, pick }, window.location.href),
+                href: (search) => searchUrl(deck, search),
                 onOpen: onSearchCard,
               }}
             />

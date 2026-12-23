@@ -4,8 +4,8 @@ import { describe, expect, test } from 'vitest'
 import { prepareCardData } from '../../lib/data/load.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
 import type { Printing } from '../../lib/data/types.ts'
-import { ownedCards, filterOwned } from '../../lib/owned.ts'
-import { parseQuantity } from '../../lib/parseQuery.ts'
+import { ownedCards, filterOwned, searchForSet } from '../../lib/owned.ts'
+import { parseQuantity, withQuantity } from '../../lib/parseQuery.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
 import { comic } from './fixtures.ts'
@@ -87,8 +87,13 @@ describe('searching with a date', () => {
 
   test('works with a number and with only a year', () => {
     expect(names('fantastic four 4 december 2025')).toEqual(['Fantastic Four #4'])
-    expect(names('fantastic four 2025').sort()).toEqual(['Fantastic Four #2', 'Fantastic Four #3', 'Fantastic Four #4'])
-    expect(names('fantastic four 2023')).toEqual(['Fantastic Four #2'])
+    expect(names('fantastic four 2025').sort()).toEqual(['Fantastic Four #2', 'Fantastic Four #3', 'Fantastic Four #4', 'Fantastic Four (2025)'])
+    expect(names('fantastic four 2023')).toEqual(['Fantastic Four (2023)', 'Fantastic Four #2'])
+  })
+
+  test('offers the whole series first, with its year, for a name alone', () => {
+    const [first] = suggest(dated, 'fantastic four').items
+    expect(first).toMatchObject({ type: 'set', entry: { name: 'Fantastic Four (2025)' } })
   })
 
   test('leaves out comics from another month', () => {
@@ -218,6 +223,18 @@ describe('barcode in the search box', () => {
     expect(suggest(coded, '7 61941 34172 9 001').items.map((s) => s.key)).toEqual(['id|1', 'id|2'])
     expect(suggest(coded, '7 61941 34172 9').items.map((s) => s.key)).toEqual(['set|s500'])
     expect(suggest(coded, '111111111111').items).toEqual([])
+  })
+
+  test('a quantity before a name that starts with a number is read back', () => {
+    expect(withQuantity(2, 'batman')).toBe('2 batman')
+    expect(parseQuantity(withQuantity(2, '52 (2006)'))).toEqual({ qty: 2, text: '52 (2006)' })
+  })
+
+  test('a series named with a number is searched for by its whole name', () => {
+    const sets = new Map([['s52', { code: 's52', name: '52 (2006)', type: 'series' }]])
+    const { query, pick } = searchForSet({ ...ff2, set: 's52' }, sets)!
+    expect(pick).toBe('set|s52')
+    expect(parseQuantity(query)).toEqual({ qty: 1, text: '52 (2006)' })
   })
 
   test('the leading digit of a barcode is no quantity', () => {

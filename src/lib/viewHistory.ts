@@ -3,6 +3,7 @@
  * the address, so going back shows the search before.
  */
 import type { Mode } from './modes.ts'
+import type { CardSearch } from './owned.ts'
 
 /** One mode's search: the search box, the suggestion chosen from it, and the filter. Trade has only the filter. */
 export interface Terms {
@@ -61,6 +62,10 @@ export function urlFor(view: View, href: string): string {
   if (view.card) params.set('card', view.card)
   return `${url.pathname}?${params}${url.hash}`
 }
+
+/** The address of a search for a card or set, for a link to it. */
+export const searchUrl = (deck: string, { query, pick }: CardSearch): string =>
+  urlFor({ ...NO_TERMS, mode: 'search', deck, q: query, pick }, window.location.href)
 
 /** Which spreadsheet an entry was made for. Its deck means nothing in another one. */
 interface EntryState {

@@ -322,6 +322,21 @@ describe('set code search', () => {
     expect(found('one ring')).toEqual(['name The One Ring', 'name Ring Mouse [one]'])
   })
 
+  test('a set code offers its own set before sets whose names begin with it', () => {
+    const named = prepareCardData({
+      ...indexFile([printing('dom', '1', 'Karn'), printing('dmu', '1', 'Jaya'), printing('dmu', '2', 'Dominaria')]),
+      sets: [
+        { code: 'dom', name: 'Dominaria', type: 'expansion' },
+        { code: 'dmu', name: 'Dominaria United', type: 'expansion' },
+      ],
+    })
+    const keys = (text: string) => suggest(named, text).items.map((i) => i.key)
+    expect(keys('dom').slice(0, 2)).toEqual(['set|dom', 'set|dmu'])
+    // A card's full name still comes first, then the set with that name, then longer ones.
+    expect(keys('dominaria')).toEqual(['card|Dominaria', 'set|dom', 'set|dmu'])
+    expect(suggest(named, 'dominaria united').items[0]!.entry.name).toMatch(/^Dominaria United \(\d{4}\)$/)
+  })
+
   test('the whole-set filter matches names and numbers', () => {
     const [set] = suggest(data, 'm10').items
     const filter = (text: string) =>

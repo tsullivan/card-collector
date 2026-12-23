@@ -196,11 +196,12 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
   - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
     The panel can't change anything. No card is picked when the list opens. The card stays picked when
     you clear the filter, and the list scrolls to it.
-  - **Search for …**, under the card's details, goes to Search with the card's set and number typed
-    in (the link reads `Search for SLD 2587`), as if you'd then pressed Enter: the card's printings
-    are open with that one active in the side panel, ready to add. A card the card data lacks is
-    searched by name, which Search lists but doesn't open. Back returns to the deck. It's also a plain
-    link, so ⌘/Ctrl-click or a middle click opens the same view in a new tab.
+  - **Search for printings**, under the card's details, goes to Search with the card's set and number
+    typed in, such as `SLD 2587`, as if you'd then pressed Enter: the card's printings are open with
+    that one active in the side panel, ready to add. A card the card data lacks is searched by name,
+    which Search lists but doesn't open. **Search for set** opens the card's whole set instead. Back
+    returns to the deck. They're also plain links, so ⌘/Ctrl-click or a middle click opens the same
+    view in a new tab. Search's side panel has the set link, and a recent entry's details have both.
   - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep
     their checkbox showing.
   - With the keyboard, Tab past the list's buttons, then Tab and Shift+Tab go through the cards one
@@ -266,6 +267,7 @@ Press `?` outside a text field, or use the header button, to see this in the app
 |---|---|
 | `3x bolt`, `3 bolt` | Set the quantity (1–99). Backspace at the start removes it |
 | `soi`, `dom`, `msh` | List everything in a set: cards, then its tokens. The grid filter then matches names and numbers |
+| `innistrad`, `innistrad 2011` | List the sets with that name, each with its year, before single cards. A card's full name still comes first |
 | `bolt m10`, `m10 bolt` | Only that name's printings in that set |
 | `m10 146`, `tm10 1`, `plst CLB-187` | Find a printing by set and collector number |
 | Enter in search | Open the printings |

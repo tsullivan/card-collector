@@ -1,4 +1,5 @@
 import { useCardDetails } from '../hooks/useCardDetails.ts'
+import { DetailList } from './Metadata.tsx'
 
 interface Props {
   cardId: string
@@ -21,14 +22,5 @@ export function CardDetails({ cardId, saved }: Props) {
     return <p className="mt-3 text-sm text-muted">Details unavailable: {view.message}</p>
   }
   if (!view.rows.length) return <p className="mt-3 text-sm text-muted">No details recorded.</p>
-  return (
-    <dl aria-label="Details" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-      {view.rows.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted">{label}</dt>
-          <dd className="break-words whitespace-pre-line">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
+  return <DetailList label="Details" rows={view.rows} className="mt-3 gap-y-1" />
 }
