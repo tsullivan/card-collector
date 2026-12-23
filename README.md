@@ -266,6 +266,7 @@ Press `?` outside a text field, or use the header button, to see this in the app
 |---|---|
 | `3x bolt`, `3 bolt` | Set the quantity (1–99). Backspace at the start removes it |
 | `soi`, `dom`, `msh` | List everything in a set: cards, then its tokens. The grid filter then matches names and numbers |
+| `innistrad`, `innistrad 2011` | List the sets with that name, each with its year, before single cards. A card's full name still comes first |
 | `bolt m10`, `m10 bolt` | Only that name's printings in that set |
 | `m10 146`, `tm10 1`, `plst CLB-187` | Find a printing by set and collector number |
 | Enter in search | Open the printings |

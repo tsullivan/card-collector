@@ -87,8 +87,13 @@ describe('searching with a date', () => {
 
   test('works with a number and with only a year', () => {
     expect(names('fantastic four 4 december 2025')).toEqual(['Fantastic Four #4'])
-    expect(names('fantastic four 2025').sort()).toEqual(['Fantastic Four #2', 'Fantastic Four #3', 'Fantastic Four #4'])
-    expect(names('fantastic four 2023')).toEqual(['Fantastic Four #2'])
+    expect(names('fantastic four 2025').sort()).toEqual(['Fantastic Four #2', 'Fantastic Four #3', 'Fantastic Four #4', 'Fantastic Four (2025)'])
+    expect(names('fantastic four 2023')).toEqual(['Fantastic Four (2023)', 'Fantastic Four #2'])
+  })
+
+  test('offers the whole series first, with its year, for a name alone', () => {
+    const [first] = suggest(dated, 'fantastic four').items
+    expect(first).toMatchObject({ type: 'set', entry: { name: 'Fantastic Four (2025)' } })
   })
 
   test('leaves out comics from another month', () => {
