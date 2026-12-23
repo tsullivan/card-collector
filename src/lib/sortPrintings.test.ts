@@ -19,6 +19,12 @@ describe('sorting printings', () => {
     expect(names('price')).toEqual(['Alpha', 'Bravo', 'Charlie'])
     expect(names('price-low')).toEqual(['Bravo', 'Alpha', 'Charlie'])
   })
+  test('by name, numbers in a name go in number order', () => {
+    const issues = ['10', '2', '1'].map((n) => printing('ac', n, `Action Comics #${n}`))
+    const sorted = (sort: 'name' | 'name-desc') => sortPrintings(issues, sort).map((p) => p.num)
+    expect(sorted('name')).toEqual(['1', '2', '10'])
+    expect(sorted('name-desc')).toEqual(['10', '2', '1'])
+  })
   test('by type, in the game’s order', () => {
     expect(names('type')).toEqual(['Bravo', 'Alpha', 'Charlie'])
   })

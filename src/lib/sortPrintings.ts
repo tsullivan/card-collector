@@ -1,6 +1,7 @@
 /** The orders Search can list printings in: one card's, or a whole set's. */
 import { game } from '../games/current.ts'
 import { defaultFinish, priceFor } from './cards.ts'
+import { compareNames } from './data/lookup.ts'
 import type { Printing } from './data/types.ts'
 import { readPref } from './prefs.ts'
 import { typeGroupOf, typeRank } from './sortOwned.ts'
@@ -52,9 +53,9 @@ export function sortPrintings(printings: Printing[], sort: PrintingSortId): Prin
     case 'best':
       return printings
     case 'name':
-      return [...printings].sort((a, b) => text(a.name, b.name))
+      return [...printings].sort((a, b) => compareNames(a.name, b.name))
     case 'name-desc':
-      return [...printings].sort((a, b) => text(b.name, a.name))
+      return [...printings].sort((a, b) => compareNames(b.name, a.name))
     case 'released':
       return [...printings].sort(byValue(released, true, text))
     case 'released-old':
