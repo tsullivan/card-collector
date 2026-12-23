@@ -17,6 +17,7 @@ import type { OwnedCard } from '../lib/owned.ts'
 import { CardDetails } from './CardDetails.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
+import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
 import { VariantFields } from './VariantFields.tsx'
@@ -63,8 +64,8 @@ function PrintingSummary({ printing, sets, saved }: {
   sets: SetMap | null
 }) {
   const set = sets?.get(printing.set)
-  const details = printing.faces ?? []
   const facts = printingFacts(printing)
+  const kind = kindOf(printing.kind)
   return (
     <>
       <PrintingImage printing={printing} setName={set?.name} priority="panel" />
@@ -73,38 +74,9 @@ function PrintingSummary({ printing, sets, saved }: {
       <p className="text-sm text-muted">
         {[set?.name ?? printing.set, codeAndNumber(printing.set, printing.num)].join(' · ')}
       </p>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {kindOf(printing.kind).marked && (
-          <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-            {kindOf(printing.kind).label}
-          </span>
-        )}
-        {variantBadges(printing).map((badge) => (
-          <span key={badge} className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">
-            {badge}
-          </span>
-        ))}
-      </div>
-      {details.map((face, i) => (
-        <div key={i} className="mt-2 text-sm">
-          {face.typeLine && <p>{face.typeLine}</p>}
-          <p className="font-medium">
-            {details.length > 1 && `${face.name}: `}
-            {[face.stats, face.colors].filter(Boolean).join(' · ')}
-          </p>
-          {face.text && (
-            <p className="whitespace-pre-line text-muted">{face.text}</p>
-          )}
-        </div>
-      ))}
-      <dl aria-label="Printing details" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {[...facts.printing, ...facts.source].map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Badges kind={kind.marked ? kind.label : undefined} badges={variantBadges(printing)} />
+      <CardFaces faces={printing.faces} className="mt-2" />
+      <DetailList label="Printing details" rows={[...facts.printing, ...facts.source]} className="mt-3 gap-y-0.5" />
       <CardDetails cardId={printing.id} saved={saved} />
     </>
   )
@@ -183,14 +155,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
       ) : (
         <RowSummary card={card} />
       )}
-      <dl aria-label="In this deck" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="font-medium break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <DetailList label="In this deck" rows={rows} className="mt-3 gap-y-0.5" valueClassName="font-medium" />
       {props.search && <SearchLink card={card} search={props.search} />}
       <p className="mt-3 text-center text-sm text-muted">
         Select cards, then Transfer to move them.{' '}

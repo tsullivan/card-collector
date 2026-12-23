@@ -6,6 +6,7 @@ import type { Printing } from '../lib/data/types.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
+import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { Modal } from './Modal.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
 
@@ -28,14 +29,7 @@ function Rows({
   return (
     <section>
       <h3 className="font-semibold">{title}</h3>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <DetailList rows={rows} className="mt-1 gap-y-0.5" />
       {children}
     </section>
   )
@@ -66,7 +60,6 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
 
   const close = () => dialogRef.current?.close()
 
-  const faces = printing?.faces ?? []
   const badges = printing ? variantBadges(printing) : []
   const images = printing?.images.length
     ? printing.images.map((i) => i.large)
@@ -114,16 +107,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
             <h2 id={titleId} className="text-lg font-bold">
               {payload.name}
             </h2>
-            <div className="mt-0.5 flex flex-wrap gap-1">
-              <span className="rounded bg-amber-200 px-1.5 text-xs font-semibold text-amber-950">
-                {payload.kind}
-              </span>
-              {badges.map((badge) => (
-                <span key={badge} className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">
-                  {badge}
-                </span>
-              ))}
-            </div>
+            <Badges kind={payload.kind} badges={badges} />
           </div>
           <button
             type="button"
@@ -139,16 +123,7 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
             <Images urls={images} name={payload.name} />
           </div>
           <div className="flex flex-col gap-4">
-            {faces.map((face, i) => (
-              <section key={i}>
-                <h3 className="font-semibold">{face.name}</h3>
-                <p className="text-sm">{face.typeLine}</p>
-                <p className="text-sm font-medium">
-                  {[face.stats, face.colors].filter(Boolean).join(' · ')}
-                </p>
-                {face.text && <p className="mt-1 text-sm whitespace-pre-line">{face.text}</p>}
-              </section>
-            ))}
+            <CardFaces faces={printing?.faces} />
             <Rows title="Your entry" rows={entryRows} />
             <Rows title="Printing" rows={printingRows} />
             {!printing && (
