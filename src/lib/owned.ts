@@ -3,7 +3,7 @@ import { game } from '../games/current.ts'
 import { finishLabel } from './cards.ts'
 import { setCode } from './codes.ts'
 import type { CardData } from './data/load.ts'
-import { compareNumbers, findById } from './data/lookup.ts'
+import { compareNames, compareNumbers, findById } from './data/lookup.ts'
 import { namesOf } from './data/kinds.ts'
 import { normalize } from './data/rank.ts'
 import { preferredSetFor } from './data/sets.ts'
@@ -23,7 +23,7 @@ export interface OwnedCard extends DeckRow {
 /** By name, then set and collector number, then the row's order. */
 function compareOwned(a: OwnedCard, b: OwnedCard): number {
   return (
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+    compareNames(a.name, b.name) ||
     a.set.localeCompare(b.set) ||
     compareNumbers(a.collectorNumber, b.collectorNumber) ||
     a.row - b.row
