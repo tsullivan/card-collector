@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { prepareCardData } from '../../lib/data/load.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
 import type { Printing } from '../../lib/data/types.ts'
-import { ownedCards, filterOwned } from '../../lib/owned.ts'
+import { ownedCards, filterOwned, searchForSet } from '../../lib/owned.ts'
 import { parseQuantity, withQuantity } from '../../lib/parseQuery.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
@@ -228,6 +228,13 @@ describe('barcode in the search box', () => {
   test('a quantity before a name that starts with a number is read back', () => {
     expect(withQuantity(2, 'batman')).toBe('2 batman')
     expect(parseQuantity(withQuantity(2, '52 (2006)'))).toEqual({ qty: 2, text: '52 (2006)' })
+  })
+
+  test('a series named with a number is searched for by its whole name', () => {
+    const sets = new Map([['s52', { code: 's52', name: '52 (2006)', type: 'series' }]])
+    const { query, pick } = searchForSet({ ...ff2, set: 's52' }, sets)!
+    expect(pick).toBe('set|s52')
+    expect(parseQuantity(query)).toEqual({ qty: 1, text: '52 (2006)' })
   })
 
   test('the leading digit of a barcode is no quantity', () => {

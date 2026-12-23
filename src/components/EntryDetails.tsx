@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
 import { finishLabel, variantBadges } from '../lib/cards.ts'
 import { setCode } from '../lib/codes.ts'
+import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
@@ -11,11 +12,16 @@ import { CardDetails } from './CardDetails.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { Modal } from './Modal.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
+import { SearchLinks } from './SearchLinks.tsx'
+import type { SearchTo } from './SearchLinks.tsx'
 
 interface Props {
   entry: Entry
   /** From the loaded card data. Null if it isn't loaded or no longer has this printing. */
   printing: Printing | null
+  sets: SetMap | null
+  /** Links to search for the card and its set. */
+  search: SearchTo
   onClose: () => void
 }
 
@@ -55,7 +61,7 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
 }
 
 /** Everything readable about one entry, in a modal dialog. */
-export function EntryDetails({ entry, printing, onClose }: Props) {
+export function EntryDetails({ entry, printing, sets, search, onClose }: Props) {
   const { payload, createdAt, error, status } = entry.item
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -129,7 +135,20 @@ export function EntryDetails({ entry, printing, onClose }: Props) {
           <div className="flex flex-col gap-4">
             <CardFaces faces={printing?.faces} />
             <Rows title="Your entry" rows={entryRows} />
-            <Rows title="Printing" rows={printingRows} />
+            <Rows title="Printing" rows={printingRows}>
+              <SearchLinks
+                card={{ printing, name: payload.name, quantity: payload.quantity }}
+                sets={sets}
+                search={{
+                  href: search.href,
+                  // The dialog is in the way of the search, so it closes first.
+                  onOpen: (target) => {
+                    close()
+                    search.onOpen(target)
+                  },
+                }}
+              />
+            </Rows>
             {!printing && (
               <p className="text-sm text-muted">
                 This printing isn’t in the loaded card data, so only the details saved with the

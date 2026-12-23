@@ -196,11 +196,12 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
   - Click a card, or move to it with the keyboard, to show it and its sheet row in the side panel.
     The panel can't change anything. No card is picked when the list opens. The card stays picked when
     you clear the filter, and the list scrolls to it.
-  - **Search for …**, under the card's details, goes to Search with the card's set and number typed
-    in (the link reads `Search for SLD 2587`), as if you'd then pressed Enter: the card's printings
-    are open with that one active in the side panel, ready to add. A card the card data lacks is
-    searched by name, which Search lists but doesn't open. Back returns to the deck. It's also a plain
-    link, so ⌘/Ctrl-click or a middle click opens the same view in a new tab.
+  - **Search for printings**, under the card's details, goes to Search with the card's set and number
+    typed in, such as `SLD 2587`, as if you'd then pressed Enter: the card's printings are open with
+    that one active in the side panel, ready to add. A card the card data lacks is searched by name,
+    which Search lists but doesn't open. **Search for set** opens the card's whole set instead. Back
+    returns to the deck. They're also plain links, so ⌘/Ctrl-click or a middle click opens the same
+    view in a new tab. Search's side panel has the set link, and a recent entry's details have both.
   - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep
     their checkbox showing.
   - With the keyboard, Tab past the list's buttons, then Tab and Shift+Tab go through the cards one

@@ -28,7 +28,7 @@ const show = () => {
     item: { id: '1', createdAt: 0, status: 'saved', payload: payload({ set: 's500', setName: 'Vampirella (2017)' }) },
   } as unknown as Entry
   render(
-    <EntryDetails entry={entry} printing={null} onClose={() => {}} />,
+    <EntryDetails entry={entry} printing={null} sets={null} search={{ href: () => '#', onOpen: () => {} }} onClose={() => {}} />,
   )
 }
 

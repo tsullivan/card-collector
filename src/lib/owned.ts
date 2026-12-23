@@ -1,13 +1,15 @@
 /** The cards in a deck, as Trade shows them. */
 import { game } from '../games/current.ts'
 import { finishLabel } from './cards.ts'
+import { setCode } from './codes.ts'
 import type { CardData } from './data/load.ts'
 import { compareNumbers, findById } from './data/lookup.ts'
 import { namesOf } from './data/kinds.ts'
 import { normalize } from './data/rank.ts'
+import { preferredSetFor } from './data/sets.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
-import { withQuantity } from './parseQuery.ts'
+import { parseQuantity, withQuantity } from './parseQuery.ts'
 import type { DeckRow } from './sheets/transport.ts'
 import { filterTerms, printingMatches } from './suggestions.ts'
 
@@ -49,8 +51,11 @@ export interface CardSearch {
   pick: string | null
 }
 
+/** What a search needs to know of a card. */
+export type SearchableCard = Pick<OwnedCard, 'printing' | 'name' | 'quantity'>
+
 /** Words for the search box, with the number held in front when it's more than one, as "2 NCC 205". */
-const withCopies = (card: OwnedCard, words: string) => (card.quantity > 1 ? withQuantity(card.quantity, words) : words)
+const withCopies = (card: SearchableCard, words: string) => (card.quantity > 1 ? withQuantity(card.quantity, words) : words)
 
 /**
  * How to search for a card: its own printing, by set and number ("SLD 2587"), opened at once, so
@@ -58,7 +63,7 @@ const withCopies = (card: OwnedCard, words: string) => (card.quantity > 1 ? with
  * for the name. A row the card data lacks, or a set or number the search box can't read, is
  * searched by name, which Search lists but doesn't open.
  */
-export function searchFor(card: OwnedCard): CardSearch {
+export function searchFor(card: SearchableCard): CardSearch {
   const { printing } = card
   if (printing) {
     const query = `${printing.set.toUpperCase()} ${printing.num}`
@@ -69,6 +74,19 @@ export function searchFor(card: OwnedCard): CardSearch {
   }
   // The name Search lists it under: a token's first face, otherwise its full name.
   return { query: withCopies(card, (printing && namesOf(printing)[0]) || card.name), pick: null }
+}
+
+/**
+ * How to search for the set a card is in: the set's code, or its name where codes mean nothing to
+ * read (a comic's series), with the set's grid opened at once. A token goes to its parent set, whose
+ * grid holds it. Null when the card data lacks its set.
+ */
+export function searchForSet(printing: Printing, sets: SetMap): CardSearch | null {
+  const code = preferredSetFor(printing, sets)
+  const words = setCode(code) || sets.get(code)?.name
+  if (!words) return null
+  // A name such as "52 (2006)" would be read as a quantity and a name, so it gets a quantity of one.
+  return { query: parseQuantity(words).qty === null ? words : withQuantity(1, words), pick: `set|${code}` }
 }
 
 /**

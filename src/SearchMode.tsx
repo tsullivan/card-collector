@@ -9,6 +9,7 @@ import { EntryPanel } from './components/EntryPanel.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
 import { RecentEntries } from './components/RecentEntries.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
+import type { SearchTo } from './components/SearchLinks.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useNameSearch } from './hooks/useNameSearch.ts'
@@ -29,6 +30,7 @@ import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
 import { buildPayload } from './lib/entryPayload.ts'
 import type { EntrySettings } from './lib/entryPayload.ts'
+import { searchForSet } from './lib/owned.ts'
 import { parseQuantity, withQuantity } from './lib/parseQuery.ts'
 import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
@@ -38,6 +40,7 @@ import { savedPrintingSort, sortPrintings } from './lib/sortPrintings.ts'
 import type { PrintingSortId } from './lib/sortPrintings.ts'
 import { filterPrintings, firstPrinting, sortedPrintings, suggestionByKey } from './lib/suggestions.ts'
 import type { Suggestion } from './lib/suggestions.ts'
+import { NO_TERMS, searchUrl } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
 
 interface GridStage {
@@ -217,6 +220,30 @@ export function SearchMode({
     setGrid(gridFor(suggestion, suggestion.type === 'set' ? '' : suggestion.filter))
   }
 
+  /** Shows a search from Back, Forward or a link, in place of the one here. */
+  const showSearch = (terms: Terms) => {
+    const typed = parseQuantity(terms.q)
+    setText(typed.text)
+    setQty(typed.qty)
+    setActive(0)
+    setFinishChoice(null)
+    setLanguageChoice(null)
+    setGrid(null)
+    setPending(pendingFor(terms))
+    if (!terms.pick) wantSearchFocus.current = true
+    onMessage('')
+  }
+  useLayoutEffect(() => {
+    restoreRef.current = showSearch
+  })
+
+  const searchTo: SearchTo = {
+    href: (search) => searchUrl(deck, search),
+    onOpen: ({ query, pick }) => showSearch({ ...NO_TERMS, q: query, pick }),
+  }
+  // Nowhere to go when that set is what's open.
+  const setOpen = !!data && !!printing && !!grid && searchForSet(printing, data.sets)?.pick === grid.key
+
   if (pending && data && pending.tried !== data) {
     const suggestion = suggestionByKey(data, pending.pick)
     if (suggestion) {
@@ -234,21 +261,6 @@ export function SearchMode({
   useEffect(() => {
     onTerms({ q: qty === null ? text : withQuantity(qty, text), pick, filter: filterText, card: null })
   }, [text, qty, pick, filterText, onTerms])
-
-  useLayoutEffect(() => {
-    restoreRef.current = (terms: Terms) => {
-      const typed = parseQuantity(terms.q)
-      setText(typed.text)
-      setQty(typed.qty)
-      setActive(0)
-      setFinishChoice(null)
-      setLanguageChoice(null)
-      setGrid(null)
-      setPending(pendingFor(terms))
-      if (!terms.pick) wantSearchFocus.current = true
-      onMessage('')
-    }
-  })
 
   /** Queues an entry, however it was made. False if it couldn't be stored. */
   const enqueue = (payload: EntryPayload, source: Printing | null): boolean => {
@@ -425,6 +437,7 @@ export function SearchMode({
               }}
               onAdd={add}
               onBack={focusTyping}
+              search={setOpen ? undefined : searchTo}
             />
             <RecentEntries
               items={queueState.items}
@@ -443,6 +456,8 @@ export function SearchMode({
           key={detailsEntry.item.id}
           entry={detailsEntry}
           printing={printingOf(detailsEntry.item.payload)}
+          sets={data?.sets ?? null}
+          search={searchTo}
           onClose={() => setDetailsId(null)}
         />
       )}
