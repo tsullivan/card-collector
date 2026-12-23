@@ -140,6 +140,9 @@ type Rows = Record<string, string | number | null>[]
 /**
  * The issue's details, or null if GCD has no such issue. GCD keeps credits and characters in tables
  * of their own, and older entries only in the story's text, so both are read.
+ *
+ * A credit's `creator_id` and a story's `character_id` are ids of a name, in the `_name_detail`
+ * tables, and not of the creator or character: joined to those, they give someone else.
  */
 export function readDetails(db: Db, id: number): IssueDetails | null {
   const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))
@@ -157,12 +160,13 @@ export function readDetails(db: Db, id: number): IssueDetails | null {
     `select c.story_id, t.name as type, coalesce(nullif(gc.gcd_official_name, ''), c.credit_name) as name
        from gcd_story_credit c
        join gcd_credit_type t on t.id = c.credit_type_id
-       left join gcd_creator gc on gc.id = c.creator_id
+       left join gcd_creator_name_detail nd on nd.id = c.creator_id
+       left join gcd_creator gc on gc.id = nd.creator_id
       where c.deleted = 0 and c.story_id in (select id from gcd_story where issue_id = ? and deleted = 0)`,
   )
   const characters = ask(
     `select sc.story_id, ch.name
-       from gcd_story_character sc join gcd_character ch on ch.id = sc.character_id
+       from gcd_story_character sc join gcd_character_name_detail ch on ch.id = sc.character_id
       where sc.deleted = 0 and sc.story_id in (select id from gcd_story where issue_id = ? and deleted = 0)
       order by sc.id`,
   )
@@ -176,7 +180,8 @@ export function readDetails(db: Db, id: number): IssueDetails | null {
     `select c.credit_type_id, t.name as type, coalesce(nullif(gc.gcd_official_name, ''), c.credit_name) as name
        from gcd_issue_credit c
        join gcd_credit_type t on t.id = c.credit_type_id
-       left join gcd_creator gc on gc.id = c.creator_id
+       left join gcd_creator_name_detail nd on nd.id = c.creator_id
+       left join gcd_creator gc on gc.id = nd.creator_id
       where c.deleted = 0 and c.issue_id = ?`,
   )
 
