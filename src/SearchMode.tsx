@@ -29,7 +29,7 @@ import { preferredSetFor } from './lib/data/sets.ts'
 import type { Finish, Printing } from './lib/data/types.ts'
 import { buildPayload } from './lib/entryPayload.ts'
 import type { EntrySettings } from './lib/entryPayload.ts'
-import { parseQuantity } from './lib/parseQuery.ts'
+import { parseQuantity, withQuantity } from './lib/parseQuery.ts'
 import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
@@ -232,7 +232,7 @@ export function SearchMode({
   const pick = grid?.key ?? pending?.pick ?? null
   const filterText = grid?.filter ?? pending?.filter ?? ''
   useEffect(() => {
-    onTerms({ q: qty === null ? text : `${qty} ${text}`, pick, filter: filterText, card: null })
+    onTerms({ q: qty === null ? text : withQuantity(qty, text), pick, filter: filterText, card: null })
   }, [text, qty, pick, filterText, onTerms])
 
   useLayoutEffect(() => {

@@ -7,6 +7,7 @@ import { namesOf } from './data/kinds.ts'
 import { normalize } from './data/rank.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
+import { withQuantity } from './parseQuery.ts'
 import type { DeckRow } from './sheets/transport.ts'
 import { filterTerms, printingMatches } from './suggestions.ts'
 
@@ -49,7 +50,7 @@ export interface CardSearch {
 }
 
 /** Words for the search box, with the number held in front when it's more than one, as "2 NCC 205". */
-const withQuantity = (card: OwnedCard, words: string) => (card.quantity > 1 ? `${card.quantity} ${words}` : words)
+const withCopies = (card: OwnedCard, words: string) => (card.quantity > 1 ? withQuantity(card.quantity, words) : words)
 
 /**
  * How to search for a card: its own printing, by set and number ("SLD 2587"), opened at once, so
@@ -63,11 +64,11 @@ export function searchFor(card: OwnedCard): CardSearch {
     const query = `${printing.set.toUpperCase()} ${printing.num}`
     const parsed = game.parseSetNumber(query)
     if (parsed && parsed.set.toLowerCase() === printing.set && parsed.num === printing.num) {
-      return { query: withQuantity(card, query), pick: `id|${printing.id}` }
+      return { query: withCopies(card, query), pick: `id|${printing.id}` }
     }
   }
   // The name Search lists it under: a token's first face, otherwise its full name.
-  return { query: withQuantity(card, (printing && namesOf(printing)[0]) || card.name), pick: null }
+  return { query: withCopies(card, (printing && namesOf(printing)[0]) || card.name), pick: null }
 }
 
 /**

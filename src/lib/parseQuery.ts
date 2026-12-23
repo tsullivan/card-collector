@@ -26,6 +26,15 @@ export function parseQuantity(input: string): { qty: number | null; text: string
   return { qty: Number(match[1]), text: input.slice(match[0].length) }
 }
 
+/**
+ * A quantity in front of the words, so `parseQuantity` reads both back: "2 NCC 205", or "2x 52
+ * (2006)" where the words' own number would make the "2" part of the name.
+ */
+export function withQuantity(qty: number, text: string): string {
+  const plain = `${qty} ${text}`
+  return parseQuantity(plain).qty === qty ? plain : `${qty}x ${text}`
+}
+
 export function parseQuery(input: string): ParsedQuery {
   const { qty, text } = parseQuantity(input)
   return { qty, text, lookup: game.parseSetNumber(text) }

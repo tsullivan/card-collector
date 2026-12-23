@@ -5,7 +5,7 @@ import { prepareCardData } from '../../lib/data/load.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
 import type { Printing } from '../../lib/data/types.ts'
 import { ownedCards, filterOwned } from '../../lib/owned.ts'
-import { parseQuantity } from '../../lib/parseQuery.ts'
+import { parseQuantity, withQuantity } from '../../lib/parseQuery.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
 import { comic } from './fixtures.ts'
@@ -223,6 +223,11 @@ describe('barcode in the search box', () => {
     expect(suggest(coded, '7 61941 34172 9 001').items.map((s) => s.key)).toEqual(['id|1', 'id|2'])
     expect(suggest(coded, '7 61941 34172 9').items.map((s) => s.key)).toEqual(['set|s500'])
     expect(suggest(coded, '111111111111').items).toEqual([])
+  })
+
+  test('a quantity before a name that starts with a number is read back', () => {
+    expect(withQuantity(2, 'batman')).toBe('2 batman')
+    expect(parseQuantity(withQuantity(2, '52 (2006)'))).toEqual({ qty: 2, text: '52 (2006)' })
   })
 
   test('the leading digit of a barcode is no quantity', () => {
