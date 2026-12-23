@@ -11,6 +11,11 @@ export function compareNumbers(a: string, b: string): number {
   return natural.compare(a, b)
 }
 
+/** By name, with any numbers in it in order: "#2" comes before "#10". */
+export function compareNames(a: string, b: string): number {
+  return natural.compare(a, b)
+}
+
 /** Newest first; then set code; then collector number in natural order. */
 export function comparePrintings(a: Printing, b: Printing): number {
   if (a.released !== b.released) return a.released < b.released ? 1 : -1

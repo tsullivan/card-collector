@@ -37,6 +37,11 @@ describe('owned cards', () => {
     expect(cardCount(cards)).toBe(10)
   })
 
+  test('numbers in a name go in number order', () => {
+    const issues = ['10', '2', '1'].map((n, i) => deckRow({ row: i + 2, name: `Action Comics #${n}` }))
+    expect(ownedCards(issues, data).map((c) => c.name)).toEqual(['Action Comics #1', 'Action Comics #2', 'Action Comics #10'])
+  })
+
   describe('searching for a card', () => {
     const cardNamed = (name: string, set: string) =>
       ownedCards(rows, data).find((c) => c.name === name && c.set === set)!
