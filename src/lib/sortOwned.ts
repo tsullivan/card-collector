@@ -31,16 +31,9 @@ export function typeGroupOf(card: Typed): string {
   return game.typeGroup?.(card) || card.kind || 'Other'
 }
 
-/** Where a group comes: the game's order, then any other group by name, then "Other". */
-export function typeRank(label: string): number {
-  const at = game.typeGroups?.indexOf(label) ?? -1
-  if (at >= 0) return at
-  return label === 'Other' ? Number.MAX_SAFE_INTEGER : (game.typeGroups?.length ?? 0)
-}
-
 /** The order of two groups' headings. */
 export function compareGroups(a: string, b: string): number {
-  return typeRank(a) - typeRank(b) || (game.compareTypeGroups?.(a, b) ?? a.localeCompare(b))
+  return Number(a === 'Other') - Number(b === 'Other') || (game.compareTypeGroups?.(a, b) ?? a.localeCompare(b))
 }
 
 const priceOf = (card: OwnedCard): number | null => {

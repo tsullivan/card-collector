@@ -60,9 +60,22 @@ describe('sorting a deck', () => {
     expect(names('price-low')).toEqual(['Goblin', 'Forest', 'Kor Skyfisher', 'Lightning Bolt', 'Ornithopter', 'Ajani Goldmane', 'Mystery'])
   })
 
-  test('by type groups in the game’s order, by name inside a group', () => {
-    expect(names('type')).toEqual(['Kor Skyfisher', 'Ornithopter', 'Ajani Goldmane', 'Lightning Bolt', 'Forest', 'Goblin', 'Mystery'])
-    expect(owned.map(typeGroupOf).sort()).toEqual(['Creature', 'Creature', 'Instant', 'Land', 'Other', 'Planeswalker', 'Token'])
+  test('by type groups by set name and code, sets in name order, by name inside one', () => {
+    const bySet = ownedCards(
+      [
+        row(2, 'Lightning Bolt', 'm10-146'),
+        row(3, 'Kor Skyfisher', 'm10-8', { set: 'zen', setName: 'Zendikar' }),
+        row(4, 'Ajani Goldmane', 'm10-9'),
+        row(5, 'Mystery', 'gone', { set: 'xyz', setName: '', collectorNumber: '1' }),
+      ],
+      data,
+    )
+    expect(sortOwned(bySet, 'type').map((c) => [typeGroupOf(c), c.name])).toEqual([
+      ['Magic 2010 · M10', 'Ajani Goldmane'],
+      ['Magic 2010 · M10', 'Lightning Bolt'],
+      ['Zendikar · ZEN', 'Kor Skyfisher'],
+      ['Other', 'Mystery'],
+    ])
   })
 
   test('never changes the list it is given', () => {

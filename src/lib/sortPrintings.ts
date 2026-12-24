@@ -29,7 +29,7 @@ export function savedPrintingSort(): PrintingSortId {
 }
 
 export const printingTypeGroup = (p: Printing, sets: SetMap): string =>
-  typeGroupOf({ kind: p.kind, printing: p, setName: sets.get(p.set)?.name })
+  typeGroupOf({ kind: p.kind, printing: p, set: p.set, setName: sets.get(p.set)?.name })
 
 const priceOf = (p: Printing): number | null => {
   const n = Number(priceFor(p, defaultFinish(p)))

@@ -186,9 +186,9 @@ describe('switching modes', () => {
 
 describe('sorting a deck', () => {
   const MIXED: DeckRow[] = [
-    deckRow({ row: 2, name: 'Shock', cardId: 'm10-50', collectorNumber: '50', priceUsd: '0.5', firstAdded: 100 }),
-    deckRow({ row: 3, name: 'Kor Skyfisher', cardId: 'm10-8', collectorNumber: '8', priceUsd: '0.25', firstAdded: 300 }),
-    deckRow({ row: 4, name: 'Ajani Goldmane', cardId: 'm10-9', collectorNumber: '9', priceUsd: '3', firstAdded: 200 }),
+    deckRow({ row: 2, name: 'Shock', setName: 'Gamma', cardId: 'm10-50', collectorNumber: '50', priceUsd: '0.5', firstAdded: 100 }),
+    deckRow({ row: 3, name: 'Kor Skyfisher', setName: 'Alpha', cardId: 'm10-8', collectorNumber: '8', priceUsd: '0.25', firstAdded: 300 }),
+    deckRow({ row: 4, name: 'Ajani Goldmane', setName: 'Beta', cardId: 'm10-9', collectorNumber: '9', priceUsd: '3', firstAdded: 200 }),
   ]
   const order = (t: ReturnType<typeof setup>) => t.tileNames().map((n) => n.replace(/^\d+× | \(.*$/g, ''))
 
@@ -204,19 +204,19 @@ describe('sorting a deck', () => {
     expect(storage.get('mtg-typeahead.sort')).toBe('added')
   })
 
-  test('by card type, with a heading for each group, and the arrow keys cross them', async () => {
+  test('by set name, with a heading for each group, and the arrow keys cross them', async () => {
     storage.set('mtg-typeahead.sort', 'type')
     const t = setup({ decks: { Collection: MIXED } })
     await t.loaded()
     expect(order(t)).toEqual(['Kor Skyfisher', 'Ajani Goldmane', 'Shock'])
     const list = screen.getByRole('listbox', { name: /^Cards in/ })
     expect(within(list).getAllByRole('button').map((h) => h.getAttribute('aria-label'))).toEqual([
-      'Creature, 1 rows', 'Planeswalker, 1 rows', 'Instant, 1 rows',
+      'Alpha · M10, 1 rows', 'Beta · M10, 1 rows', 'Gamma · M10, 1 rows',
     ])
     // A heading says how many of its cards are selected, once any are.
     await t.user.click(t.checkboxOf(t.tile(/Ajani/)))
     expect(within(list).getAllByRole('button').map((h) => h.getAttribute('aria-label'))).toEqual([
-      'Creature, 1 rows', 'Planeswalker, 1 rows, 1 selected', 'Instant, 1 rows',
+      'Alpha · M10, 1 rows', 'Beta · M10, 1 rows, 1 selected', 'Gamma · M10, 1 rows',
     ])
     expect(within(list).getByText('1 selected')).toBeTruthy()
     await t.user.click(t.filter())
@@ -227,11 +227,11 @@ describe('sorting a deck', () => {
   })
 })
 
-describe('collapsing a type group', () => {
+describe('collapsing a set’s group', () => {
   const ROWS: DeckRow[] = [
-    deckRow({ row: 2, name: 'Shock', cardId: 'm10-50', collectorNumber: '50' }),
-    deckRow({ row: 3, name: 'Kor Skyfisher', cardId: 'm10-8', collectorNumber: '8' }),
-    deckRow({ row: 4, name: 'Ajani Goldmane', cardId: 'm10-9', collectorNumber: '9' }),
+    deckRow({ row: 2, name: 'Shock', setName: 'Gamma', cardId: 'm10-50', collectorNumber: '50' }),
+    deckRow({ row: 3, name: 'Kor Skyfisher', setName: 'Alpha', cardId: 'm10-8', collectorNumber: '8' }),
+    deckRow({ row: 4, name: 'Ajani Goldmane', setName: 'Beta', cardId: 'm10-9', collectorNumber: '9' }),
   ]
 
   test('hides and shows a group’s cards, and the arrow keys skip hidden ones', async () => {
@@ -239,14 +239,14 @@ describe('collapsing a type group', () => {
     const t = setup({ decks: { Collection: ROWS } })
     await t.loaded()
     const heading = (name: RegExp) => within(screen.getByRole('listbox', { name: /^Cards in/ })).getByRole('button', { name })
-    await t.user.click(heading(/^Planeswalker/))
-    expect(heading(/^Planeswalker/).getAttribute('aria-expanded')).toBe('false')
+    await t.user.click(heading(/^Beta/))
+    expect(heading(/^Beta/).getAttribute('aria-expanded')).toBe('false')
     expect(t.tileNames().map((n) => n.replace(/^\d+× | \(.*$/g, ''))).toEqual(['Kor Skyfisher', 'Shock'])
     await t.user.click(t.filter())
     await t.user.keyboard('{ArrowDown}{ArrowDown}')
     expect(t.highlightedTiles()).toEqual([t.cardOf(t.tile(/Shock/))])
     // Enter on a heading toggles it, and doesn't check a card.
-    heading(/^Planeswalker/).focus()
+    heading(/^Beta/).focus()
     await t.user.keyboard('{Enter}')
     expect(t.tiles()).toHaveLength(3)
     expect(t.transferButton().disabled).toBe(true)

@@ -1,4 +1,6 @@
 /** Magic: The Gathering. */
+import { setCode } from '../../lib/codes.ts'
+import { compareNames } from '../../lib/data/lookup.ts'
 import type { Game } from '../game.ts'
 import { deckInfo } from './deckInfo.ts'
 import logoUrl from './logo.svg'
@@ -46,13 +48,12 @@ export const game: Game = {
   // The labels under a tile, such as "Showcase" or "Extended art".
   filterText: (printing) => printing.badges?.join(' ') ?? '',
   deckInfo,
-  typeGroups: ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Token', 'Other'],
+  // Cards group by set, such as "Magic 2015 · M15", not by card type. One without goes under "Other".
+  typeSortLabel: 'Set name',
   typeGroup(card) {
-    if (card.kind.toLowerCase() === 'token' || card.printing?.kind === 'token') return 'Token'
-    // The front face's type line, before its subtypes.
-    const types = (card.printing?.type ?? '').split(' // ')[0]!.split('—')[0]!.split(/\s+/)
-    return this.typeGroups!.find((group) => types.includes(group)) ?? 'Other'
+    return card.setName ? [card.setName, setCode(card.set ?? '')].filter(Boolean).join(' · ') : 'Other'
   },
+  compareTypeGroups: compareNames,
   text: {
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
