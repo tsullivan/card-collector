@@ -273,6 +273,17 @@ describe('cards and sets', () => {
     expect(filtered('')).toHaveLength(3)
   })
 
+  test('filters by the labels under a tile', () => {
+    const list = [
+      printing('m10', '1', 'x', { border: 'borderless' }),
+      printing('m10', '2', 'x', { effects: ['extendedart'] }),
+      printing('m10', '3', 'x'),
+    ]
+    const filtered = (q: string) => filterPrintings(list, q, setMap).map((p) => p.num)
+    expect(filtered('borderless')).toEqual(['1'])
+    expect(filtered('extended art')).toEqual(['2'])
+  })
+
   test('backoff doubles up to the cap, with jitter', () => {
     expect(backoffDelay(0, () => 1)).toBe(1000)
     expect(backoffDelay(3, () => 0)).toBe(4000)
