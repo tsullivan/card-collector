@@ -67,6 +67,10 @@ export function urlFor(view: View, href: string): string {
 export const searchUrl = (deck: string, { query, pick }: CardSearch): string =>
   urlFor({ ...NO_TERMS, mode: 'search', deck, q: query, pick }, window.location.href)
 
+/** The address of a deck in Trade with one of its cards active, for a link to it. */
+export const tradeUrl = (deck: string, card: string): string =>
+  urlFor({ ...NO_TERMS, mode: 'trade', deck, card }, window.location.href)
+
 /** Which spreadsheet an entry was made for. Its deck means nothing in another one. */
 interface EntryState {
   sheet: string

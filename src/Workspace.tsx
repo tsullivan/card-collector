@@ -206,6 +206,17 @@ export function Workspace({
     setStartTerms({ ...NO_TERMS, q: query, pick })
   }
 
+  /** From an entry in Search: its deck in Trade, with the card active. */
+  const tradeCard = (name: string, card: string) => {
+    // The list's own spelling of the deck's name.
+    const found = decks.decks.find((d) => sameDeck(d, name)) ?? name
+    setMode('trade')
+    writePref('mode', 'trade')
+    setMessage('')
+    if (found !== deck) decks.select(found)
+    setStartTerms({ ...NO_TERMS, card })
+  }
+
   const selectDeck = (deck: string) => {
     decks.select(deck)
     // Trade shows the deck afresh, without the last one's search.
@@ -312,6 +323,8 @@ export function Workspace({
           startTerms={startTerms}
           restoreRef={restoreRef}
           onTerms={showTerms}
+          decks={decks.decks}
+          onTradeCard={readDeck ? tradeCard : undefined}
           dialogOpen={newDeckOpen || newSheetOpen}
           onMessage={setMessage}
           onToggleHelp={() => setHelpOpen((o) => !o)}

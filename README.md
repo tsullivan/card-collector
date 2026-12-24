@@ -169,6 +169,9 @@ deck you chose for each sheet.
   cards outside Collection with their deck. Undo and **+1** use the entry's own sheet and deck.
 - Don't rename a deck tab while its entries are still saving. Those entries would create a new tab
   with the old name.
+- An entry's details, opened by its name, have **+1** and **Undo** beside the close button.
+- In an entry's details, the deck's name is a link to Trade, with that card picked. Back returns to
+  Search.
 
 ### Search and Trade
 

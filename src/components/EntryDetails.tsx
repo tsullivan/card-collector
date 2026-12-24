@@ -22,8 +22,16 @@ interface Props {
   sets: SetMap | null
   /** Links to search for the card and its set. */
   search: SearchTo
+  /** A link to the entry's card in its deck in Trade. Without it, the deck is only named. */
+  trade?: { href: string; onOpen: () => void }
+  /** As on the entry in Recent entries: "+1" asks before adding, over this dialog. */
+  onRepeat: () => void
+  onUndo: () => void
   onClose: () => void
 }
+
+const ACTION_CLASS =
+  'h-8 shrink-0 cursor-pointer rounded-md border border-slate-400 px-3 text-sm font-medium dark:border-slate-500'
 
 function Rows({
   title,
@@ -61,9 +69,10 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
 }
 
 /** Everything readable about one entry, in a modal dialog. */
-export function EntryDetails({ entry, printing, sets, search, onClose }: Props) {
+export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, onUndo, onClose }: Props) {
   const { payload, createdAt, error, status } = entry.item
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
 
   const close = () => dialogRef.current?.close()
@@ -74,7 +83,27 @@ export function EntryDetails({ entry, printing, sets, search, onClose }: Props) 
     : [payload.imageUrl].filter(Boolean)
 
   const entryRows: [string, ReactNode][] = [
-    ['Deck', payload.deck],
+    [
+      'Deck',
+      trade ? (
+        <a
+          className="font-medium underline"
+          href={trade.href}
+          onClick={(event) => {
+            // A new tab, window or download keeps the link's own address.
+            if (event.defaultPrevented || event.button !== 0) return
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            close()
+            trade.onOpen()
+          }}
+        >
+          {payload.deck}
+        </a>
+      ) : (
+        payload.deck
+      ),
+    ],
     ...(payload.sheetName ? [['Sheet', payload.sheetName] as [string, string]] : []),
     ['Quantity', payload.quantity],
     ['Finish', finishLabel(payload.finish)],
@@ -108,6 +137,8 @@ export function EntryDetails({ entry, printing, sets, search, onClose }: Props) 
     <Modal
       labelledBy={titleId}
       dialogRef={dialogRef}
+      // Not "+1" or "Undo", where a stray Enter would change the sheet.
+      initialFocus={closeRef}
       className="w-[min(48rem,calc(100vw-2rem))]"
       onClose={onClose}
     >
@@ -119,7 +150,37 @@ export function EntryDetails({ entry, printing, sets, search, onClose }: Props) 
             </h2>
             <Badges kind={payload.kind} badges={badges} />
           </div>
+          {entry.canRepeat && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`Add another ${payload.name}`}
+              title={`Add another ${payload.name}`}
+              className={ACTION_CLASS}
+              onClick={(e) => {
+                // A second click is left over from the double-click that opened this.
+                if (e.detail <= 1) onRepeat()
+              }}
+            >
+              +1
+            </button>
+          )}
+          {entry.canUndo && (
+            <button
+              type="button"
+              className={ACTION_CLASS}
+              onClick={(e) => {
+                if (e.detail > 1) return
+                onUndo()
+                // This button goes away, so focus needs somewhere to be.
+                closeRef.current?.focus()
+              }}
+            >
+              Undo
+            </button>
+          )}
           <button
+            ref={closeRef}
             type="button"
             aria-label="Close"
             className="size-8 shrink-0 cursor-pointer rounded-full border border-slate-400 dark:border-slate-500"

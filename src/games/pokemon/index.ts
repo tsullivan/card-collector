@@ -1,4 +1,5 @@
 /** The Pokémon Trading Card Game. */
+import { compareNames } from '../../lib/data/lookup.ts'
 import type { Game } from '../game.ts'
 import { deckInfo } from './deckInfo.ts'
 import logoUrl from './logo.svg'
@@ -37,11 +38,10 @@ export const game: Game = {
   // A version, such as "Cosmos Holo".
   filterText: (printing) => printing.details ?? '',
   deckInfo,
-  typeGroups: ['Pokémon', 'Trainer', 'Energy', 'Other'],
-  typeGroup(card) {
-    const supertype = (card.printing?.type ?? '').split(' — ')[0]!
-    return this.typeGroups!.includes(supertype) ? supertype : 'Other'
-  },
+  // Cards group by set, such as "Paldea Evolved", not by card type. One without goes under "Other".
+  typeSortLabel: 'Set name',
+  typeGroup: (card) => card.setName || 'Other',
+  compareTypeGroups: compareNames,
   text: {
     searchLabel: 'Search cards',
     searchPlaceholder: 'Name, set code, or both. Also mew 6, or 3x pikachu',

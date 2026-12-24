@@ -35,12 +35,13 @@ import { parseQuantity, withQuantity } from './lib/parseQuery.ts'
 import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
+import { sameDeck } from './lib/decks.ts'
 import type { EntryPayload } from './lib/sheets/transport.ts'
 import { savedPrintingSort, sortPrintings } from './lib/sortPrintings.ts'
 import type { PrintingSortId } from './lib/sortPrintings.ts'
 import { filterPrintings, firstPrinting, sortedPrintings, suggestionByKey } from './lib/suggestions.ts'
 import type { Suggestion } from './lib/suggestions.ts'
-import { NO_TERMS, searchUrl } from './lib/viewHistory.ts'
+import { NO_TERMS, searchUrl, tradeUrl } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
 
 interface GridStage {
@@ -88,6 +89,8 @@ export function SearchMode({
   startTerms,
   restoreRef,
   onTerms,
+  decks,
+  onTradeCard,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -107,6 +110,10 @@ export function SearchMode({
   restoreRef: RefObject<(terms: Terms) => void>
   /** Told where the search stands, for the address bar. */
   onTerms: (terms: Terms, replace?: boolean) => void
+  /** Every deck. */
+  decks: string[]
+  /** Goes to a deck in Trade with this card active. Without it, there's no Trade to go to. */
+  onTradeCard?: (deck: string, card: string) => void
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -240,6 +247,13 @@ export function SearchMode({
   const searchTo: SearchTo = {
     href: (search) => searchUrl(deck, search),
     onOpen: ({ query, pick }) => showSearch({ ...NO_TERMS, q: query, pick }),
+  }
+  /** Where an entry's deck link goes. None for another sheet's entry, or a deck that's gone. */
+  const tradeTo = (payload: EntryPayload) => {
+    if (!onTradeCard || payload.sheetId !== sheet.id || !decks.some((d) => sameDeck(d, payload.deck))) return undefined
+    // A deck row's Key, which is also its id in Trade.
+    const card = [payload.cardId, payload.finish, payload.condition, payload.language].join('|')
+    return { href: tradeUrl(payload.deck, card), onOpen: () => onTradeCard(payload.deck, card) }
   }
   // Nowhere to go when that set is what's open.
   const setOpen = !!data && !!printing && !!grid && searchForSet(printing, data.sets)?.pick === grid.key
@@ -458,6 +472,9 @@ export function SearchMode({
           printing={printingOf(detailsEntry.item.payload)}
           sets={data?.sets ?? null}
           search={searchTo}
+          trade={tradeTo(detailsEntry.item.payload)}
+          onRepeat={() => setRepeatId(detailsEntry.item.id)}
+          onUndo={() => undo(detailsEntry.item.id)}
           onClose={() => setDetailsId(null)}
         />
       )}

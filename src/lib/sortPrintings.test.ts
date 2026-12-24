@@ -25,11 +25,12 @@ describe('sorting printings', () => {
     expect(sorted('name')).toEqual(['1', '2', '10'])
     expect(sorted('name-desc')).toEqual(['10', '2', '1'])
   })
-  test('by type, in the game’s order', () => {
-    expect(names('type')).toEqual(['Bravo', 'Alpha', 'Charlie'])
-  })
-  test('by type keeps the order given inside a group', () => {
-    const lands = ['Swamp', 'Forest'].map((name, i) => printing('m10', String(i), name, { type: 'Land' }))
-    expect(sortPrintings(lands, 'type', new Map()).map((p) => p.name)).toEqual(['Swamp', 'Forest'])
+  test('by type, in set name order, then by name inside a set', () => {
+    const sets = new Map([
+      ['m10', { code: 'm10', name: 'Magic 2010', type: 'core' }],
+      ['ala', { code: 'ala', name: 'Shards of Alara', type: 'expansion' }],
+    ])
+    const list = [printing('ala', '1', 'Delta'), printing('m10', '2', 'Swamp'), printing('m10', '3', 'Forest')]
+    expect(sortPrintings(list, 'type', sets).map((p) => p.name)).toEqual(['Forest', 'Swamp', 'Delta'])
   })
 })
