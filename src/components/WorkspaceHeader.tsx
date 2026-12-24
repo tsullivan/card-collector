@@ -3,6 +3,7 @@ import type { Connection } from '../hooks/useConnection.ts'
 import type { SheetRef } from '../hooks/useSheets.ts'
 import { unsavedCount } from '../lib/sheets/queue.ts'
 import type { QueueState } from '../lib/sheets/queue.ts'
+import { game } from '../games/current.ts'
 import { DataStatus } from './DataStatus.tsx'
 import { DeckPicker } from './DeckPicker.tsx'
 import { HelpPopover } from './HelpPopover.tsx'
@@ -57,7 +58,11 @@ export function WorkspaceHeader(props: Props) {
     <header className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
       {props.leading && <div className="flex items-center gap-x-4 self-center">{props.leading}</div>}
       <Logo />
-      <DataStatus sourceUpdatedAt={props.sourceUpdatedAt} checkedAt={props.checkedAt} />
+      <DataStatus
+        sourceUpdatedAt={props.sourceUpdatedAt}
+        checkedAt={props.checkedAt}
+        manualDownload={game.manualDownload}
+      />
       <div className="ml-auto flex flex-wrap items-baseline gap-x-4 gap-y-1">
         {connection && <AccountStatus connection={connection} />}
         <DeckPicker

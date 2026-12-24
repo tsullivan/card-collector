@@ -17,10 +17,10 @@
  *
  * Node only. Must only use TypeScript syntax that Node can strip.
  */
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { findDatabase } from './database.ts'
 import { readDetails } from './details.ts'
 import type { IssueDetails } from './details.ts'
 import { createSearch } from './search.ts'
@@ -211,14 +211,6 @@ export function createCoverService(options: CoverOptions): (id: string) => Promi
   }
 }
 
-/** Where the GCD file is: `GCD_DATABASE`, or the newest `.db` in `~/comics-data/gcd`. */
-async function findDatabase(env: Record<string, string>): Promise<string | null> {
-  if (env.GCD_DATABASE) return env.GCD_DATABASE
-  const folder = join(homedir(), 'comics-data', 'gcd')
-  const newest = (await readdir(folder).catch(() => [] as string[])).filter((f) => f.endsWith('.db')).sort().at(-1)
-  return newest ? join(folder, newest) : null
-}
-
 export type SliceReply<T = Slice> = { status: 200; slice: T } | { status: 400 | 404 | 503; error: string }
 
 interface Opened {
@@ -226,16 +218,29 @@ interface Opened {
   db: Db
 }
 
-/** Opens the GCD file when first asked, so a server that never searches doesn't read it. */
+/**
+ * Opens the GCD file when first asked, so a server that never searches doesn't read it. Opens it
+ * again when there is a newer or changed one, so a download shows without a restart.
+ */
 export function createSliceService(env: Record<string, string>): {
   search(text: string): Promise<SliceReply>
   byCodes(codes: string[]): Promise<SliceReply>
   details(id: string): Promise<SliceReply<IssueDetails>>
 } {
   let opened: Promise<Opened | string> | null = null
-  const open = () =>
-    (opened ??= (async () => {
-      const file = await findDatabase(env)
+  let openedKey = ''
+  /** Each comic's details are read once. */
+  const known = new Map<number, IssueDetails>()
+  const open = async () => {
+    const file = await findDatabase(env)
+    const info = file ? await stat(file).catch(() => null) : null
+    const key = `${file} ${info?.mtimeMs} ${info?.size}`
+    if (key !== openedKey) {
+      openedKey = key
+      opened = null
+      known.clear()
+    }
+    return (opened ??= (async () => {
       if (!file) return 'No Grand Comics Database file. Download it from comics.org into ~/comics-data/gcd, or set GCD_DATABASE in .env.local.'
       try {
         const { DatabaseSync } = await import('node:sqlite')
@@ -245,6 +250,7 @@ export function createSliceService(env: Record<string, string>): {
         return `Could not open ${file} (${(error as Error).message}).`
       }
     })())
+  }
   const run = async <T>(ask: (opened: Opened) => T | null): Promise<SliceReply<T>> => {
     const got = await open()
     if (typeof got === 'string') {
@@ -255,15 +261,15 @@ export function createSliceService(env: Record<string, string>): {
     const answer = ask(got)
     return answer === null ? { status: 404, error: 'No such issue.' } : { status: 200, slice: answer }
   }
-  /** Each comic's details are read once. */
-  const known = new Map<number, IssueDetails>()
   return {
     search: (text) => (text.trim().length < 2 ? Promise.resolve({ status: 400, error: 'Give at least two letters.' }) : run((o) => o.search.search(text))),
     byCodes: (codes) => run((o) => o.search.byCodes(codes)),
-    details: (id) => {
-      if (!/^\d{1,9}$/.test(id)) return Promise.resolve({ status: 400, error: 'Give an issue number.' })
+    details: async (id) => {
+      if (!/^\d{1,9}$/.test(id)) return { status: 400, error: 'Give an issue number.' }
+      // First, as this forgets the details if there is a newer file.
+      await open()
       const cached = known.get(Number(id))
-      if (cached) return Promise.resolve({ status: 200, slice: cached })
+      if (cached) return { status: 200, slice: cached }
       return run((o) => {
         const details = readDetails(o.db, Number(id))
         if (details) known.set(Number(id), details)

@@ -5,12 +5,16 @@
  *
  * Must only use TypeScript syntax that Node can strip.
  */
+import { execFile } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
+import { parseEnv, promisify } from 'node:util'
+import { databaseDate, findDatabase, GCD_FOLDER } from '../src/games/comics/database.ts'
+import { meta as comics } from '../src/games/comics/meta.ts'
 import { GAME_IDS } from '../src/games/ids.ts'
 import type { CardSource, Net } from '../src/games/types.ts'
 import { SCHEMA_VERSION } from '../src/lib/data/types.ts'
@@ -274,6 +278,52 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
   return outcome
 }
 
+/** The series the comics index starts with. The page asks the helper for any others. */
+const STARTER_SERIES = ['192395', '225304', '239381']
+
+export interface ComicsOptions {
+  outDir: string
+  env: Record<string, string | undefined>
+  /** Where GCD files are kept. */
+  folder?: string
+  log?: (message: string) => void
+  warn?: (message: string) => void
+}
+
+/**
+ * Rebuilds the comics index, for the series it already has, from the newest GCD file on this Mac.
+ * GCD's download needs a person to sign in, so this can't fetch a newer file, and says so.
+ * Returns whether it rebuilt. The page works without an index, so a failure is only a warning.
+ */
+export async function refreshComics(options: ComicsOptions): Promise<boolean> {
+  const { outDir, env, folder = GCD_FOLDER, log = console.log, warn = console.warn } = options
+  const file = await findDatabase(env, folder)
+  if (!file) {
+    warn(`comics: No Grand Comics Database file. Download the SQLite one from ${comics.manualDownload!.url} and put its .db in ${folder}`)
+    return false
+  }
+  const old = await readJson<IndexFile>(join(outDir, 'index.json'))
+  const ids = old?.sets?.map((set) => set.code.replace(/^s/, '')) ?? []
+  const script = join(import.meta.dirname, 'comics-index.ts')
+  try {
+    const series = (ids.length ? ids : STARTER_SERIES).join(',')
+    const { stdout } = await promisify(execFile)(process.execPath, [script, '--series', series, '--out', outDir, file])
+    log(stdout.trim())
+    log(
+      `comics: Using GCD's file from ${localDate(await databaseDate(file))}. For newer comics, download one from ${comics.manualDownload!.url} into ${folder} and run this again.`,
+    )
+    return true
+  } catch (error) {
+    warn(`comics: Couldn't build the index from ${file}: ${(error as Error).message}`)
+    return false
+  }
+}
+
+/** What `.env.local` sets, as the app reads it. */
+async function localEnv(root: string): Promise<Record<string, string | undefined>> {
+  return parseEnv(await readFile(join(root, '.env.local'), 'utf8').catch(() => ''))
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(import.meta.dirname, '..')
   const asked = process.argv.slice(2)
@@ -285,7 +335,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const games = asked.length ? asked : GAME_IDS
   let failed = 0
   for (const game of games) {
-    // Comics have no download to build from yet: `scripts/comics-index.ts` makes their index from a GCD file.
+    if (game === 'comics') {
+      await refreshComics({ outDir: join(root, 'public', 'data', game), env: await localEnv(root) })
+      continue
+    }
     const module = (await import(`../src/games/${game}/source.ts`).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ERR_MODULE_NOT_FOUND') return null
       throw error
