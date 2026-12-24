@@ -11,6 +11,8 @@ export interface GameMeta {
   name: string
   /** Where cards and prices come from. Also names the sheet's ID and URL columns. */
   source: { name: string; url: string }
+  /** Set when a person must download the source's data, as `npm run data` can't: where from. */
+  manualDownload?: { url: string }
   /** The kinds of printing, the main one first. */
   kinds: readonly KindDef[]
 }

@@ -1,7 +1,7 @@
 /**
  * Writes the comics index, public/data/comics/index.json, from a Grand Comics Database SQLite file
  * (see https://www.comics.org/download/). Every issue, and every variant cover, of the chosen
- * series is a printing. Run it again after downloading a newer copy.
+ * series is a printing. `npm run data` runs it for the series the index already has.
  *
  *   node scripts/comics-index.ts [options] [path to the GCD .db file]
  *
@@ -24,6 +24,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
+import { databaseDate } from '../src/games/comics/database.ts'
 import { SCHEMA_VERSION } from '../src/lib/data/types.ts'
 import type { SetInfo } from '../src/lib/data/types.ts'
 import { ISSUE_SELECT, rawIssue } from '../src/games/comics/gcd.ts'
@@ -81,6 +82,7 @@ const query = db.prepare(`${ISSUE_SELECT}
 
 const sets = new Map<string, SetInfo>()
 const now = new Date().toISOString()
+const sourceUpdatedAt = (await databaseDate(file)).toISOString()
 await mkdir(out, { recursive: true })
 const path = join(out, 'index.json')
 // Written beside it and moved into place when whole, so a run that stops leaves the old index.
@@ -91,7 +93,7 @@ const write = (text: string) =>
 
 // The sets come first in the file, but they're only known once every issue is read, so the file
 // is written as printings, then sets, which the loader accepts in any key order.
-await write(`{"schemaVersion":${SCHEMA_VERSION},"builtAt":${JSON.stringify(now)},"sourceUpdatedAt":${JSON.stringify(now)},"printings":[`)
+await write(`{"schemaVersion":${SCHEMA_VERSION},"builtAt":${JSON.stringify(now)},"sourceUpdatedAt":${JSON.stringify(sourceUpdatedAt)},"printings":[`)
 let count = 0
 for (const r of query.iterate(...params) as Iterable<Row>) {
   const issue = rawIssue(r)

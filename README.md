@@ -29,7 +29,7 @@ sign-ins from the address you register. Until Google is set up (next section), t
 | Command | What it does |
 |---|---|
 | `npm run dev` | Refreshes card data if needed, then starts the app |
-| `npm run data` | Refreshes card data only. `npm run data -- pokemon` (or `mtg`) does one game |
+| `npm run data` | Refreshes card data only. `npm run data -- pokemon` (or `mtg`, `comics`) does one game |
 | `npm test` | Runs the tests. They never contact Scryfall or Google |
 | `npm run build` | Type-checks and bundles (see the warning below) |
 | `npm run preview` | Serves the built app, both games, at <http://localhost:5173>. Stop `npm run dev` first |
@@ -50,6 +50,13 @@ describes Magic; see [Pokémon](#pokémon) for the other.
 
 A running tab doesn't switch data, so reload after a refresh. The header warns you if the last
 successful check is more than 48 hours old.
+
+Comics are different: the Grand Comics Database (GCD) only gives its file to a person who signs in,
+so `npm run data` can't download it. To update comics, download the SQLite file from
+<https://www.comics.org/download/>, put its `.db` in `~/comics-data/gcd` (keep GCD's name, which
+starts with the date), run `npm run data`, and reload. The newest file there is used; the running
+app picks it up without a restart. The header shows the file's date, and warns when it is more than
+30 days old.
 
 The browser makes no requests to `api.scryfall.com`. Searching uses the local index; images come
 from Scryfall's file servers.
