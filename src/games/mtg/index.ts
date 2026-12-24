@@ -43,6 +43,8 @@ export const game: Game = {
     const info = sets.get(`t${code}`)
     return info?.type === 'token' && info.parent === code ? info.code : undefined
   },
+  // The labels under a tile, such as "Showcase" or "Extended art".
+  filterText: (printing) => printing.badges?.join(' ') ?? '',
   deckInfo,
   typeGroups: ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Token', 'Other'],
   typeGroup(card) {
@@ -55,8 +57,8 @@ export const game: Game = {
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
     emptyEntry: 'Search for a card or token to see what Enter will add.',
-    printingFilter: 'Filter: set, number, 1/1, red',
-    setFilter: 'Filter: name, number, 1/1',
+    printingFilter: 'Filter: set, number, 1/1, red, showcase',
+    setFilter: 'Filter: name, number, 1/1, showcase',
     deckFilter: 'Filter: name, type, set, foil',
     detailsLabel: 'Token details',
     rankLabel: 'EDHREC popularity rank',
