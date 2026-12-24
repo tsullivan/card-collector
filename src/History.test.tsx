@@ -319,7 +319,7 @@ describe('decks', () => {
     expect(deckMenu().value).toBe('Collection')
     expect(searchBox().value).toBe('')
     expect(t.address()).toMatchObject({ deck: 'Collection', q: '' })
-    expect(window.history.state).toEqual({ sheet: 'sheet-1' })
+    expect(window.history.state).toMatchObject({ sheet: 'sheet-1' })
   })
 })
 

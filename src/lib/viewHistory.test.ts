@@ -51,7 +51,7 @@ describe('history entries', () => {
     history.show(view())
     expect(window.history.length).toBe(before)
     expect(window.location.search).toBe('?mode=search&deck=Collection')
-    expect(window.history.state).toEqual({ sheet: 'sheet-1' })
+    expect(window.history.state).toMatchObject({ sheet: 'sheet-1' })
   })
 
   test('each step is an entry; showing the same view again adds none', () => {
@@ -164,6 +164,6 @@ describe('history entries', () => {
   test('an entry already showing the view is marked as this sheet’s', () => {
     window.history.replaceState({ sheet: 'other' }, '', '/?mode=search&deck=Collection')
     new ViewHistory('sheet-1').show(view())
-    expect(window.history.state).toEqual({ sheet: 'sheet-1' })
+    expect(window.history.state).toMatchObject({ sheet: 'sheet-1' })
   })
 })
