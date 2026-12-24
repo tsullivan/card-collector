@@ -315,7 +315,8 @@ export function printingMatches(p: Printing, term: string, sets: SetMap, byName 
   // Every printing in a set grid has the same set code, so it can't narrow anything.
   if (!byName && (p.set.startsWith(term) || parent?.startsWith(term))) return true
   const dated = game.matchesDate?.(p, term)
-  if (dated !== null && dated !== undefined) return dated
+  // A year can also be part of a label, such as "2022 Unnumbered".
+  if (dated !== null && dated !== undefined) return dated || (/^\d{4}$/.test(term) && !!game.filterText?.(p).includes(term))
   const num = p.num.toLowerCase()
   if (num.startsWith(term) || game.numberKey(num) === game.numberKey(term)) return true
   // "1/1" is power/toughness, not two words of a set name.

@@ -112,6 +112,16 @@ describe('searching with a date', () => {
   })
 })
 
+describe('a year in a variant’s name', () => {
+  test('is found by the grid filter, as well as the cover date', () => {
+    const variant = comic({ id: 9, keyDate: '2025-10-00', isVariant: true, variantName: '1975 Homage Cover' })
+    const ids = (filter: string) => filterPrintings([variant], filter, data.sets).map((p) => p.id)
+    expect(ids('1975')).toEqual([variant.id])
+    expect(ids('2025')).toEqual([variant.id])
+    expect(ids('1980')).toEqual([])
+  })
+})
+
 describe('picking a cover', () => {
   const jusko = comic({ id: 2808957, number: '7 (733)', isVariant: true, variantName: 'Joe Jusko Cover' })
   const young = comic({ id: 2808982, number: '7 (733)', isVariant: true, variantName: 'Skottie Young Cover' })
