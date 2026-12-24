@@ -22,6 +22,8 @@ interface Props {
   sets: SetMap | null
   /** Links to search for the card and its set. */
   search: SearchTo
+  /** A link to the entry's card in its deck in Trade. Without it, the deck is only named. */
+  trade?: { href: string; onOpen: () => void }
   onClose: () => void
 }
 
@@ -61,7 +63,7 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
 }
 
 /** Everything readable about one entry, in a modal dialog. */
-export function EntryDetails({ entry, printing, sets, search, onClose }: Props) {
+export function EntryDetails({ entry, printing, sets, search, trade, onClose }: Props) {
   const { payload, createdAt, error, status } = entry.item
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -74,7 +76,27 @@ export function EntryDetails({ entry, printing, sets, search, onClose }: Props) 
     : [payload.imageUrl].filter(Boolean)
 
   const entryRows: [string, ReactNode][] = [
-    ['Deck', payload.deck],
+    [
+      'Deck',
+      trade ? (
+        <a
+          className="font-medium underline"
+          href={trade.href}
+          onClick={(event) => {
+            // A new tab, window or download keeps the link's own address.
+            if (event.defaultPrevented || event.button !== 0) return
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            close()
+            trade.onOpen()
+          }}
+        >
+          {payload.deck}
+        </a>
+      ) : (
+        payload.deck
+      ),
+    ],
     ...(payload.sheetName ? [['Sheet', payload.sheetName] as [string, string]] : []),
     ['Quantity', payload.quantity],
     ['Finish', finishLabel(payload.finish)],

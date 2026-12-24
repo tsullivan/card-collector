@@ -293,6 +293,14 @@ export function TradeMode({
     if (id) reveal(id)
   })
 
+  // A card the mode started with, such as one from a link, is scrolled to once the deck is read.
+  const startCardRef = useRef(startTerms.card)
+  useEffect(() => {
+    if (state.status !== 'ok' || !startCardRef.current) return
+    reveal(startCardRef.current)
+    startCardRef.current = null
+  })
+
   const focusFilter = () => filterRef.current?.focus()
   useLayoutEffect(() => {
     focusTypingRef.current = focusFilter

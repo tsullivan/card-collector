@@ -391,6 +391,28 @@ describe('Trade', () => {
   })
 })
 
+describe('the deck link in an entry’s details', () => {
+  test('shows the card in Trade, and Back returns to Search', async () => {
+    const t = setup()
+    await t.user.type(searchBox(), 'm10 50{Enter}')
+    await t.user.keyboard('{Enter}')
+    await t.user.click(await within(screen.getByRole('region', { name: 'Recent entries' })).findByRole('button', { name: 'Shock' }))
+    const link = within(screen.getByRole('dialog')).getByRole('link', { name: 'Collection' })
+    expect(readView(new URL(link.getAttribute('href')!, window.location.href).search)).toMatchObject({ mode: 'trade', deck: 'Collection' })
+    const before = t.entries()
+
+    await t.user.click(link)
+    await deckLoaded()
+    expect(highlightedCards()).toEqual([expect.stringContaining('Shock')])
+    expect(t.address()).toMatchObject({ mode: 'trade', deck: 'Collection' })
+    expect(t.entries()).toBe(before + 1)
+
+    await go(-1)
+    expect(t.address().mode).toBe('search')
+    expect(searchBox()).toBeTruthy()
+  })
+})
+
 describe('the set link in Search’s panel', () => {
   const setLink = () => screen.queryByRole('link', { name: 'Search for set' })
 
