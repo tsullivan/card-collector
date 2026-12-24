@@ -57,6 +57,22 @@ describe('set and number', () => {
   })
 })
 
+describe('grid filter', () => {
+  const unnumbered = printing(7, 'Metal Energy (2022 Unnumbered)', { 'Card Type': 'Basic Energy' })
+  const cosmos = printing(8, 'Metal Energy (Cosmos Holo)', { 'Card Type': 'Basic Energy' })
+  const all = [{ ...unnumbered, released: '' }, { ...cosmos, released: '2023-03-31' }]
+  const ids = (filter: string) => filterPrintings(all, filter, data.sets).map((p) => p.id)
+
+  test('finds a year in the release date or the version', () => {
+    expect(ids('2022')).toEqual(['7'])
+    expect(ids('2023')).toEqual(['8'])
+  })
+
+  test('finds a version by its words', () => {
+    expect(ids('cosmos')).toEqual(['8'])
+  })
+})
+
 describe('deck info', () => {
   const card = (p: typeof squirtle, quantity: number) =>
     deckRow({ row: Number(p.id), key: p.id, cardId: p.id, set: p.set, collectorNumber: p.num, name: p.name, quantity })

@@ -31,6 +31,11 @@ export const game: Game = {
     return match ? { set: match[1]!, num: match[2]! } : null
   },
   companionSet: () => undefined,
+  // A year means the release date.
+  matchesDate: (printing, word) =>
+    /^(19|20)\d\d$/.test(word) ? printing.released.startsWith(word) : null,
+  // A version, such as "Cosmos Holo".
+  filterText: (printing) => printing.details ?? '',
   deckInfo,
   typeGroups: ['Pokémon', 'Trainer', 'Energy', 'Other'],
   typeGroup(card) {
@@ -41,8 +46,8 @@ export const game: Game = {
     searchLabel: 'Search cards',
     searchPlaceholder: 'Name, set code, or both. Also mew 6, or 3x pikachu',
     emptyEntry: 'Search for a card to see what Enter will add.',
-    printingFilter: 'Filter: set or number',
-    setFilter: 'Filter: name or number',
+    printingFilter: 'Filter: set, number, year, holo',
+    setFilter: 'Filter: name, number, year, holo',
     deckFilter: 'Filter: name, type, set, holo',
     detailsLabel: 'Version',
     // TCGplayer doesn't rank cards, so this is never shown.
