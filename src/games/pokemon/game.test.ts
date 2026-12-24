@@ -96,15 +96,14 @@ test('the Details column says which version a card is', () => {
 
 const row = (p: typeof squirtle) => deckRow({ row: Number(p.id), key: p.id, cardId: p.id, set: p.set, collectorNumber: p.num, name: p.name })
 
-test('the type sort groups Pokémon, Trainers and Energy, with unknown rows last', () => {
+test('the type sort groups cards by set name, with a row of no known set last', () => {
   const rows = [
-    row(energy),
-    deckRow({ row: 9, name: 'Lost', cardId: 'gone', quantity: 1 }),
-    row(iono),
-    row(squirtle),
+    deckRow({ row: 9, name: 'Lost', cardId: 'gone', set: 'x', setName: '', quantity: 1 }),
+    { ...row(squirtle), setName: 'Scarlet & Violet 151' },
+    { ...row(iono), setName: 'Paldea Evolved' },
   ]
   const sorted = sortOwned(ownedCards(rows, data), 'type')
   expect(sorted.map((c) => [typeGroupOf(c), c.name])).toEqual([
-    ['Pokémon', 'Squirtle'], ['Trainer', 'Iono'], ['Energy', 'Fire Energy'], ['Other', 'Lost'],
+    ['Paldea Evolved', 'Iono'], ['Scarlet & Violet 151', 'Squirtle'], ['Other', 'Lost'],
   ])
 })
