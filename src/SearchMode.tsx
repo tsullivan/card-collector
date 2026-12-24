@@ -35,6 +35,8 @@ import { parseQuantity, withQuantity } from './lib/parseQuery.ts'
 import { readPref, writePref } from './lib/prefs.ts'
 import { recentEntries } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
+import { useScrollMemory } from './hooks/useScrollMemory.ts'
+import type { ScrollMemory } from './hooks/useScrollMemory.ts'
 import { sameDeck } from './lib/decks.ts'
 import type { EntryPayload } from './lib/sheets/transport.ts'
 import { savedPrintingSort, sortPrintings } from './lib/sortPrintings.ts'
@@ -63,11 +65,13 @@ interface GridStage {
 interface Pending {
   pick: string
   filter: string
+  /** The card that was active. */
+  card: string | null
   /** The card data that didn't have them. */
   tried?: CardData
 }
 
-const pendingFor = ({ pick, filter }: Terms): Pending | null => (pick ? { pick, filter } : null)
+const pendingFor = ({ pick, filter, card }: Terms): Pending | null => (pick ? { pick, filter, card } : null)
 
 interface Choice<T> {
   printingId: string
@@ -91,6 +95,7 @@ export function SearchMode({
   onTerms,
   decks,
   onTradeCard,
+  scrollMemory,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -114,6 +119,8 @@ export function SearchMode({
   decks: string[]
   /** Goes to a deck in Trade with this card active. Without it, there's no Trade to go to. */
   onTradeCard?: (deck: string, card: string) => void
+  /** Kept above this mode, so it lasts through a visit to Trade. */
+  scrollMemory: ScrollMemory
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -210,7 +217,7 @@ export function SearchMode({
     setLanguageChoice(null)
   }
 
-  const gridFor = (suggestion: Suggestion, filter = ''): GridStage => ({
+  const gridFor = (suggestion: Suggestion, filter = '', chosenId: string | null = null): GridStage => ({
     key: suggestion.key,
     entry: suggestion.entry,
     hitId: suggestion.type === 'lookup' ? suggestion.printing.id : undefined,
@@ -218,7 +225,7 @@ export function SearchMode({
     // A grid already limited to one set has no use for the preferred one.
     preferred: suggestion.type !== 'lookup' && suggestion.set ? null : preferred,
     filter,
-    chosenId: null,
+    chosenId,
   })
 
   const accept = (suggestion: Suggestion) => {
@@ -240,9 +247,14 @@ export function SearchMode({
     if (!terms.pick) wantSearchFocus.current = true
     onMessage('')
   }
+  const { recall, restore } = useScrollMemory(scrollMemory, !!grid, !!startTerms.pick)
   useLayoutEffect(() => {
-    restoreRef.current = showSearch
+    restoreRef.current = (terms: Terms) => {
+      recall()
+      showSearch(terms)
+    }
   })
+  useLayoutEffect(() => restore(grid?.chosenId ?? null))
 
   const searchTo: SearchTo = {
     href: (search) => searchUrl(deck, search),
@@ -262,7 +274,7 @@ export function SearchMode({
     const suggestion = suggestionByKey(data, pending.pick)
     if (suggestion) {
       setPending(null)
-      setGrid(gridFor(suggestion, pending.filter))
+      setGrid(gridFor(suggestion, pending.filter, pending.card))
     } else {
       // Kept, so the address doesn't change by itself: that would end Forward.
       setPending({ ...pending, tried: data })
@@ -272,9 +284,10 @@ export function SearchMode({
   // Until the printings it names open, the address keeps them.
   const pick = grid?.key ?? pending?.pick ?? null
   const filterText = grid?.filter ?? pending?.filter ?? ''
+  const card = grid ? printingId : (pending?.card ?? null)
   useEffect(() => {
-    onTerms({ q: qty === null ? text : withQuantity(qty, text), pick, filter: filterText, card: null })
-  }, [text, qty, pick, filterText, onTerms])
+    onTerms({ q: qty === null ? text : withQuantity(qty, text), pick, filter: filterText, card })
+  }, [text, qty, pick, filterText, card, onTerms])
 
   /** Queues an entry, however it was made. False if it couldn't be stored. */
   const enqueue = (payload: EntryPayload, source: Printing | null): boolean => {

@@ -319,7 +319,7 @@ describe('decks', () => {
     expect(deckMenu().value).toBe('Collection')
     expect(searchBox().value).toBe('')
     expect(t.address()).toMatchObject({ deck: 'Collection', q: '' })
-    expect(window.history.state).toEqual({ sheet: 'sheet-1' })
+    expect(window.history.state).toMatchObject({ sheet: 'sheet-1' })
   })
 })
 
@@ -410,6 +410,29 @@ describe('the deck link in an entry’s details', () => {
     await go(-1)
     expect(t.address().mode).toBe('search')
     expect(searchBox()).toBeTruthy()
+  })
+})
+
+describe('Back after adding a card from a grid', () => {
+  test('returns to the same active card and scroll', async () => {
+    const t = setup()
+    await t.user.type(searchBox(), 'bolt{Enter}')
+    const column = () => screen.getByRole('main')
+    await t.user.keyboard('{ArrowRight}')
+    const active = () =>
+      within(screen.getByRole('listbox', { name: /printings/ })).getByRole('option', { selected: true }).id
+    const chosen = active()
+    column().scrollTop = 250
+    fireEvent.scroll(column())
+
+    await t.user.keyboard('{Enter}')
+    expect(printingsOpen()).toBe(false)
+    column().scrollTop = 0
+
+    await go(-1)
+    expect(printingsOpen()).toBe(true)
+    expect(active()).toBe(chosen)
+    expect(column().scrollTop).toBe(250)
   })
 })
 
@@ -542,7 +565,7 @@ describe('Search from a card in Trade', () => {
     await chooseCard(t, /Shock/)
     expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
     await t.user.click(searchLink())
-    expect(t.address().card).toBeNull()
+    expect(t.address().card).toBe('m10-50')
 
     await go(-1)
     await deckLoaded()

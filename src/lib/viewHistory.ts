@@ -11,7 +11,7 @@ export interface Terms {
   /** The chosen suggestion's key: the printings open in Search. */
   pick: string | null
   filter: string
-  /** The card shown in Trade's side panel. Picking one changes the entry, and isn't a step. */
+  /** The active card: Trade's side panel, or Search's open printings. Picking one isn't a step. */
   card: string | null
 }
 
@@ -74,6 +74,16 @@ export const tradeUrl = (deck: string, card: string): string =>
 /** Which spreadsheet an entry was made for. Its deck means nothing in another one. */
 interface EntryState {
   sheet: string
+  /** Tells entries apart, so what isn't in the address, such as the scroll, can be kept for each. */
+  id: string
+}
+
+const newId = () => Math.random().toString(36).slice(2)
+
+/** The current entry's id, or null for one this app didn't write. */
+export function entryId(): string | null {
+  const state: unknown = window.history.state
+  return state && typeof state === 'object' && 'id' in state && typeof state.id === 'string' ? state.id : null
 }
 
 function entrySheet(): string | null {
@@ -112,7 +122,7 @@ export class ViewHistory {
    * started until it pauses. With `replace`, or the first time, the current entry changes.
    */
   show(view: View, replace = false): void {
-    const state: EntryState = { sheet: this.sheetId }
+    const state: EntryState = { sheet: this.sheetId, id: entryId() ?? newId() }
     const shown = readView(window.location.search)
     const changed = KEYS.filter((key) => view[key] !== shown[key])
     const first = this.first
@@ -122,18 +132,20 @@ export class ViewHistory {
       return
     }
     // Picking a card isn't a step: Back from another page shows the card, not a view before it.
-    if (changed.length === 1 && changed[0] === 'card') {
+    // Nor does the active card count when something else changes with it, such as the filter.
+    const steps = changed.filter((key) => key !== 'card')
+    if (!steps.length) {
       window.history.replaceState(state, '', urlFor(view, window.location.href))
       return
     }
-    const boxes = changed.filter((key) => key === 'q' || key === 'filter')
+    const boxes = steps.filter((key) => key === 'q' || key === 'filter')
     // The box typed in. A key that also closes the printings changes more, and starts the words.
     const typed = boxes.filter((key) => view[key] !== '')
-    const field = changed.length === 1 ? (boxes[0] ?? null) : typed.length === 1 ? typed[0]! : null
+    const field = steps.length === 1 ? (boxes[0] ?? null) : typed.length === 1 ? typed[0]! : null
     const now = this.now()
     // Emptying a box is a step of its own, so the words before it stay one Back away.
     const sameWords =
-      changed.length === 1 &&
+      steps.length === 1 &&
       !!field &&
       this.typing?.field === field &&
       now - this.typing.at < PAUSE_MS &&
@@ -141,7 +153,7 @@ export class ViewHistory {
     this.typing = field ? { field, at: now } : null
     const url = urlFor(view, window.location.href)
     if (replace || first || sameWords) window.history.replaceState(state, '', url)
-    else window.history.pushState(state, '', url)
+    else window.history.pushState({ ...state, id: newId() }, '', url)
   }
 
   /** After Back or Forward. Typing then starts a new entry instead of changing that one. */
