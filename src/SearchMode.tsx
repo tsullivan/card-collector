@@ -151,7 +151,7 @@ export function SearchMode({
   const wholeSet = !!grid?.wholeSet
   const [printingSort, setPrintingSort] = useState<PrintingSortId>(savedPrintingSort)
   const visible = useMemo(
-    () => (sorted && data ? sortPrintings(filterPrintings(sorted, gridFilter, data.sets, wholeSet), printingSort) : []),
+    () => (sorted && data ? sortPrintings(filterPrintings(sorted, gridFilter, data.sets, wholeSet), printingSort, data.sets) : []),
     [sorted, gridFilter, data, wholeSet, printingSort],
   )
 

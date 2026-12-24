@@ -38,6 +38,11 @@ export function typeRank(label: string): number {
   return label === 'Other' ? Number.MAX_SAFE_INTEGER : (game.typeGroups?.length ?? 0)
 }
 
+/** The order of two groups' headings. */
+export function compareGroups(a: string, b: string): number {
+  return typeRank(a) - typeRank(b) || (game.compareTypeGroups?.(a, b) ?? a.localeCompare(b))
+}
+
 const priceOf = (card: OwnedCard): number | null => {
   const n = card.priceUsd === '' ? NaN : Number(card.priceUsd)
   return Number.isFinite(n) ? n : null
@@ -74,15 +79,7 @@ export function sortOwned(cards: OwnedCard[], sort: SortId): OwnedCard[] {
   else if (sort === 'released-old') compare = byValue(releasedOf, false)
   else if (sort === 'price') compare = byValue(priceOf, true)
   else if (sort === 'price-low') compare = byValue(priceOf, false)
-  else {
-    const rank = new Map<string, number>()
-    const of = (c: OwnedCard) => {
-      const label = typeGroupOf(c)
-      if (!rank.has(label)) rank.set(label, typeRank(label))
-      return rank.get(label)!
-    }
-    compare = (a, b) => of(a) - of(b) || typeGroupOf(a).localeCompare(typeGroupOf(b))
-  }
+  else compare = (a, b) => compareGroups(typeGroupOf(a), typeGroupOf(b))
   // Array.prototype.sort is stable.
   return [...cards].sort(compare)
 }

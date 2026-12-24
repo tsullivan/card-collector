@@ -77,7 +77,7 @@ export function PrintingGrid(props: Props) {
         )
       }
       items={printings}
-      groupOf={props.sort === 'type' ? printingTypeGroup : undefined}
+      groupOf={props.sort === 'type' ? (p) => printingTypeGroup(p, props.sets) : undefined}
       sort={{ value: props.sort, options: PRINTING_SORTS, onChange: (id) => props.onSortChange(id as PrintingSortId) }}
       getId={(p) => p.id}
       renderTile={(p) => (

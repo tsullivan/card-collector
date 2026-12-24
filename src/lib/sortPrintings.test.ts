@@ -6,11 +6,11 @@ const a = printing('m10', '1', 'Alpha', { released: '2010-07-16', type: 'Instant
 const b = printing('m10', '2', 'Bravo', { released: '2020-01-01', type: 'Creature — Elf', prices: { nonfoil: '0.50' } })
 const c = printing('m10', '3', 'Charlie', { released: '', type: 'Land', prices: {} })
 const all = [a, b, c]
-const names = (sort: Parameters<typeof sortPrintings>[1]) => sortPrintings(all, sort).map((p) => p.name)
+const names = (sort: Parameters<typeof sortPrintings>[1]) => sortPrintings(all, sort, new Map()).map((p) => p.name)
 
 describe('sorting printings', () => {
   test('best match keeps the order given', () => {
-    expect(sortPrintings(all, 'best')).toBe(all)
+    expect(sortPrintings(all, 'best', new Map())).toBe(all)
   })
   test('by name, release date and price, a missing value last', () => {
     expect(names('name-desc')).toEqual(['Charlie', 'Bravo', 'Alpha'])
@@ -21,11 +21,15 @@ describe('sorting printings', () => {
   })
   test('by name, numbers in a name go in number order', () => {
     const issues = ['10', '2', '1'].map((n) => printing('ac', n, `Action Comics #${n}`))
-    const sorted = (sort: 'name' | 'name-desc') => sortPrintings(issues, sort).map((p) => p.num)
+    const sorted = (sort: 'name' | 'name-desc') => sortPrintings(issues, sort, new Map()).map((p) => p.num)
     expect(sorted('name')).toEqual(['1', '2', '10'])
     expect(sorted('name-desc')).toEqual(['10', '2', '1'])
   })
   test('by type, in the game’s order', () => {
     expect(names('type')).toEqual(['Bravo', 'Alpha', 'Charlie'])
+  })
+  test('by type keeps the order given inside a group', () => {
+    const lands = ['Swamp', 'Forest'].map((name, i) => printing('m10', String(i), name, { type: 'Land' }))
+    expect(sortPrintings(lands, 'type', new Map()).map((p) => p.name)).toEqual(['Swamp', 'Forest'])
   })
 })
