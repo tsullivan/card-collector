@@ -24,8 +24,14 @@ interface Props {
   search: SearchTo
   /** A link to the entry's card in its deck in Trade. Without it, the deck is only named. */
   trade?: { href: string; onOpen: () => void }
+  /** As on the entry in Recent entries: "+1" asks before adding, over this dialog. */
+  onRepeat: () => void
+  onUndo: () => void
   onClose: () => void
 }
+
+const ACTION_CLASS =
+  'h-8 shrink-0 cursor-pointer rounded-md border border-slate-400 px-3 text-sm font-medium dark:border-slate-500'
 
 function Rows({
   title,
@@ -63,9 +69,10 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
 }
 
 /** Everything readable about one entry, in a modal dialog. */
-export function EntryDetails({ entry, printing, sets, search, trade, onClose }: Props) {
+export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, onUndo, onClose }: Props) {
   const { payload, createdAt, error, status } = entry.item
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
 
   const close = () => dialogRef.current?.close()
@@ -130,6 +137,8 @@ export function EntryDetails({ entry, printing, sets, search, trade, onClose }: 
     <Modal
       labelledBy={titleId}
       dialogRef={dialogRef}
+      // Not "+1" or "Undo", where a stray Enter would change the sheet.
+      initialFocus={closeRef}
       className="w-[min(48rem,calc(100vw-2rem))]"
       onClose={onClose}
     >
@@ -141,7 +150,37 @@ export function EntryDetails({ entry, printing, sets, search, trade, onClose }: 
             </h2>
             <Badges kind={payload.kind} badges={badges} />
           </div>
+          {entry.canRepeat && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`Add another ${payload.name}`}
+              title={`Add another ${payload.name}`}
+              className={ACTION_CLASS}
+              onClick={(e) => {
+                // A second click is left over from the double-click that opened this.
+                if (e.detail <= 1) onRepeat()
+              }}
+            >
+              +1
+            </button>
+          )}
+          {entry.canUndo && (
+            <button
+              type="button"
+              className={ACTION_CLASS}
+              onClick={(e) => {
+                if (e.detail > 1) return
+                onUndo()
+                // This button goes away, so focus needs somewhere to be.
+                closeRef.current?.focus()
+              }}
+            >
+              Undo
+            </button>
+          )}
           <button
+            ref={closeRef}
             type="button"
             aria-label="Close"
             className="size-8 shrink-0 cursor-pointer rounded-full border border-slate-400 dark:border-slate-500"

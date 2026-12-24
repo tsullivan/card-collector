@@ -473,6 +473,8 @@ export function SearchMode({
           sets={data?.sets ?? null}
           search={searchTo}
           trade={tradeTo(detailsEntry.item.payload)}
+          onRepeat={() => setRepeatId(detailsEntry.item.id)}
+          onUndo={() => undo(detailsEntry.item.id)}
           onClose={() => setDetailsId(null)}
         />
       )}

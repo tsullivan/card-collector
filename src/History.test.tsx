@@ -413,6 +413,27 @@ describe('the deck link in an entry’s details', () => {
   })
 })
 
+describe('an entry’s details', () => {
+  test('have “+1”, which asks first, and “Undo”', async () => {
+    const t = setup()
+    await t.user.type(searchBox(), 'm10 50{Enter}')
+    await t.user.keyboard('{Enter}')
+    await t.user.click(await within(screen.getByRole('region', { name: 'Recent entries' })).findByRole('button', { name: 'Shock' }))
+    const details = screen.getByRole('dialog', { name: 'Shock' })
+    expect(document.activeElement).toBe(within(details).getByRole('button', { name: 'Close' }))
+
+    await t.user.click(within(details).getByRole('button', { name: 'Add another Shock' }))
+    const confirm = screen.getByRole('dialog', { name: 'Add 1 more copy?' })
+    await t.user.click(within(confirm).getByRole('button', { name: 'Add 1 copy' }))
+    await waitFor(() => expect(t.queue.getSnapshot().items).toHaveLength(2))
+    expect(screen.getByRole('dialog', { name: 'Shock' })).toBe(details)
+
+    await t.user.click(within(details).getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(within(details).queryByRole('button', { name: 'Undo' })).toBeNull())
+    expect(within(details).queryByRole('button', { name: 'Add another Shock' })).toBeNull()
+  })
+})
+
 describe('the set link in Search’s panel', () => {
   const setLink = () => screen.queryByRole('link', { name: 'Search for set' })
 
