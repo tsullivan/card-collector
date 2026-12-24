@@ -35,6 +35,8 @@ export interface GameText {
 export interface Typed {
   kind: string
   printing: Printing | null
+  /** The set's name, from the sheet's row or the card data. A comic's is its series and year. */
+  setName?: string
 }
 
 export interface Tally {
@@ -109,6 +111,8 @@ export interface Game extends GameMeta {
   typeGroups?: readonly string[]
   /** The group a row is under. Without it, a row is grouped by its kind. */
   typeGroup?(card: Typed): string
+  /** The order of two groups that `typeGroups` doesn't place. By name if left out. "Other" is always last. */
+  compareTypeGroups?(a: string, b: string): number
   text: GameText
 }
 

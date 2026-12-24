@@ -261,6 +261,8 @@ export function CardGrid<T>(props: Props<T>) {
           const open = group === undefined || !collapsed.has(group)
           const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
           const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
+          // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
+          const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
           return (
             <Fragment key={getId(item)}>
               {first && (
@@ -275,7 +277,10 @@ export function CardGrid<T>(props: Props<T>) {
                     onClick={() => toggleGroup(group)}
                   >
                     <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
-                    {group}
+                    <span>
+                      {title}
+                      {year && <span className="font-normal"> {year}</span>}
+                    </span>
                     <span className="text-sm font-normal text-muted">({inGroup.length})</span>
                     {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
                   </button>

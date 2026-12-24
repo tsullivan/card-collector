@@ -7,6 +7,7 @@ import { DETAIL_COLUMNS } from './details.ts'
 import { createDetailsLoader } from './loadDetails.ts'
 import logoUrl from './logo.svg'
 import { meta } from './meta.ts'
+import { compareTitles } from './titles.ts'
 import watermarkUrl from './watermark.svg'
 
 const loadIssue = createDetailsLoader()
@@ -40,9 +41,10 @@ export const game: Game = {
   // A variant's cover is described by its artist, as in "Joe Jusko Cover".
   filterText: (printing) => printing.details ?? '',
   deckInfo,
-  // A comic's type is its publisher. One without goes under "Other", not its kind.
-  typeSortLabel: 'Publisher',
-  typeGroup: (card) => card.printing?.type || 'Other',
+  // Comics group by series, such as "Saga (2012)", not by card type. One without goes under "Other".
+  typeSortLabel: 'Title',
+  typeGroup: (card) => card.setName || 'Other',
+  compareTypeGroups: compareTitles,
   text: {
     searchLabel: 'Search comics',
     searchPlaceholder: 'Series, number, date or barcode: fantastic four 2 october 2025',

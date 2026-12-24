@@ -2,9 +2,10 @@
 import { game } from '../games/current.ts'
 import { defaultFinish, priceFor } from './cards.ts'
 import { compareNames } from './data/lookup.ts'
+import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
 import { readPref } from './prefs.ts'
-import { typeGroupOf, typeRank } from './sortOwned.ts'
+import { compareGroups, typeGroupOf } from './sortOwned.ts'
 
 export type PrintingSortId = 'best' | 'name' | 'name-desc' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
 
@@ -27,7 +28,8 @@ export function savedPrintingSort(): PrintingSortId {
   return PRINTING_SORTS.some((s) => s.id === saved) ? (saved as PrintingSortId) : 'best'
 }
 
-export const printingTypeGroup = (p: Printing): string => typeGroupOf({ kind: p.kind, printing: p })
+export const printingTypeGroup = (p: Printing, sets: SetMap): string =>
+  typeGroupOf({ kind: p.kind, printing: p, setName: sets.get(p.set)?.name })
 
 const priceOf = (p: Printing): number | null => {
   const n = Number(priceFor(p, defaultFinish(p)))
@@ -44,8 +46,11 @@ function byValue<T extends string | number>(value: (p: Printing) => T | null, de
   }
 }
 
-/** The printings in an order. Ties keep the order given. */
-export function sortPrintings(printings: Printing[], sort: PrintingSortId): Printing[] {
+/**
+ * The printings in an order. Ties keep the order given, except within a group in a game that orders
+ * its own groups: a series' issues go by name.
+ */
+export function sortPrintings(printings: Printing[], sort: PrintingSortId, sets: SetMap): Printing[] {
   const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
   const num = (a: number, b: number) => a - b
   const released = (p: Printing) => p.released || null
@@ -66,7 +71,9 @@ export function sortPrintings(printings: Printing[], sort: PrintingSortId): Prin
       return [...printings].sort(byValue(priceOf, false, num))
     case 'type':
       return [...printings].sort(
-        (a, b) => typeRank(printingTypeGroup(a)) - typeRank(printingTypeGroup(b)) || text(printingTypeGroup(a), printingTypeGroup(b)),
+        (a, b) =>
+          compareGroups(printingTypeGroup(a, sets), printingTypeGroup(b, sets)) ||
+          (game.compareTypeGroups ? compareNames(a.name, b.name) : 0),
       )
   }
 }

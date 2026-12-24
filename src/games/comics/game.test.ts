@@ -3,7 +3,6 @@ import '../../test/comics.ts'
 import { describe, expect, test } from 'vitest'
 import { prepareCardData } from '../../lib/data/load.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
-import type { Printing } from '../../lib/data/types.ts'
 import { ownedCards, filterOwned, searchForSet } from '../../lib/owned.ts'
 import { parseQuantity, withQuantity } from '../../lib/parseQuery.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
@@ -204,12 +203,31 @@ describe('the Trade filter and a row’s details', () => {
   })
 })
 
-test('the type sort is by publisher, with "Other" for none', () => {
-  const group = (printing: Printing | null) => game.typeGroup!({ kind: 'comic', printing })
-  expect(game.typeSortLabel).toBe('Publisher')
-  expect(group(comic({ publisher: 'DC Comics' }))).toBe('DC Comics')
-  expect(group(comic({ publisher: '' }))).toBe('Other')
-  expect(group(null)).toBe('Other')
+test('the type sort is by title and year, with "Other" for none', () => {
+  const group = (setName?: string) => game.typeGroup!({ kind: 'comic', printing: null, setName })
+  expect(game.typeSortLabel).toBe('Title')
+  expect(group('Saga (2012)')).toBe('Saga (2012)')
+  expect(group('')).toBe('Other')
+  expect(group()).toBe('Other')
+})
+
+test('titles go in order without "The" or punctuation, then by year', () => {
+  const sorted = [
+    'Batman: The Long Halloween Special (2021)',
+    'The Batman (2016)',
+    "Batman '89: Echoes (2024)",
+    'Batman (1940)',
+    'Batman Black & White (2021)',
+    'Batman / Teenage Mutant Ninja Turtles III (2019)',
+  ].sort(game.compareTypeGroups!)
+  expect(sorted).toEqual([
+    'Batman (1940)',
+    'The Batman (2016)',
+    'Batman / Teenage Mutant Ninja Turtles III (2019)',
+    "Batman '89: Echoes (2024)",
+    'Batman Black & White (2021)',
+    'Batman: The Long Halloween Special (2021)',
+  ])
 })
 
 describe('barcode in the search box', () => {
