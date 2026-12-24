@@ -8,6 +8,7 @@ import { ModeMenu } from './components/ModeMenu.tsx'
 import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { NewSheetDialog } from './components/StartScreens.tsx'
 import { WorkspaceHeader } from './components/WorkspaceHeader.tsx'
+import type { ScrollMemory } from './hooks/useScrollMemory.ts'
 import type { CardDataState } from './hooks/useCardData.ts'
 import type { Connection } from './hooks/useConnection.ts'
 import { useDecks } from './hooks/useDecks.ts'
@@ -139,6 +140,7 @@ export function Workspace({
   const [startTerms, setStartTerms] = useState(() => termsOf(linked))
   const [history] = useState(() => new ViewHistory(sheet.id))
   const [message, setMessage] = useState('')
+  const [scrollMemory] = useState<ScrollMemory>(() => new Map())
   // A linked deck the sheet turned out not to have.
   const [reportedDeck, setReportedDeck] = useState<string | null>(null)
   if (decks.rejected && decks.rejected !== reportedDeck) {
@@ -325,6 +327,7 @@ export function Workspace({
           onTerms={showTerms}
           decks={decks.decks}
           onTradeCard={readDeck ? tradeCard : undefined}
+          scrollMemory={scrollMemory}
           dialogOpen={newDeckOpen || newSheetOpen}
           onMessage={setMessage}
           onToggleHelp={() => setHelpOpen((o) => !o)}

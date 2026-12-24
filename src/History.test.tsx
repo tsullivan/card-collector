@@ -413,6 +413,29 @@ describe('the deck link in an entry’s details', () => {
   })
 })
 
+describe('Back after adding a card from a grid', () => {
+  test('returns to the same active card and scroll', async () => {
+    const t = setup()
+    await t.user.type(searchBox(), 'bolt{Enter}')
+    const column = () => screen.getByRole('main')
+    await t.user.keyboard('{ArrowRight}')
+    const active = () =>
+      within(screen.getByRole('listbox', { name: /printings/ })).getByRole('option', { selected: true }).id
+    const chosen = active()
+    column().scrollTop = 250
+    fireEvent.scroll(column())
+
+    await t.user.keyboard('{Enter}')
+    expect(printingsOpen()).toBe(false)
+    column().scrollTop = 0
+
+    await go(-1)
+    expect(printingsOpen()).toBe(true)
+    expect(active()).toBe(chosen)
+    expect(column().scrollTop).toBe(250)
+  })
+})
+
 describe('an entry’s details', () => {
   test('have “+1”, which asks first, and “Undo”', async () => {
     const t = setup()
@@ -542,7 +565,7 @@ describe('Search from a card in Trade', () => {
     await chooseCard(t, /Shock/)
     expect(t.address().card).toBe('m10-50|nonfoil|NM|en')
     await t.user.click(searchLink())
-    expect(t.address().card).toBeNull()
+    expect(t.address().card).toBe('m10-50')
 
     await go(-1)
     await deckLoaded()

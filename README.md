@@ -227,6 +227,8 @@ them, and a reload or a bookmark opens the same view.
 - Typing makes one step per word or term: keys pressed less than a second apart change the same step.
 - The card showing in Trade's side panel is in the address too (`card=`), so Back from Search brings it
   back. Picking a card isn't a step of its own; it changes the entry you're on.
+- So is the active card in Search's printings. Back to a grid, such as after adding a card from it,
+  has the same card active, scrolled to where you were. After a reload it just shows the card.
 - An address's deck is shown at once, even in a browser that has never listed it. Once the sheet's
   tabs arrive, a deck the sheet doesn't have goes back to the usual one, with a message, and is never
   saved, so a mistyped name makes no deck. A step made for another sheet keeps the deck you have.
