@@ -57,24 +57,39 @@ const OWNS_ARROWS =
 
 /**
  * One to twelve columns, by the grid's own width: as many as fit with tiles at least 9.5rem wide,
- * 0.25rem apart. Each step is written out so that Tailwind finds the class.
+ * 0.25rem apart. Each step has the grid's class, and the class of a block that wide within it.
+ * They're written out so that Tailwind finds them.
  */
-const COLUMNS = [
-  'grid-cols-1',
-  '@min-[19.25rem]:grid-cols-2',
-  '@min-[29rem]:grid-cols-3',
-  '@min-[38.75rem]:grid-cols-4',
-  '@min-[48.5rem]:grid-cols-5',
-  '@min-[58.25rem]:grid-cols-6',
-  '@min-[68rem]:grid-cols-7',
-  '@min-[77.75rem]:grid-cols-8',
-  '@min-[87.5rem]:grid-cols-9',
-  '@min-[97.25rem]:grid-cols-10',
-  '@min-[107rem]:grid-cols-11',
-  '@min-[116.75rem]:grid-cols-12',
-].join(' ')
+const STEPS = [
+  ['grid-cols-1', 'col-span-1'],
+  ['@min-[19.25rem]:grid-cols-2', '@min-[19.25rem]:col-span-2'],
+  ['@min-[29rem]:grid-cols-3', '@min-[29rem]:col-span-3'],
+  ['@min-[38.75rem]:grid-cols-4', '@min-[38.75rem]:col-span-4'],
+  ['@min-[48.5rem]:grid-cols-5', '@min-[48.5rem]:col-span-5'],
+  ['@min-[58.25rem]:grid-cols-6', '@min-[58.25rem]:col-span-6'],
+  ['@min-[68rem]:grid-cols-7', '@min-[68rem]:col-span-7'],
+  ['@min-[77.75rem]:grid-cols-8', '@min-[77.75rem]:col-span-8'],
+  ['@min-[87.5rem]:grid-cols-9', '@min-[87.5rem]:col-span-9'],
+  ['@min-[97.25rem]:grid-cols-10', '@min-[97.25rem]:col-span-10'],
+  ['@min-[107rem]:grid-cols-11', '@min-[107rem]:col-span-11'],
+  ['@min-[116.75rem]:grid-cols-12', '@min-[116.75rem]:col-span-12'],
+] as const
 
-/** A heading within a group, smaller and set in from the group's own. */
+const COLUMNS = STEPS.map(([grid]) => grid).join(' ')
+
+/** A column for each tile, up to all of the grid's. */
+const spanOf = (tiles: number) => STEPS.slice(0, tiles).map(([, span]) => span).join(' ')
+
+/** The items under one heading within a group, or under a group's own when it has none within. */
+interface Run<T> {
+  key: string
+  group: string | undefined
+  /** The heading within the group, or '' for none. */
+  title: string
+  items: T[]
+}
+
+/** A heading within a group, smaller than the group's own, above its own tiles. */
 function Subheading<T>({ group, title, items, isChecked, open, onToggle }: {
   group: string
   title: string
@@ -85,22 +100,24 @@ function Subheading<T>({ group, title, items, isChecked, open, onToggle }: {
 }) {
   const checked = isChecked ? items.filter(isChecked).length : 0
   return (
-    <li role="presentation" className="col-span-full mt-1 ml-5 border-b border-slate-300 dark:border-slate-600">
+    // Inset as far as a tile's picture, which also parts it from the next heading along. One
+    // that wraps makes the others as tall, so they line up at the bottom.
+    <div className="col-span-full mx-1.5 mt-1 flex flex-col justify-end border-b border-slate-300 dark:border-slate-600">
       <button
         type="button"
         data-group-toggle
         aria-expanded={open}
         aria-label={`${group}, ${title}, ${items.length} rows${checked ? `, ${checked} selected` : ''}`}
-        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-left text-base font-medium"
+        className="flex w-full cursor-pointer flex-wrap items-center gap-x-1 rounded-md py-0.5 text-left text-base font-medium"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggle}
       >
-        <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
+        <span aria-hidden="true" className="w-3.5">{open ? '▾' : '▸'}</span>
         <span>{title}</span>
         <span className="text-sm font-normal text-muted">({items.length})</span>
         {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
       </button>
-    </li>
+    </div>
   )
 }
 
@@ -126,6 +143,14 @@ export function CardGrid<T>(props: Props<T>) {
       if (!next.delete(group)) next.add(group)
       return next
     })
+  // In order, as they show. Without groups, everything is in one run.
+  const runs: Run<T>[] = []
+  for (const item of allItems) {
+    const key = subgroupKey(item)
+    const last = runs[runs.length - 1]
+    if (last?.key === key) last.items.push(item)
+    else runs.push({ key, group: props.groupOf?.(item), title: subgroupOf(item), items: [item] })
+  }
   const gridRef = useRef<HTMLUListElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const index = items.findIndex((item) => getId(item) === highlightedId)
@@ -162,6 +187,37 @@ export function CardGrid<T>(props: Props<T>) {
     }
   }, [highlightedId, columnsRef])
 
+  /**
+   * The rows as they show, each tile as its place in `items` and its column. A group starts a new
+   * row. The blocks under its headings sit side by side while they fit, and a closed one keeps
+   * its place.
+   */
+  const layOut = (cols: number) => {
+    const rows: { at: number; column: number }[][] = []
+    let at = 0
+    // The columns left beside the last block, and that block's group.
+    let free = 0
+    let beside: string | undefined
+    for (const run of runs) {
+      if (run.group !== undefined && collapsed.has(run.group)) continue
+      const width = Math.min(run.items.length, cols)
+      if (!run.title || run.group !== beside || width > free) {
+        rows.push([])
+        free = cols
+      }
+      const start = cols - free
+      if (!collapsed.has(run.key)) {
+        run.items.forEach((_, i) => {
+          if (i && i % cols === 0) rows.push([])
+          rows[rows.length - 1]!.push({ at: at++, column: start + (i % cols) })
+        })
+      }
+      free = run.title ? free - width : 0
+      beside = run.group
+    }
+    return rows.filter((row) => row.length)
+  }
+
   /** Moves the highlight, and returns the tile it's on (the same one at an edge), or null with no tiles. */
   const move = (key: string): string | null => {
     if (index < 0) {
@@ -176,20 +232,12 @@ export function CardGrid<T>(props: Props<T>) {
     if (key === 'ArrowLeft') next = index - 1
     else if (key === 'ArrowRight') next = index + 1
     else {
-      // Each heading starts a new row, so lay the rows out as they show.
-      const rows: number[][] = []
-      let group: string | undefined
-      items.forEach((item, i) => {
-        const g = subgroupKey(item)
-        if (!rows.length || g !== group || rows[rows.length - 1]!.length >= cols) rows.push([])
-        group = g
-        rows[rows.length - 1]!.push(i)
-      })
-      const row = rows.findIndex((r) => r.includes(index))
-      const col = rows[row]!.indexOf(index)
-      // A short row is still reachable from the one before it.
+      const rows = layOut(cols)
+      const row = rows.findIndex((r) => r.some((tile) => tile.at === index))
+      const { column } = rows[row]!.find((tile) => tile.at === index)!
       const to = rows[key === 'ArrowUp' ? row - 1 : row + 1]
-      if (to) next = to[Math.min(col, to.length - 1)]!
+      // To the same column, or the nearest before it, so a short row is still reachable.
+      if (to) next = (to.findLast((tile) => tile.column <= column) ?? to[0]!).at
     }
     const target = items[next]
     if (!target) return getId(items[index])
@@ -317,58 +365,73 @@ export function CardGrid<T>(props: Props<T>) {
           className={`grid ${COLUMNS} gap-1 pt-1.5`}
           onKeyDown={onTileKeyDown}
         >
-          {allItems.map((item, i) => {
-            const group = props.groupOf?.(item)
-            const first = group !== undefined && (i === 0 || props.groupOf!(allItems[i - 1]!) !== group)
-            const open = group === undefined || !collapsed.has(group)
-            const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
-            const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
-            const colors = props.colorsOf && sharedColors(inGroup.map(props.colorsOf))
-            // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
-            const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
-            const subgroup = subgroupOf(item)
-            const key = subgroupKey(item)
-            const firstOfSubgroup = open && subgroup !== '' && (i === 0 || subgroupKey(allItems[i - 1]!) !== key)
-            return (
-              <Fragment key={getId(item)}>
-                {first && (
-                  <li role="presentation" className="col-span-full mt-2 border-b border-slate-400 first:mt-0">
-                    <button
-                      type="button"
-                      data-group-toggle
-                      aria-expanded={open}
-                      aria-label={`${group}, ${inGroup.length} rows${checked ? `, ${checked} selected` : ''}`}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-base font-semibold"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => toggleGroup(group)}
-                    >
-                      <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
-                      <span>
-                        {title}
-                        {year && <span className="font-normal"> {year}</span>}
-                      </span>
-                      <ColorBand colors={colors} className="flex h-4 w-16 shrink-0" />
-                      <span className="text-sm font-normal text-muted">
-                        {[bandText(colors), `(${inGroup.length})`].filter(Boolean).join(' ')}
-                      </span>
-                      {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
-                    </button>
-                  </li>
-                )}
-                {firstOfSubgroup && (
+          {runs.map((run, r) => {
+          const { group, key, title: subgroup } = run
+          const first = group !== undefined && runs[r - 1]?.group !== group
+          const open = group === undefined || !collapsed.has(group)
+          const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
+          const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
+          const colors = props.colorsOf && sharedColors(inGroup.map(props.colorsOf))
+          // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
+          const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
+          const tiles =
+            open && !collapsed.has(key)
+              ? run.items.map((item) => <Fragment key={getId(item)}>{props.renderTile(item)}</Fragment>)
+              : null
+          return (
+            <Fragment key={key}>
+              {first && (
+                <li role="presentation" className="col-span-full mt-2 border-b border-slate-400 first:mt-0">
+                  <button
+                    type="button"
+                    data-group-toggle
+                    aria-expanded={open}
+                    aria-label={`${group}, ${inGroup.length} rows${checked ? `, ${checked} selected` : ''}`}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-base font-semibold"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => toggleGroup(group)}
+                  >
+                    <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
+                    <span>
+                      {title}
+                      {year && <span className="font-normal"> {year}</span>}
+                    </span>
+                    <ColorBand colors={colors} className="flex h-4 w-16 shrink-0" />
+                    <span className="text-sm font-normal text-muted">
+                      {[bandText(colors), `(${inGroup.length})`].filter(Boolean).join(' ')}
+                    </span>
+                    {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
+                  </button>
+                </li>
+              )}
+              {open && subgroup ? (
+                // A block on the grid's own columns, one per tile, so blocks sit side by side.
+                // Its two rows are the grid's too: the headings, and then the tiles.
+                <li
+                  role="group"
+                  aria-label={subgroup}
+                  className={`row-span-2 grid grid-cols-subgrid grid-rows-subgrid ${spanOf(run.items.length)}`}
+                >
                   <Subheading
                     group={group!}
                     title={subgroup}
-                    items={allItems.filter((x) => subgroupKey(x) === key)}
+                    items={run.items}
                     isChecked={props.isChecked}
                     open={!collapsed.has(key)}
                     onToggle={() => toggleGroup(key)}
                   />
-                )}
-                {open && !collapsed.has(key) && props.renderTile(item)}
-              </Fragment>
-            )
-          })}
+                  {tiles && (
+                    <ul role="presentation" className="col-span-full grid grid-cols-subgrid gap-y-1">
+                      {tiles}
+                    </ul>
+                  )}
+                </li>
+              ) : (
+                tiles
+              )}
+            </Fragment>
+          )
+        })}
         </ul>
       </div>
     </section>
