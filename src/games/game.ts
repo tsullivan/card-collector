@@ -45,7 +45,8 @@ export interface GameText {
   examples: {
     set: string
     nameInSet: string
-    setNumber: string
+    /** Left out where nothing is found by number. */
+    setNumber?: string
     deckFilter: string
   }
 }
@@ -63,6 +64,8 @@ export interface Typed {
 export interface Tally {
   label: string
   cards: number
+  /** For a bar: its `bands`, in place of the usual color. */
+  colors?: string[]
 }
 
 /** A part of a deck's info, which the dialog just lays out. */
@@ -104,6 +107,16 @@ export interface Game extends GameMeta {
   noSetCodes?: boolean
   /** The game has no prices: none are shown or sorted by, and a deck has no value. */
   noPrices?: boolean
+  /** The data doesn't say when anything came out, so no dates are shown or sorted by. */
+  noReleaseDates?: boolean
+  /** Copies differ only in condition: no finish or language is shown or asked for. */
+  conditionOnly?: boolean
+  /** Everything is in just one set, so there's no set to prefer after adding from it. */
+  oneSetEach?: boolean
+  /** Pictures are black icons, so they go in a square white box rather than a card's shape. */
+  squarePictures?: boolean
+  /** Shown as a colored band wherever a printing has them in its `colors`, such as a die's elements. */
+  bands?: Readonly<Record<string, { label: string; color: string }>>
   /** A set and collector number typed in the search box, or null for anything else. */
   parseSetNumber(text: string): SetNumberQuery | null
   /** Another set that a number lookup in this one also searches, such as its token set. */

@@ -64,6 +64,8 @@ export interface Printing {
   faces?: CardFace[]
   /** More rows for the entry details, such as the border. */
   facts?: [string, string][]
+  /** Every side of a die: its words, and its picture or an empty string. */
+  sides?: [words: string, picture: string][]
 }
 
 export interface SetInfo {

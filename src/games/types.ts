@@ -57,6 +57,8 @@ export interface CardSource {
   filterVersion: number
   /** File names in the cache folder. */
   files: { cards: string; sets: string }
+  /** It comes with the app: read every time, as it costs nothing, and never out of date. */
+  local?: boolean
   /** Ends the "Downloading…" message, when the download takes a while. */
   downloadNote?: string
   /** What there is now. `download` puts it all in one card file, for `readCards`. */

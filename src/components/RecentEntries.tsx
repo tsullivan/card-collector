@@ -1,15 +1,19 @@
-import { codeAndNumber } from '../lib/codes.ts'
+import { bandText } from '../lib/bands.ts'
+import { copyText } from '../lib/codes.ts'
 import { DEFAULT_DECK } from '../lib/decks.ts'
 import { statusText } from '../lib/entryText.ts'
 import { recentEntries } from '../lib/sheets/queue.ts'
 import type { QueueItem } from '../lib/sheets/queue.ts'
 import type { EntryPayload } from '../lib/sheets/transport.ts'
 import { capital, words } from '../lib/words.ts'
+import { ColorBand } from './ColorBand.tsx'
 
 interface Props {
   items: QueueItem[]
   /** Entries for another spreadsheet are tagged with its name. */
   currentSheetId?: string
+  /** What an entry's band shows, such as a die's elements. */
+  colorsOf?: (payload: EntryPayload) => string[] | undefined
   onOpen: (id: string) => void
   onRepeat: (id: string) => void
   onUndo: (id: string) => void
@@ -21,10 +25,10 @@ const button =
   'cursor-pointer rounded border border-slate-400 px-2 py-0.5 text-xs dark:border-slate-500'
 
 function addAnother(p: EntryPayload): string {
-  return `Add another ${p.name} (${codeAndNumber(p.set, p.collectorNumber)}, ${p.finish}, ${p.condition}, ${p.language})`
+  return `Add another ${p.name} (${copyText(p, ', ')})`
 }
 
-export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo, onRetry, onDismiss }: Props) {
+export function RecentEntries({ items, currentSheetId, colorsOf, onOpen, onRepeat, onUndo, onRetry, onDismiss }: Props) {
   const entries = recentEntries(items)
   return (
     <section aria-label="Recent entries" className="mt-4">
@@ -33,6 +37,7 @@ export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo,
       <ul className="mt-1 divide-y divide-slate-200 dark:divide-slate-800">
         {entries.map((entry) => {
           const { payload, id } = entry.item
+          const colors = colorsOf?.(payload)
           const problem =
             entry.retryId || entry.dismissId || entry.undo === 'undo_failed' ||
             entry.item.status === 'failed'
@@ -53,9 +58,9 @@ export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo,
                 >
                   {payload.name}
                 </button>
+                <ColorBand colors={colors} className="ml-1.5 inline-flex h-3.5 w-8 align-[-0.1em]" />
                 <span className="ml-1 text-muted">
-                  {codeAndNumber(payload.set, payload.collectorNumber)} · {payload.finish} ·{' '}
-                  {payload.condition} · {payload.language}
+                  {[bandText(colors), copyText(payload)].filter(Boolean).join(' · ')}
                 </span>
                 {currentSheetId !== undefined && payload.sheetId !== currentSheetId && (
                   <span

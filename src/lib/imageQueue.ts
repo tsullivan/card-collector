@@ -67,6 +67,9 @@ const browserLoad: Loader = (url, done) => {
   image.src = url
 }
 
+/** Pictures that come with the app: no server to go easy on, so they're ready at once. */
+const comesWithApp = (url: string) => url.startsWith('/dice-art/')
+
 /** Addresses that share a server's limit: everything up to the last slash of the app's own. */
 const groupOf = (url: string) => (url.startsWith('/') ? url.slice(0, url.lastIndexOf('/') + 1) : null)
 
@@ -114,7 +117,7 @@ export class ImageQueue {
   state(url: string): ImageState {
     const item = this.items.get(url)
     if (item?.state === 'ready' || item?.state === 'failed' || item?.state === 'loading') return item.state
-    if (this.memory().has(url)) return 'ready'
+    if (comesWithApp(url) || this.memory().has(url)) return 'ready'
     return this.pausedUntil(url) ? 'paused' : 'waiting'
   }
 
@@ -189,7 +192,7 @@ export class ImageQueue {
     let bestRank = -1
     for (const item of this.items.values()) {
       if (item.state !== 'idle' || !item.wants.size) continue
-      if (this.memory().has(item.url) || this.pausedUntil(item.url)) continue
+      if (comesWithApp(item.url) || this.memory().has(item.url) || this.pausedUntil(item.url)) continue
       const rank = Math.max(...[...item.wants].map((w) => w.rank))
       if (rank > bestRank || (rank === bestRank && item.order < best!.order)) {
         best = item

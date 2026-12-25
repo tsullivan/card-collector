@@ -19,6 +19,7 @@ import { sameSetVersions, versionLabel } from '../lib/versions.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { Modal } from './Modal.tsx'
+import { PICTURE, PICTURE_IMAGE } from './pictures.ts'
 import { PrintingImage } from './PrintingImage.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
 import { VariantFields } from './VariantFields.tsx'
@@ -73,6 +74,8 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
     condition,
     language,
   })
+  const onlyVersion =
+    version && data ? versionLabel(version) : original.collectorNumber && `#${original.collectorNumber}`
   const sameRow = sheetKey(payload) === sheetKey(original)
 
   const close = () => dialogRef.current?.close()
@@ -109,7 +112,8 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 priority="dialog"
                 size="panel"
                 alt={original.name}
-                className="aspect-[5/7] w-full rounded-xl bg-slate-200 dark:bg-slate-800"
+                className={`w-full rounded-xl ${PICTURE}`}
+                imageClassName={PICTURE_IMAGE}
               />
             )}
           </div>
@@ -117,7 +121,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
             <div>
               <p className="font-semibold">{payload.name}</p>
               <p className="text-sm text-muted">
-                {[payload.setName || 'Unknown set', codeAndNumber(payload.set, payload.collectorNumber)].join(' · ')}
+                {[payload.setName || `Unknown ${words().set}`, codeAndNumber(payload.set, payload.collectorNumber)].filter(Boolean).join(' · ')}
               </p>
             </div>
             {versions.length > 1 && data ? (
@@ -137,14 +141,13 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 </select>
               </Field>
             ) : (
-              <div className="text-sm">
-                <p>Version</p>
-                <p className="font-medium">
-                  {version && data
-                    ? versionLabel(version)
-                    : `#${original.collectorNumber}`}
-                </p>
-              </div>
+              // A die has one version, with nothing to call it.
+              onlyVersion && (
+                <div className="text-sm">
+                  <p>Version</p>
+                  <p className="font-medium">{onlyVersion}</p>
+                </div>
+              )
             )}
             <VariantFields
               finishes={finishes}

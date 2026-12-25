@@ -1,3 +1,4 @@
+import { bandText } from '../lib/bands.ts'
 import { codeAndNumber } from '../lib/codes.ts'
 import { useRef } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
@@ -14,11 +15,14 @@ import { printingFacts } from '../lib/printingFacts.ts'
 import { instantText, searchForSet } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { CardDetails } from './CardDetails.tsx'
+import { ColorBand } from './ColorBand.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
+import { PICTURE } from './pictures.ts'
 import { PrintingImage } from './PrintingImage.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
+import { Sides } from './Sides.tsx'
 import { SearchLink, SearchLinks } from './SearchLinks.tsx'
 import type { SearchTo } from './SearchLinks.tsx'
 import { VariantFields } from './VariantFields.tsx'
@@ -71,10 +75,12 @@ function PrintingSummary({ printing, sets, saved }: {
 
       <h2 className="mt-3 text-lg font-bold">{printing.name}</h2>
       <p className="text-sm text-muted">
-        {[set?.name ?? printing.set, codeAndNumber(printing.set, printing.num)].join(' · ')}
+        {[set?.name ?? printing.set, codeAndNumber(printing.set, printing.num), bandText(printing.colors)].filter(Boolean).join(' · ')}
       </p>
+      <ColorBand colors={printing.colors} className="mt-1.5 flex h-4" />
       <Badges kind={kind.marked ? kind.label : undefined} badges={variantBadges(printing)} />
       <CardFaces faces={printing.faces} className="mt-2" />
+      <Sides sides={printing.sides} className="mt-3" />
       <DetailList label={`${capital(words().printing)} details`} rows={[...facts.printing, ...facts.source]} className="mt-3 gap-y-0.5" />
       <CardDetails cardId={printing.id} saved={saved} />
     </>
@@ -91,12 +97,12 @@ function RowSummary({ card }: { card: OwnedCard }) {
           priority="panel"
           size="panel"
           alt={card.name}
-          className="aspect-[5/7] w-4/5 max-w-64 rounded-xl bg-slate-200 dark:bg-slate-800"
+          className={`w-4/5 max-w-64 rounded-xl ${PICTURE}`}
         />
       </div>
       <h2 className="mt-3 text-lg font-bold">{card.name}</h2>
       <p className="text-sm text-muted">
-        {[card.setName || card.set, codeAndNumber(card.set, card.collectorNumber)].join(' · ')}
+        {[card.setName || card.set, codeAndNumber(card.set, card.collectorNumber)].filter(Boolean).join(' · ')}
       </p>
       {card.details && <p className="mt-2 text-sm">{card.details}</p>}
       <p className="mt-2 text-sm text-muted">This {words().printing} isn’t in the loaded {words().data}.</p>
@@ -110,9 +116,9 @@ function ReadonlyPanel(props: ReadonlyProps) {
   if (!card) return <p className="py-16 text-center text-sm text-muted">{props.emptyText}</p>
   const rows: [string, string][] = [
     ['Quantity', String(card.quantity)],
-    ['Finish', finishLabel(card.finish)],
+    ...(game.conditionOnly ? [] : [['Finish', finishLabel(card.finish)] as [string, string]]),
     ['Condition', conditionText(card.condition)],
-    ['Language', languageText(card.language)],
+    ...(game.conditionOnly ? [] : [['Language', languageText(card.language)] as [string, string]]),
     ...(game.noPrices
       ? []
       : [['Price each, when added', card.priceUsd ? `$${card.priceUsd}` : 'Not recorded'] as [string, string]]),
@@ -231,13 +237,15 @@ function EntryForm(props: EntryProps) {
       </button>
       <p className="mt-1 text-center text-sm text-muted">
         Shift+Enter in the grid edits these first.{' '}
-        <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
-          {game.source.name} page
-        </a>
+        {printing.url && (
+          <a className="underline" href={printing.url} target="_blank" rel="noreferrer" tabIndex={-1}>
+            {game.source.name} page
+          </a>
+        )}
       </p>
       {props.search && set && (
         <p className="mt-2 text-center text-sm">
-          <SearchLink target={set} label="Search for set" search={props.search} />
+          <SearchLink target={set} label={`Search for ${words().set}`} search={props.search} />
         </p>
       )}
     </div>

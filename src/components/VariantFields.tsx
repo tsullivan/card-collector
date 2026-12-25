@@ -1,3 +1,4 @@
+import { game } from '../games/current.ts'
 import { CONDITIONS, finishLabel } from '../lib/cards.ts'
 import type { Condition } from '../lib/cards.ts'
 import type { Finish } from '../lib/data/types.ts'
@@ -17,24 +18,26 @@ interface Props {
   onLanguage: (language: string) => void
 }
 
-/** Finish, condition and language: what can differ between copies of a printing. */
+/** Finish, condition and language: what can differ between copies of a printing. For some games, only condition. */
 export function VariantFields(props: Props) {
   return (
     <>
-      <Field label="Finish" hint={props.finishHint}>
-        <select
-          className={CONTROL_CLASS}
-          value={props.finish}
-          disabled={props.finishLocked}
-          onChange={(e) => props.onFinish(e.target.value as Finish)}
-        >
-          {props.finishes.map((f) => (
-            <option key={f} value={f}>
-              {finishLabel(f)}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {!game.conditionOnly && (
+        <Field label="Finish" hint={props.finishHint}>
+          <select
+            className={CONTROL_CLASS}
+            value={props.finish}
+            disabled={props.finishLocked}
+            onChange={(e) => props.onFinish(e.target.value as Finish)}
+          >
+            {props.finishes.map((f) => (
+              <option key={f} value={f}>
+                {finishLabel(f)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="Condition">
         <select
           className={CONTROL_CLASS}
@@ -46,17 +49,19 @@ export function VariantFields(props: Props) {
           ))}
         </select>
       </Field>
-      <Field label="Language">
-        <select
-          className={CONTROL_CLASS}
-          value={props.language}
-          onChange={(e) => props.onLanguage(e.target.value)}
-        >
-          {props.languages.map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </select>
-      </Field>
+      {!game.conditionOnly && (
+        <Field label="Language">
+          <select
+            className={CONTROL_CLASS}
+            value={props.language}
+            onChange={(e) => props.onLanguage(e.target.value)}
+          >
+            {props.languages.map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
+        </Field>
+      )}
     </>
   )
 }

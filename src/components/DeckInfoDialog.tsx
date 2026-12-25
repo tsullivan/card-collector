@@ -6,6 +6,7 @@ import type { DeckDescription } from '../hooks/useDeckDescription.ts'
 import { deckStats } from '../lib/deckStats.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { DescriptionEditor } from './DescriptionEditor.tsx'
+import { bandsOf, bandText } from '../lib/bands.ts'
 import { Modal } from './Modal.tsx'
 import { cardsText } from '../lib/words.ts'
 
@@ -74,12 +75,27 @@ function SectionBody({ section }: { section: InfoSection }) {
     <ul className="mt-1">
       {section.rows.map((row) => (
         <li key={row.label} className="grid grid-cols-[9rem_1fr_2.5rem] items-center gap-2 py-1">
-          <span>{row.label}</span>
+          <span>
+            {row.label}
+            {bandText(row.colors) && <span className="block text-sm text-muted">{bandText(row.colors)}</span>}
+          </span>
           <span aria-hidden="true">
-            <span
-              className="block h-3 rounded-r bg-indigo-600 dark:bg-indigo-400"
-              style={{ width: `${(row.cards / most) * 100}%` }}
-            />
+            {bandsOf(row.colors).length ? (
+              // One above the other, so each runs the bar's whole length.
+              <span
+                className="flex h-5 flex-col overflow-hidden rounded-r border border-slate-500 dark:border-slate-400"
+                style={{ width: `${(row.cards / most) * 100}%` }}
+              >
+                {bandsOf(row.colors).map((b) => (
+                  <span key={b.label} className="flex-1" style={{ backgroundColor: b.color }} />
+                ))}
+              </span>
+            ) : (
+              <span
+                className="block h-3 rounded-r bg-indigo-600 dark:bg-indigo-400"
+                style={{ width: `${(row.cards / most) * 100}%` }}
+              />
+            )}
           </span>
           <span className="text-right font-semibold tabular-nums">{row.cards}</span>
         </li>

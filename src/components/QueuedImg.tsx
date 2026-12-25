@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { game } from '../games/current.ts'
 import { useImageStates } from '../hooks/useImageStates.ts'
 import { imageQueue } from '../lib/imageQueue.ts'
 import type { Priority } from '../lib/imageQueue.ts'
@@ -8,6 +9,9 @@ import { noImageText } from '../lib/noImageText.ts'
 type Size = 'icon' | 'thumb' | 'tile' | 'panel'
 
 const SPINNER: Record<Size, string> = { icon: 'size-3', thumb: 'size-6', tile: 'size-12', panel: 'size-16' }
+
+/** Square pictures are on white in dark mode too, so what stands in for one stays dark. */
+const STAND_IN = game.squarePictures ? 'text-indigo-700' : 'text-indigo-700 dark:text-indigo-300'
 
 function Spinner({ size }: { size: Size }) {
   return (
@@ -19,7 +23,7 @@ function Spinner({ size }: { size: Size }) {
         stroke="currentColor"
         strokeWidth="3.5"
         strokeLinecap="round"
-        className={`motion-safe:animate-spin ${SPINNER[size]} ${size === 'thumb' || size === 'icon' ? '' : 'text-indigo-700 dark:text-indigo-300'}`}
+        className={`motion-safe:animate-spin ${SPINNER[size]} ${size === 'thumb' || size === 'icon' ? '' : STAND_IN}`}
       >
         <circle cx="12" cy="12" r="9" opacity="0.25" />
         <path d="M12 3a9 9 0 0 1 9 9" />
@@ -39,7 +43,7 @@ export function NoImageArt({ className }: { className: string }) {
       strokeWidth="2.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={`text-indigo-700 dark:text-indigo-300 ${className}`}
+      className={`${STAND_IN} ${className}`}
     >
       <rect x="3" y="3" width="44" height="64" rx="5" />
       <rect x="10" y="12" width="30" height="28" rx="2" />

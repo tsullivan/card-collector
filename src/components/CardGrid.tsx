@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import { bandText, sharedColors } from '../lib/bands.ts'
+import { ColorBand } from './ColorBand.tsx'
 import { tileId } from './tiles.ts'
 
 interface Props<T> {
@@ -23,6 +25,8 @@ interface Props<T> {
   renderTile: (item: T) => ReactNode
   /** Sets of items listed under a heading each, such as a card type. Items in a group are together. */
   groupOf?: (item: T) => string
+  /** An item's band, such as a die's elements. A heading shows one that all its items share. */
+  colorsOf?: (item: T) => string[] | undefined
   /** Whether an item is checked, so a group's heading can say how many of its items are. */
   isChecked?: (item: T) => boolean
   /** Several cards can be checked, not just one picked (see `CardTile`). */
@@ -261,6 +265,7 @@ export function CardGrid<T>(props: Props<T>) {
           const open = group === undefined || !collapsed.has(group)
           const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
           const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
+          const colors = props.colorsOf && sharedColors(inGroup.map(props.colorsOf))
           // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
           const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
           return (
@@ -281,7 +286,10 @@ export function CardGrid<T>(props: Props<T>) {
                       {title}
                       {year && <span className="font-normal"> {year}</span>}
                     </span>
-                    <span className="text-sm font-normal text-muted">({inGroup.length})</span>
+                    <ColorBand colors={colors} className="flex h-4 w-16 shrink-0" />
+                    <span className="text-sm font-normal text-muted">
+                      {[bandText(colors), `(${inGroup.length})`].filter(Boolean).join(' ')}
+                    </span>
                     {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
                   </button>
                 </li>

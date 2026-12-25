@@ -1,8 +1,11 @@
 import { codeAndNumber } from '../lib/codes.ts'
 import { QueuedImg } from './QueuedImg.tsx'
 import type { ReactNode } from 'react'
+import { bandText } from '../lib/bands.ts'
 import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
+import { ColorBand } from './ColorBand.tsx'
+import { PICTURE, PICTURE_IMAGE } from './pictures.ts'
 
 /** A small badge under a tile, such as "Borderless" or "Foil". */
 export function TileBadge({ children }: { children: ReactNode }) {
@@ -23,13 +26,16 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
   const image = printing.images[0]
   const badges = [...variantBadges(printing), ...extraBadges]
   const details = printing.faces ?? []
-  const code = codeAndNumber(printing.set, printing.num)
+  // A die has no code or number, so its species is named.
+  const code = codeAndNumber(printing.set, printing.num) || set?.name
+  const elements = bandText(printing.colors)
   return (
     <>
-      <div className="aspect-[5/7] overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+      <div className={`overflow-hidden rounded-md ${PICTURE}`}>
         {/* The panel's picture, so picking a card costs no second request. */}
-        <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" />
+        <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} />
       </div>
+      <ColorBand colors={printing.colors} className="mt-1 flex h-3" />
       <div className="mt-1 flex items-center gap-1 text-xs font-medium">
         {set?.icon && (
           <QueuedImg url={set.icon} priority="icon" size="icon" alt="" className="size-3.5 shrink-0" imageClassName="dark:invert" />
@@ -37,6 +43,7 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
         <span className="truncate">{code}</span>
       </div>
       {showName && <div className="truncate text-sm">{printing.name}</div>}
+      {elements && <div className="text-xs text-muted">{elements}</div>}
       {details.length > 0 && (
         <div className="text-xs text-muted">
           {details.length > 1 && <div className="font-semibold">Double-faced</div>}

@@ -5,11 +5,14 @@ import { meta as pokemon } from './games/pokemon/meta.ts'
 import pokemonLogo from './games/pokemon/logo.svg'
 import { meta as comics } from './games/comics/meta.ts'
 import comicsLogo from './games/comics/logo.svg'
+import { meta as dragondice } from './games/dragondice/meta.ts'
+import dragondiceLogo from './games/dragondice/logo.svg'
 
 const CHOICES = [
   { ...mtg, logo: mtgLogo, width: 746 },
   { ...pokemon, logo: pokemonLogo, width: 920 },
   { ...comics, logo: comicsLogo, width: 780 },
+  { ...dragondice, logo: dragondiceLogo, width: 920 },
 ]
 
 export function Landing({ search = '' }: { search?: string }) {

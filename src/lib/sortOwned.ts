@@ -18,7 +18,11 @@ const ALL_SORTS: { id: SortId; label: string }[] = [
   { id: 'type', label: game.typeSortLabel ?? 'Card type' },
 ]
 
-export const SORTS = ALL_SORTS.filter((s) => !game.noPrices || !s.id.startsWith('price'))
+/** Whether the game has what an order goes by. */
+export const canSortBy = (id: string): boolean =>
+  !(game.noPrices && id.startsWith('price')) && !(game.noReleaseDates && id.startsWith('released'))
+
+export const SORTS = ALL_SORTS.filter((s) => canSortBy(s.id))
 
 /** The order used last, or by name. */
 export function savedSort(): SortId {

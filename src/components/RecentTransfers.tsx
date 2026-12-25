@@ -1,4 +1,4 @@
-import { codeAndNumber } from '../lib/codes.ts'
+import { copyText } from '../lib/codes.ts'
 import { useEffect, useState } from 'react'
 import { finishLabel } from '../lib/cards.ts'
 import { canDismiss, canRetry, canUndo } from '../lib/transferHistory.ts'
@@ -55,7 +55,7 @@ function Unclear({ s, now, onRetry, onDismiss }: { s: Sending; now: number; onRe
 }
 
 function itemText(item: TransferItem): string {
-  return `${codeAndNumber(item.set, item.collectorNumber)} · ${finishLabel(item.finish)} · ${item.condition} · ${item.language}`
+  return copyText({ ...item, finish: finishLabel(item.finish) })
 }
 
 /** Moved cards, newest transfer first, each card with its own Undo. */

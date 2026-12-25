@@ -110,7 +110,8 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
   const state: BuildState = (await readJson<BuildState>(paths.state)) ?? {}
   const saveState = () => writeAtomic(paths.state, JSON.stringify(state, null, 2))
   const saveStatus = async () => {
-    if (!state.lastSuccessfulCheck) return
+    // What comes with the app is never due a check, so the page has none to warn about.
+    if (!state.lastSuccessfulCheck || source.local) return
     const status: StatusFile = { checkedAt: state.lastSuccessfulCheck }
     await writeAtomic(paths.status, JSON.stringify(status))
   }
@@ -176,7 +177,7 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
     ? now().getTime() - Date.parse(state.lastSuccessfulCheck)
     : Infinity
   // A recent check means no network, unless there's nothing to rebuild from.
-  const checkDue = !(age >= 0 && age < CHECK_INTERVAL_MS) || (needsRebuild && !haveCache)
+  const checkDue = source.local || !(age >= 0 && age < CHECK_INTERVAL_MS) || (needsRebuild && !haveCache)
 
   const apiGet = async (url: string): Promise<Response> => {
     const response = await doFetch(url, {
@@ -215,11 +216,11 @@ export async function runBuild(options: BuildOptions): Promise<BuildOutcome> {
     const { updatedAt, sets, download } = await source.latest(net)
     await writeFile(paths.newSets, JSON.stringify(sets))
 
-    if (updatedAt === state.sourceUpdatedAt && (await exists(paths.cards))) {
+    if (!source.local && updatedAt === state.sourceUpdatedAt && (await exists(paths.cards))) {
       await readSets(paths.newSets)
       await rename(paths.newSets, paths.sets)
     } else {
-      log(`Downloading ${source.name}'s card file…${source.downloadNote ?? ''}`)
+      if (!source.local) log(`Downloading ${source.name}'s card file…${source.downloadNote ?? ''}`)
       await download(paths.newCards)
       await build(paths.newCards, paths.newSets, updatedAt)
       await rename(paths.newCards, paths.cards)
