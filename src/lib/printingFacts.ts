@@ -3,6 +3,7 @@ import { game } from '../games/current.ts'
 import { finishesOf, finishLabel, priceFor } from './cards.ts'
 import type { Printing } from './data/types.ts'
 import { languageText } from './entryText.ts'
+import { words } from './words.ts'
 
 export interface PrintingFacts {
   /** About the printing itself: its language and the game's own rows, such as the border. */
@@ -19,7 +20,7 @@ export function printingFacts(printing: Printing): PrintingFacts {
     })
     .join(' · ')
   const source: PrintingFacts['source'] = [['Released', printing.released]]
-  if (!game.noPrices) source.push(['Prices in card data', prices])
+  if (!game.noPrices) source.push([`Prices in ${words().data}`, prices])
   if (printing.rank !== undefined) source.push([game.text.rankLabel, printing.rank])
   return {
     printing: [['Printed language', languageText(printing.lang)], ...(printing.facts ?? [])],

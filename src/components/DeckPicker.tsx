@@ -1,4 +1,5 @@
 import { CONTROL_CLASS } from './controlClass.ts'
+import { capital, words } from '../lib/words.ts'
 
 /** Option values that can't be deck names, which have no control characters. */
 const NEW_DECK = '\u0000new'
@@ -17,7 +18,7 @@ interface Props {
 export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Props) {
   return (
     <label className="flex items-baseline gap-1.5 text-sm">
-      <span>Deck</span>
+      <span>{capital(words().deck)}</span>
       <select
         className={`${CONTROL_CLASS} w-auto max-w-56`}
         // The actions never become the value, so the current deck stays shown.
@@ -29,7 +30,7 @@ export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Pr
           else onSelect(value)
         }}
       >
-        <optgroup label="Decks">
+        <optgroup label={capital(words().decks)}>
           {decks.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -37,9 +38,9 @@ export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Pr
           ))}
         </optgroup>
         <optgroup label="Actions">
-          <option value={NEW_DECK}>New Deck…</option>
+          <option value={NEW_DECK}>New {capital(words().deck)}…</option>
           <option value={SYNC} disabled={syncing}>
-            {syncing ? 'Syncing decks…' : 'Sync decks from sheet'}
+            {syncing ? `Syncing ${words().decks}…` : `Sync ${words().decks} from sheet`}
           </option>
         </optgroup>
       </select>

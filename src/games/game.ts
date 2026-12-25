@@ -9,7 +9,26 @@ import type { OwnedCard } from '../lib/owned.ts'
 import type { SetNumberQuery } from '../lib/parseQuery.ts'
 import type { GameMeta } from './types.ts'
 
+/** What a game calls its things, in the middle of a sentence. Each is used after "a", so none starts with a vowel. */
+export interface GameWords {
+  card: string
+  cards: string
+  /** One version of a card, which is what Search lists. The same as `card` where there are no versions. */
+  printing: string
+  printings: string
+  /** The loaded index, such as "card data". */
+  data: string
+  /** What cards are grouped in, as Magic's are by set. */
+  set: string
+  /** A tab in the sheet that cards go to. */
+  deck: string
+  decks: string
+  /** The link from a card to itself in Search. */
+  searchLink: string
+}
+
 export interface GameText {
+  words: GameWords
   /** The search box's accessible name and placeholder. */
   searchLabel: string
   searchPlaceholder: string

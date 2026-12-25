@@ -4,6 +4,7 @@
  */
 import { sameDeck } from './decks.ts'
 import type { OwnedCard } from './owned.ts'
+import { cardsText, words } from './words.ts'
 
 export interface TransferMove {
   from: string
@@ -30,10 +31,10 @@ export type TransferPlan =
 
 /** The moves for a transfer, or the first thing that stops it. */
 export function planTransfer(from: string, to: string, lines: TransferLine[]): TransferPlan {
-  if (!lines.length) return { ok: false, problem: 'Select the cards to move.' }
+  if (!lines.length) return { ok: false, problem: `Select the ${words().cards} to move.` }
   if (lines.length > MAX_MOVES) return { ok: false, problem: `Move at most ${MAX_MOVES} rows at a time.` }
-  if (!to.trim()) return { ok: false, problem: 'Choose the deck to move them to.' }
-  if (sameDeck(from, to)) return { ok: false, problem: `They’re already in ${from}. Choose another deck.` }
+  if (!to.trim()) return { ok: false, problem: `Choose the ${words().deck} to move them to.` }
+  if (sameDeck(from, to)) return { ok: false, problem: `They’re already in ${from}. Choose another ${words().deck}.` }
   const moves: TransferMove[] = []
   let cards = 0
   for (const { card, quantity } of lines) {
@@ -44,7 +45,7 @@ export function planTransfer(from: string, to: string, lines: TransferLine[]): T
       return { ok: false, problem: `${from} has only ${card.quantity} of ${card.name}.` }
     }
     if (quantity > MAX_PER_MOVE) {
-      return { ok: false, problem: `Move at most ${MAX_PER_MOVE} of one card at a time.` }
+      return { ok: false, problem: `Move at most ${MAX_PER_MOVE} of one ${words().card} at a time.` }
     }
     moves.push({ from, to, key: card.key, quantity, seen: card.quantity })
     cards += quantity
@@ -54,5 +55,5 @@ export function planTransfer(from: string, to: string, lines: TransferLine[]): T
 
 /** "7 cards from Box to Hit List". */
 export function transferText(cards: number, from: string, to: string): string {
-  return `${cards} ${cards === 1 ? 'card' : 'cards'} from ${from} to ${to}`
+  return `${cardsText(cards)} from ${from} to ${to}`
 }

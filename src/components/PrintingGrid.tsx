@@ -9,6 +9,7 @@ import { CardGrid } from './CardGrid.tsx'
 import { CardTile } from './CardTile.tsx'
 import { TileBody } from './TileBody.tsx'
 import { tileLabel } from './tiles.ts'
+import { capital, words } from '../lib/words.ts'
 
 interface TileProps {
   printing: Printing
@@ -56,12 +57,12 @@ export function PrintingGrid(props: Props) {
   return (
     <CardGrid
       listId="printing-grid"
-      sectionLabel="Printings"
-      listLabel={`${props.title} printings`}
+      sectionLabel={capital(words().printings)}
+      listLabel={`${props.title} ${words().printings}`}
       title={props.title}
       count={
         printings.length === total
-          ? `${total} printing${total === 1 ? '' : 's'}`
+          ? `${total} ${total === 1 ? words().printing : words().printings}`
           : `${printings.length} of ${total}`
       }
       chips={
@@ -92,11 +93,11 @@ export function PrintingGrid(props: Props) {
       )}
       highlightedId={props.highlightedId}
       filter={props.filter}
-      filterLabel="Filter printings"
+      filterLabel={`Filter ${words().printings}`}
       filterPlaceholder={props.wholeSet ? game.text.setFilter : game.text.printingFilter}
       filterRef={props.filterRef}
       columnsRef={props.columnsRef}
-      emptyText="No printings match the filter."
+      emptyText={`No ${words().printings} match the filter.`}
       onFilterChange={props.onFilterChange}
       onHighlight={props.onHighlight}
       onEnter={(event) => (event.shiftKey ? props.onEditDetails() : props.onAdd())}

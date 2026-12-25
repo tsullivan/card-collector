@@ -9,6 +9,7 @@ import type { TransferMove } from '../lib/transfer.ts'
 import { QueuedImg } from './QueuedImg.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Modal } from './Modal.tsx'
+import { capital, words } from '../lib/words.ts'
 
 interface Props {
   /** The deck the cards are in. */
@@ -88,7 +89,7 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
               setRefused(null)
             }}
           >
-            <option value="">Choose a deck…</option>
+            <option value="">Choose a {words().deck}…</option>
             {targets.map((d) => (
               <option key={d} value={d}>
                 {d}
@@ -96,7 +97,7 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
             ))}
           </select>
         </div>
-        <ul aria-label="Cards to move" className="min-h-0 divide-y divide-slate-200 overflow-y-auto px-4 dark:divide-slate-800">
+        <ul aria-label={`${capital(words().cards)} to move`} className="min-h-0 divide-y divide-slate-200 overflow-y-auto px-4 dark:divide-slate-800">
           {cards.map((card) => {
             const image = card.printing?.images[0]?.large ?? card.imageUrl
             const value = typed[card.id] ?? String(card.quantity)

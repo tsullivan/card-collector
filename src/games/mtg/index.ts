@@ -2,6 +2,7 @@
 import { setCode } from '../../lib/codes.ts'
 import { compareNames } from '../../lib/data/lookup.ts'
 import type { Game } from '../game.ts'
+import { CARD_WORDS } from '../words.ts'
 import { deckInfo } from './deckInfo.ts'
 import logoUrl from './logo.svg'
 import watermarkUrl from './mana-symbols.svg'
@@ -55,6 +56,7 @@ export const game: Game = {
   },
   compareTypeGroups: compareNames,
   text: {
+    words: CARD_WORDS,
     searchLabel: 'Search cards and tokens',
     searchPlaceholder: 'Name, set code, or both. Also m10 146, or 3x bolt',
     emptyEntry: 'Search for a card or token to see what Enter will add.',

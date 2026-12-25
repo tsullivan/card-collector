@@ -1,6 +1,7 @@
 /** The Pokémon Trading Card Game. */
 import { compareNames } from '../../lib/data/lookup.ts'
 import type { Game } from '../game.ts'
+import { CARD_WORDS } from '../words.ts'
 import { deckInfo } from './deckInfo.ts'
 import logoUrl from './logo.svg'
 import { meta } from './meta.ts'
@@ -43,6 +44,7 @@ export const game: Game = {
   typeGroup: (card) => card.setName || 'Other',
   compareTypeGroups: compareNames,
   text: {
+    words: CARD_WORDS,
     searchLabel: 'Search cards',
     searchPlaceholder: 'Name, set code, or both. Also mew 6, or 3x pikachu',
     emptyEntry: 'Search for a card to see what Enter will add.',

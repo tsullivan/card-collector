@@ -6,6 +6,7 @@ import { kindOf } from '../lib/data/kinds.ts'
 import type { CardData } from '../lib/data/load.ts'
 import type { Kind } from '../lib/data/types.ts'
 import type { Suggestion, Suggestions } from '../lib/suggestions.ts'
+import { words } from '../lib/words.ts'
 
 interface Props {
   data: CardData | null
@@ -106,10 +107,10 @@ export function SearchBar(props: Props) {
           onKeyDown={onKeyDown}
           onFocus={props.onFocus}
         />
-        {props.loading && <span className="text-sm text-muted">Loading cards…</span>}
+        {props.loading && <span className="text-sm text-muted">Loading {words().cards}…</span>}
       </div>
       {open && suggestions.noLookupMatch && (
-        <p className="mt-2 text-sm text-muted">No eligible printing for that set and number.</p>
+        <p className="mt-2 text-sm text-muted">No eligible {words().printing} for that {words().set} and number.</p>
       )}
       <ul
         id="suggestions"

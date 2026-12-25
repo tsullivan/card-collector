@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { validateDeckName } from '../lib/decks.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Modal } from './Modal.tsx'
+import { capital, words } from '../lib/words.ts'
 
 interface Props {
   decks: string[]
@@ -42,10 +43,11 @@ export function NewDeckDialog({ decks, onCreate, onClose }: Props) {
         }}
       >
         <h2 id={titleId} className="text-lg font-bold">
-          New deck
+          New {words().deck}
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Cards go to a sheet tab with this name. The tab is made when the first card or a description is saved.
+          {capital(words().cards)} go to a sheet tab with this name. The tab is made when the first {words().card} or a
+          description is saved.
         </p>
         <label htmlFor={inputId} className="mt-3 block text-sm">
           Name

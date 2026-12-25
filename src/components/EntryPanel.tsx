@@ -22,6 +22,7 @@ import { QueuedImg } from './QueuedImg.tsx'
 import { SearchLink, SearchLinks } from './SearchLinks.tsx'
 import type { SearchTo } from './SearchLinks.tsx'
 import { VariantFields } from './VariantFields.tsx'
+import { capital, words } from '../lib/words.ts'
 
 interface EntryProps {
   mode?: 'entry'
@@ -74,7 +75,7 @@ function PrintingSummary({ printing, sets, saved }: {
       </p>
       <Badges kind={kind.marked ? kind.label : undefined} badges={variantBadges(printing)} />
       <CardFaces faces={printing.faces} className="mt-2" />
-      <DetailList label="Printing details" rows={[...facts.printing, ...facts.source]} className="mt-3 gap-y-0.5" />
+      <DetailList label={`${capital(words().printing)} details`} rows={[...facts.printing, ...facts.source]} className="mt-3 gap-y-0.5" />
       <CardDetails cardId={printing.id} saved={saved} />
     </>
   )
@@ -98,7 +99,7 @@ function RowSummary({ card }: { card: OwnedCard }) {
         {[card.setName || card.set, codeAndNumber(card.set, card.collectorNumber)].join(' · ')}
       </p>
       {card.details && <p className="mt-2 text-sm">{card.details}</p>}
-      <p className="mt-2 text-sm text-muted">This printing isn’t in the loaded card data.</p>
+      <p className="mt-2 text-sm text-muted">This {words().printing} isn’t in the loaded {words().data}.</p>
     </>
   )
 }
@@ -128,10 +129,10 @@ function ReadonlyPanel(props: ReadonlyProps) {
       ) : (
         <RowSummary card={card} />
       )}
-      <DetailList label="In this deck" rows={rows} className="mt-3 gap-y-0.5" valueClassName="font-medium" />
+      <DetailList label={`In this ${words().deck}`} rows={rows} className="mt-3 gap-y-0.5" valueClassName="font-medium" />
       {props.search && <SearchLinks card={card} sets={props.sets} search={props.search} />}
       <p className="mt-3 text-center text-sm text-muted">
-        Select cards, then Transfer to move them.{' '}
+        Select {words().cards}, then Transfer to move them.{' '}
         {card.cardUrl && (
           <a className="underline" href={card.cardUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
             {game.source.name} page
@@ -152,7 +153,7 @@ export function EntryPanel(props: Props) {
   return (
     <section
       ref={panelRef}
-      aria-label={props.mode === 'readonly' ? 'Card panel' : 'Entry panel'}
+      aria-label={props.mode === 'readonly' ? `${capital(words().card)} panel` : 'Entry panel'}
       className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
     >
       {props.mode === 'readonly' ? <ReadonlyPanel {...props} /> : <EntryForm {...props} />}

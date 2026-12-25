@@ -352,7 +352,8 @@ Required:
 - `meta.ts`'s fields: `id`, `name`, `source` and `kinds`
 - `logo`, `watermarkUrl`, `disclaimer` and `defaultSheetName`
 - `finishes` (the plain one first) and `languages`
-- `text`: labels, placeholders and examples for the keyboard help
+- `text`: labels, placeholders and examples for the keyboard help. Its `words` are what the game
+  calls its things, such as "card" or "comic", and every shared message uses them (`src/lib/words.ts`)
 - `numberKey`: a collector number as it's compared, so Pokémon's "006" matches "6"
 - `parseSetNumber`: reads a search such as `m10 146`. Comics always returns `null`
 - `companionSet`: a second set to search by number, such as Magic's token sets

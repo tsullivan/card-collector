@@ -46,6 +46,18 @@ export const game: Game = {
   typeGroup: (card) => card.setName || 'Other',
   compareTypeGroups: compareTitles,
   text: {
+    words: {
+      card: 'comic',
+      cards: 'comics',
+      // Each cover is a comic of its own.
+      printing: 'comic',
+      printings: 'comics',
+      data: 'comic data',
+      set: 'set',
+      deck: 'deck',
+      decks: 'decks',
+      searchLink: 'Search for this comic',
+    },
     searchLabel: 'Search comics',
     searchPlaceholder: 'Series, number, date or barcode: fantastic four 2 october 2025',
     emptyEntry: 'Search for a comic to see what Enter will add.',

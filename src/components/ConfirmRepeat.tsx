@@ -22,6 +22,7 @@ import { Modal } from './Modal.tsx'
 import { PrintingImage } from './PrintingImage.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
 import { VariantFields } from './VariantFields.tsx'
+import { capital, words } from '../lib/words.ts'
 
 interface Props {
   /** The entry being repeated. */
@@ -163,7 +164,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
               </p>
             )}
             <p className="text-sm">
-              Deck: <span className="font-semibold">{original.deck}</span>
+              {capital(words().deck)}: <span className="font-semibold">{original.deck}</span>
             </p>
             {original.sheetName && (
               <p className="text-sm">

@@ -4,6 +4,7 @@ import { statusText } from '../lib/entryText.ts'
 import { recentEntries } from '../lib/sheets/queue.ts'
 import type { QueueItem } from '../lib/sheets/queue.ts'
 import type { EntryPayload } from '../lib/sheets/transport.ts'
+import { capital, words } from '../lib/words.ts'
 
 interface Props {
   items: QueueItem[]
@@ -67,10 +68,10 @@ export function RecentEntries({ items, currentSheetId, onOpen, onRepeat, onUndo,
                 )}
                 {payload.deck !== DEFAULT_DECK && (
                   <span
-                    title={`In the deck ${payload.deck}`}
+                    title={`In the ${words().deck} ${payload.deck}`}
                     className="ml-1.5 inline-block max-w-40 truncate rounded bg-indigo-100 px-1.5 align-bottom text-xs font-medium text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100"
                   >
-                    <span className="sr-only">Deck: </span>
+                    <span className="sr-only">{capital(words().deck)}: </span>
                     {payload.deck}
                   </span>
                 )}

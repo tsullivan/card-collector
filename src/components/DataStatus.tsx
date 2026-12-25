@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { capital, words } from '../lib/words.ts'
 
 const STALE_AFTER_MS = 48 * 60 * 60 * 1000
 /** For data a person downloads: longer, as it's a big file and a chore. */
@@ -23,7 +24,7 @@ export function DataStatus({ sourceUpdatedAt, checkedAt, manualDownload }: Props
   const date = sourceUpdatedAt ? new Date(sourceUpdatedAt).toLocaleDateString() : null
   return (
     <div className="text-sm text-muted">
-      {date ? `Card data from ${date}` : 'Card data not loaded'}
+      {date ? `${capital(words().data)} from ${date}` : `${capital(words().data)} not loaded`}
       {stale && (
         <span className="ml-2 rounded bg-amber-200 px-1.5 font-medium text-amber-950">
           {manualDownload ? (
