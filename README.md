@@ -325,25 +325,68 @@ pretend "Henry MTG Collection". Fake mode is left out of production builds.
 
 ## Games
 
-Each game has its own folder, `src/games/mtg/` and `src/games/pokemon/`. The rest of the app works
-for any collectible card game. `src/main.tsx` reads the game from the address, loads its folder and
-sets it in `src/games/current.ts`, where shared code reads it. To add a game, add its folder, name
-it in `ids.ts` and `registry.ts`, and give it a link on `src/Landing.tsx` and sample sheets in
-`src/dev/fakeSession.ts`.
+Each game is a module in its own folder: `src/games/mtg/`, `src/games/pokemon/` and
+`src/games/comics/` (comic books count as a game here). The rest of the app works for any of them.
 
-A game's folder holds:
+`src/main.tsx` reads the game from the address, loads only that game's code and sets it in
+`src/games/current.ts`, where shared code reads it. A page runs one game, so switching games loads a
+new page. A module holds settings, wording and small functions, but no React components: the shared
+app draws everything.
 
-| File | What it gives |
-|---|---|
-| `meta.ts` | Name, card source and kinds (Magic: card and token). Read by Node too |
-| `source.ts` | Where the card data comes from, and how each record becomes a printing |
-| `index.ts` | Logo, wording, finishes, languages, set + number form and deck info |
-| `fake.ts` | Sample sheets for `npm run dev:fake` |
+A module's main files:
 
-`src/games/types.ts` and `src/games/game.ts` say what each must provide. A printing has the same
-fields for every game, so anything special about a card is worked out in `source.ts` when the index
-is built, not in the app. The shared tests run as Magic (`src/test/setup.ts`). Pokémon's own tests
-are beside its code.
+| File | What it gives | Used by |
+|---|---|---|
+| `meta.ts` | `meta`: name, card source and kinds (Magic: card and token) | App, front page and build script |
+| `index.ts` | `game`: the whole interface the app sees | App |
+| `source.ts` | `source`: how to get the card data and turn each record into a printing (not Comics) | Build script |
+| `fake.ts` | `fake`: sample sheets | `npm run dev:fake` |
+
+`src/games/types.ts` and `src/games/game.ts` say what each must provide. Node loads the `types.ts`
+side, so nothing there may need the browser.
+
+### What `game` provides
+
+Required:
+
+- `meta.ts`'s fields: `id`, `name`, `source` and `kinds`
+- `logo`, `watermarkUrl`, `disclaimer` and `defaultSheetName`
+- `finishes` (the plain one first) and `languages`
+- `text`: labels, placeholders and examples for the keyboard help
+- `numberKey`: a collector number as it's compared, so Pokémon's "006" matches "6"
+- `parseSetNumber`: reads a search such as `m10 146`. Comics always returns `null`
+- `companionSet`: a second set to search by number, such as Magic's token sets
+- `deckInfo`: a deck's counts, groups and bars, as data for the deck info dialog
+
+Optional:
+
+| Member | What it does | Used by |
+|---|---|---|
+| `typeSortLabel`, `typeGroup`, `compareTypeGroups` | Group and sort by set or series | All three |
+| `filterText` | More words the filters find a printing by | All three |
+| `matchesDate` | Filter by date | Pokémon, Comics |
+| `splitDate`, `tidySearch`, `findBarcode` | Search by date or barcode, and skip filler words | Comics |
+| `remote` | Ask a local helper for more cards | Comics |
+| `details` | Extra facts, saved as more sheet columns | Comics |
+| `noPrices`, `noSetCodes` | Hide prices and set codes | Comics |
+
+A printing has the same fields for every game (a few, such as `barcode`, are only filled for
+comics). Anything special about a card is worked out when the index is built, not in the app.
+
+### How Comics differs
+
+- It has no `source.ts`. You download GCD's file by hand (see [Card data](#card-data)), and
+  `scripts/build-data.ts` runs `scripts/comics-index.ts` for it.
+- Its full index is too big for the page, so a helper (`server.ts`) answers at `/comics-api`.
+  `vite.config.ts` adds it directly; it isn't part of the `Game` interface.
+
+### Adding a game
+
+Add its folder, then name it in `src/games/ids.ts` and `src/games/registry.ts`, give it a link on
+`src/Landing.tsx` and add its sample sheets to `src/dev/fakeSession.ts`.
+
+The shared tests run as Magic (`src/test/setup.ts`). Pokémon's and Comics' own tests are beside
+their code.
 
 ### Pokémon
 
