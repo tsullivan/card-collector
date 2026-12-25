@@ -1,7 +1,8 @@
 /** The cards in a deck, as Trade shows them. */
 import { game } from '../games/current.ts'
+import { bandText } from './bands.ts'
 import { finishLabel } from './cards.ts'
-import { setCode } from './codes.ts'
+import { rowPlace, setCode } from './codes.ts'
 import type { CardData } from './data/load.ts'
 import { compareNames, compareNumbers, findById } from './data/lookup.ts'
 import { namesOf } from './data/kinds.ts'
@@ -135,11 +136,9 @@ export function cardCount(cards: OwnedCard[]): number {
 /** "4× Lightning Bolt (M10 #146, Foil, LP, ja)", for labels and messages. */
 export function describeOwned(card: OwnedCard): string {
   const details = [
-    `${card.set.toUpperCase()} #${card.collectorNumber}`,
-    finishLabel(card.finish),
-    card.condition,
-    card.language,
-  ]
+    rowPlace(card.set, card.collectorNumber, card.setName),
+    ...(game.conditionOnly ? [bandText(card.printing?.colors), card.condition] : [finishLabel(card.finish), card.condition, card.language]),
+  ].filter(Boolean)
   return `${card.quantity}× ${card.name} (${details.join(', ')})`
 }
 

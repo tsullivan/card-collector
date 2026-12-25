@@ -1,3 +1,4 @@
+import { bandText, sharedColors } from '../lib/bands.ts'
 import { codeAndNumber, setCode } from '../lib/codes.ts'
 import { QueuedImg } from './QueuedImg.tsx'
 import type { KeyboardEvent, RefObject } from 'react'
@@ -6,7 +7,9 @@ import { kindOf } from '../lib/data/kinds.ts'
 import type { CardData } from '../lib/data/load.ts'
 import type { Kind } from '../lib/data/types.ts'
 import type { Suggestion, Suggestions } from '../lib/suggestions.ts'
-import { words } from '../lib/words.ts'
+import { capital, words } from '../lib/words.ts'
+import { ColorBand } from './ColorBand.tsx'
+import { PICTURE_IMAGE, pictureColors, THUMB } from './pictures.ts'
 
 interface Props {
   data: CardData | null
@@ -33,6 +36,10 @@ interface Props {
   placeholder?: string
 }
 
+/** A suggestion's band, such as a species' elements, when everything it opens has the same. */
+const colorsOf = (item: Suggestion) =>
+  sharedColors((item.type === 'lookup' ? [item.printing] : item.entry.printings).map((p) => p.colors))
+
 /** A suggestion's kind, or "Set" for everything in a set. */
 function KindTag({ kind }: { kind: Kind | null }) {
   const def = kind === null ? null : kindOf(kind)
@@ -44,7 +51,7 @@ function KindTag({ kind }: { kind: Kind | null }) {
           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
       }`}
     >
-      {def?.label ?? 'Set'}
+      {def?.label ?? capital(words().set)}
     </span>
   )
 }
@@ -139,7 +146,9 @@ export function SearchBar(props: Props) {
                   priority="screen"
                   size="thumb"
                   alt=""
-                  className="h-14 w-10 shrink-0 rounded"
+                  className={`shrink-0 rounded ${THUMB}`}
+                  imageClassName={PICTURE_IMAGE}
+                  colors={pictureColors(item.printing)}
                 />
                 <span>
                   {item.printing.name}
@@ -154,9 +163,10 @@ export function SearchBar(props: Props) {
                 <span>
                   {item.entry.name}
                   <span className="ml-2 text-sm opacity-85">
-                    {[setCode(item.set), `all ${item.entry.printings.length}`].filter(Boolean).join(' · ')}
+                    {[setCode(item.set), `all ${item.entry.printings.length}`, bandText(colorsOf(item))].filter(Boolean).join(' · ')}
                   </span>
                 </span>
+                <ColorBand colors={colorsOf(item)} className="flex h-4 w-12 shrink-0" />
                 <KindTag kind={null} />
               </>
             ) : (
@@ -164,7 +174,13 @@ export function SearchBar(props: Props) {
                 <span>
                   {item.entry.name}
                   {item.set && setCode(item.set) && <span className="ml-2 text-sm opacity-85">{setCode(item.set)} only</span>}
+                  {game.oneSetEach && (
+                    <span className="ml-2 text-sm opacity-85">
+                      {[data?.sets.get(item.entry.printings[0]!.set)?.name, bandText(colorsOf(item))].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
                 </span>
+                <ColorBand colors={colorsOf(item)} className="flex h-4 w-12 shrink-0" />
                 <KindTag kind={item.entry.kind} />
               </>
             )}

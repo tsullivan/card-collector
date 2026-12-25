@@ -45,7 +45,8 @@ export interface GameText {
   examples: {
     set: string
     nameInSet: string
-    setNumber: string
+    /** Left out where nothing is found by number. */
+    setNumber?: string
     deckFilter: string
   }
 }
@@ -60,9 +61,24 @@ export interface Typed {
   setName?: string
 }
 
+/** A score out of a few, drawn as dots: `value` of them filled. `label` says it in words. */
+export interface Rating {
+  value: number
+  of: number
+  label: string
+}
+
+/** A picture's colors: its drawing in `ink`, on `grounds`: one color, or two as a checkerboard. */
+export interface PictureColors {
+  ink: string
+  grounds: string[]
+}
+
 export interface Tally {
   label: string
   cards: number
+  /** For a bar: its `bands`, in place of the usual color. */
+  colors?: string[]
 }
 
 /** A part of a deck's info, which the dialog just lays out. */
@@ -104,6 +120,22 @@ export interface Game extends GameMeta {
   noSetCodes?: boolean
   /** The game has no prices: none are shown or sorted by, and a deck has no value. */
   noPrices?: boolean
+  /** The data doesn't say when anything came out, so no dates are shown or sorted by. */
+  noReleaseDates?: boolean
+  /** Copies differ only in condition: no finish or language is shown or asked for. */
+  conditionOnly?: boolean
+  /** Everything is in just one set, so there's no set to prefer after adding from it. */
+  oneSetEach?: boolean
+  /** Pictures are black icons, so they go in a square white box rather than a card's shape. */
+  squarePictures?: boolean
+  /** Colors for pictures that are one-color drawings, as a die's icons are. Null leaves one as it comes. */
+  pictureColors?(printing: Printing): PictureColors | null
+  /** Shown as dots under a picture. Null for a printing with none. */
+  rating?(printing: Printing): Rating | null
+  /** Every `ink` that `pictureColors` gives, as each needs a filter on the page. */
+  inks?: readonly string[]
+  /** Shown as a colored band wherever a printing has them in its `colors`, such as a die's elements. */
+  bands?: Readonly<Record<string, { label: string; color: string }>>
   /** A set and collector number typed in the search box, or null for anything else. */
   parseSetNumber(text: string): SetNumberQuery | null
   /** Another set that a number lookup in this one also searches, such as its token set. */
@@ -132,6 +164,10 @@ export interface Game extends GameMeta {
   typeGroup?(card: Typed): string
   /** The order of two groups. By name if left out. "Other" is always last. */
   compareTypeGroups?(a: string, b: string): number
+  /** The order within a group, such as a species' dice by class and size. Ties go by name, as all do if left out. */
+  compareInTypeGroup?(a: Printing, b: Printing): number
+  /** A smaller heading within a group, such as a die's class, or '' for none. `compareInTypeGroup` keeps each together. */
+  typeSubgroup?(printing: Printing): string
   text: GameText
 }
 

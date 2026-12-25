@@ -16,6 +16,7 @@ import { game } from '../games/current.ts'
 import { fake as mtg } from '../games/mtg/fake.ts'
 import { fake as pokemon } from '../games/pokemon/fake.ts'
 import { fake as comics } from '../games/comics/fake.ts'
+import { fake as dragondice } from '../games/dragondice/fake.ts'
 import type { GameId } from '../games/ids.ts'
 import type { Sample } from '../games/game.ts'
 import { FakeSheetsApi } from '../test/fakeSheetsApi.ts'
@@ -65,7 +66,7 @@ function sampleRows(data: CardData, samples: Sample[], clock: number): Cell[][] 
 }
 
 export function createFakeSession(search: string): GoogleSession {
-  const fake = { mtg, pokemon, comics }[game.id as GameId]
+  const fake = { mtg, pokemon, comics, dragondice }[game.id as GameId]
   const flags = new Set((new URLSearchParams(search).get('fake') ?? '').split(',').map((f) => f.trim()))
   const long = flags.has('longname')
 

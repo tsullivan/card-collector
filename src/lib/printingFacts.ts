@@ -19,11 +19,14 @@ export function printingFacts(printing: Printing): PrintingFacts {
       return `${finishLabel(f)} ${price ? `$${price}` : '—'}`
     })
     .join(' · ')
-  const source: PrintingFacts['source'] = [['Released', printing.released]]
+  const source: PrintingFacts['source'] = game.noReleaseDates ? [] : [['Released', printing.released]]
   if (!game.noPrices) source.push([`Prices in ${words().data}`, prices])
   if (printing.rank !== undefined) source.push([game.text.rankLabel, printing.rank])
   return {
-    printing: [['Printed language', languageText(printing.lang)], ...(printing.facts ?? [])],
+    printing: [
+      ...(game.conditionOnly ? [] : [['Printed language', languageText(printing.lang)] as [string, string]]),
+      ...(printing.facts ?? []),
+    ],
     source,
   }
 }

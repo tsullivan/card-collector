@@ -4,6 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import type { RefObject } from 'react'
 import { game } from './games/current.ts'
 import { CardGrid } from './components/CardGrid.tsx'
+import { PICTURE, PICTURE_IMAGE } from './components/pictures.ts'
 import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'
 import { DeckInfoDialog } from './components/DeckInfoDialog.tsx'
@@ -27,7 +28,7 @@ import type { CardSearch, OwnedCard } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
-import { savedSort, SORTS, sortOwned, typeGroupOf } from './lib/sortOwned.ts'
+import { savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from './lib/sortOwned.ts'
 import type { SortId } from './lib/sortOwned.ts'
 import { QueuedImg } from './components/QueuedImg.tsx'
 import { writePref } from './lib/prefs.ts'
@@ -61,11 +62,11 @@ function rowBadges(card: OwnedCard): string[] {
 function RowTileBody({ card }: { card: OwnedCard }) {
   return (
     <>
-      <div className="aspect-[5/7] overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
-        <QueuedImg url={card.imageUrl} priority="screen" size="tile" alt="" className="size-full" />
+      <div className={`overflow-hidden rounded-md ${PICTURE}`}>
+        <QueuedImg url={card.imageUrl} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} />
       </div>
       <div className="mt-1 truncate text-xs font-medium">
-        {codeAndNumber(card.set, card.collectorNumber)}
+        {codeAndNumber(card.set, card.collectorNumber) || card.setName}
       </div>
       <div className="truncate text-sm">{card.name}</div>
       {rowBadges(card).length > 0 && (
@@ -416,6 +417,8 @@ export function TradeMode({
         }
         items={visible}
         groupOf={sort === 'type' ? typeGroupOf : undefined}
+        subgroupOf={(c) => typeSubgroupOf(c.printing)}
+        colorsOf={(c) => c.printing?.colors}
         isChecked={(c) => selected.has(c.id)}
         sort={{
           value: sort,

@@ -25,7 +25,7 @@ export function versionLabel(printing: Printing): string {
     ...(printing.regular ? ['Regular'] : []),
     ...variantBadges(printing),
   ].join(', ')
-  const parts = [`#${printing.num}${special ? ` ${special}` : ''}`]
+  const parts = [[printing.num && `#${printing.num}`, special].filter(Boolean).join(' ')]
   // One set can have different tokens with the same name.
   parts.push(facesText(printing))
   if (printing.lang !== 'en') parts.push(languageText(printing.lang))

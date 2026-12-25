@@ -3,6 +3,7 @@
  * Every check comes first, so a refused transfer writes nothing. Each moved card gets its
  * own Log row, in the same batch, so the Log always matches the decks.
  */
+import { rowPlace } from '../codes.ts'
 import type { MoveResult, Reply, TransferRequest } from '../sheets/transport.ts'
 import {
   cellAt,
@@ -80,9 +81,8 @@ function index(rows: unknown[][]): Map<string, Found> {
 const nameOf = (cells: unknown[], key: string) => {
   const name = cells[0]
   if (typeof name !== 'string' || !name) return key
-  const set = String(cells[3] ?? '').toUpperCase()
-  const num = String(cells[5] ?? '')
-  return set ? `${name} (${set} #${num})` : name
+  const set = String(cells[3] ?? '')
+  return set ? `${name} (${rowPlace(set, String(cells[5] ?? ''), String(cells[4] ?? ''))})` : name
 }
 
 /** A new destination row: a copy of the source row, with its own quantity and time. */

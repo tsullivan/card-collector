@@ -1,4 +1,5 @@
-import { codeAndNumber } from '../lib/codes.ts'
+import { game } from '../games/current.ts'
+import { copyText } from '../lib/codes.ts'
 import { useId, useRef, useState } from 'react'
 import { finishLabel } from '../lib/cards.ts'
 import { sameDeck } from '../lib/decks.ts'
@@ -9,6 +10,7 @@ import type { TransferMove } from '../lib/transfer.ts'
 import { QueuedImg } from './QueuedImg.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Modal } from './Modal.tsx'
+import { PICTURE_IMAGE, pictureColors, THUMB } from './pictures.ts'
 import { capital, words } from '../lib/words.ts'
 
 interface Props {
@@ -110,13 +112,14 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
                   priority="screen"
                   size="thumb"
                   alt=""
-                  className="h-14 w-10 shrink-0 rounded bg-slate-200 dark:bg-slate-800"
+                  className={`shrink-0 rounded ${THUMB} ${game.squarePictures ? '' : 'bg-slate-200 dark:bg-slate-800'}`}
+                  imageClassName={PICTURE_IMAGE}
+                  colors={pictureColors(card.printing)}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{card.name}</span>
                   <span className="block truncate text-sm text-muted">
-                    {codeAndNumber(card.set, card.collectorNumber)} · {finishLabel(card.finish)} ·{' '}
-                    {card.condition} · {card.language}
+                    {copyText({ ...card, finish: finishLabel(card.finish) })}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-sm">

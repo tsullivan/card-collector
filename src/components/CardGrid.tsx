@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import { bandText, sharedColors } from '../lib/bands.ts'
+import { ColorBand } from './ColorBand.tsx'
 import { tileId } from './tiles.ts'
 
 interface Props<T> {
@@ -23,6 +25,10 @@ interface Props<T> {
   renderTile: (item: T) => ReactNode
   /** Sets of items listed under a heading each, such as a card type. Items in a group are together. */
   groupOf?: (item: T) => string
+  /** A smaller heading within a group, such as a die's class, or '' for none. Only used with `groupOf`. */
+  subgroupOf?: (item: T) => string
+  /** An item's band, such as a die's elements. A heading shows one that all its items share. */
+  colorsOf?: (item: T) => string[] | undefined
   /** Whether an item is checked, so a group's heading can say how many of its items are. */
   isChecked?: (item: T) => boolean
   /** Several cards can be checked, not just one picked (see `CardTile`). */
@@ -49,6 +55,36 @@ interface Props<T> {
 const OWNS_ARROWS =
   'input, select, textarea, [contenteditable], dialog, [role="dialog"], [role="combobox"], [role="listbox"], [role="menu"], [role="radiogroup"], [role="slider"], [role="tablist"]'
 
+/** A heading within a group, smaller and set in from the group's own. */
+function Subheading<T>({ group, title, items, isChecked, open, onToggle }: {
+  group: string
+  title: string
+  items: T[]
+  isChecked?: (item: T) => boolean
+  open: boolean
+  onToggle: () => void
+}) {
+  const checked = isChecked ? items.filter(isChecked).length : 0
+  return (
+    <li role="presentation" className="col-span-full mt-1 ml-5 border-b border-slate-300 dark:border-slate-600">
+      <button
+        type="button"
+        data-group-toggle
+        aria-expanded={open}
+        aria-label={`${group}, ${title}, ${items.length} rows${checked ? `, ${checked} selected` : ''}`}
+        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-left text-base font-medium"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onToggle}
+      >
+        <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
+        <span>{title}</span>
+        <span className="text-sm font-normal text-muted">({items.length})</span>
+        {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
+      </button>
+    </li>
+  )
+}
+
 /**
  * A grid of card tiles under a sticky header with a filter. The arrow keys move the highlight
  * across the measured columns, from the filter, a tile, or anywhere else on the page that
@@ -56,10 +92,15 @@ const OWNS_ARROWS =
  */
 export function CardGrid<T>(props: Props<T>) {
   const { getId, highlightedId, filter, filterRef, columnsRef, autoFocus = true } = props
-  // Groups whose cards are hidden under their heading.
+  // Groups, and headings within them, whose cards are hidden under their heading.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const allItems = props.items
-  const items = props.groupOf ? allItems.filter((item) => !collapsed.has(props.groupOf!(item))) : allItems
+  const subgroupOf = (item: T) => (props.groupOf && props.subgroupOf?.(item)) || ''
+  /** Names one heading within a group, apart from the same one in another. */
+  const subgroupKey = (item: T) => `${props.groupOf?.(item)}\n${subgroupOf(item)}`
+  const items = props.groupOf
+    ? allItems.filter((item) => !collapsed.has(props.groupOf!(item)) && !collapsed.has(subgroupKey(item)))
+    : allItems
   const toggleGroup = (group: string) =>
     setCollapsed((was) => {
       const next = new Set(was)
@@ -116,11 +157,11 @@ export function CardGrid<T>(props: Props<T>) {
     if (key === 'ArrowLeft') next = index - 1
     else if (key === 'ArrowRight') next = index + 1
     else {
-      // Each group starts a new row, so lay the rows out as they show.
+      // Each heading starts a new row, so lay the rows out as they show.
       const rows: number[][] = []
       let group: string | undefined
       items.forEach((item, i) => {
-        const g = props.groupOf?.(item)
+        const g = subgroupKey(item)
         if (!rows.length || g !== group || rows[rows.length - 1]!.length >= cols) rows.push([])
         group = g
         rows[rows.length - 1]!.push(i)
@@ -261,8 +302,12 @@ export function CardGrid<T>(props: Props<T>) {
           const open = group === undefined || !collapsed.has(group)
           const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
           const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
+          const colors = props.colorsOf && sharedColors(inGroup.map(props.colorsOf))
           // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
           const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
+          const subgroup = subgroupOf(item)
+          const key = subgroupKey(item)
+          const firstOfSubgroup = open && subgroup !== '' && (i === 0 || subgroupKey(allItems[i - 1]!) !== key)
           return (
             <Fragment key={getId(item)}>
               {first && (
@@ -281,12 +326,25 @@ export function CardGrid<T>(props: Props<T>) {
                       {title}
                       {year && <span className="font-normal"> {year}</span>}
                     </span>
-                    <span className="text-sm font-normal text-muted">({inGroup.length})</span>
+                    <ColorBand colors={colors} className="flex h-4 w-16 shrink-0" />
+                    <span className="text-sm font-normal text-muted">
+                      {[bandText(colors), `(${inGroup.length})`].filter(Boolean).join(' ')}
+                    </span>
                     {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
                   </button>
                 </li>
               )}
-              {open && props.renderTile(item)}
+              {firstOfSubgroup && (
+                <Subheading
+                  group={group!}
+                  title={subgroup}
+                  items={allItems.filter((x) => subgroupKey(x) === key)}
+                  isChecked={props.isChecked}
+                  open={!collapsed.has(key)}
+                  onToggle={() => toggleGroup(key)}
+                />
+              )}
+              {open && !collapsed.has(key) && props.renderTile(item)}
             </Fragment>
           )
         })}

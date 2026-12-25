@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
+import { game } from '../games/current.ts'
 import { useImageStates } from '../hooks/useImageStates.ts'
 import { imagesFor } from '../lib/cards.ts'
 import { codeAndNumber } from '../lib/codes.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { imageQueue } from '../lib/imageQueue.ts'
 import { noImageText } from '../lib/noImageText.ts'
+import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 import { NoImageArt, QueuedImg } from './QueuedImg.tsx'
 
 interface Props {
@@ -32,7 +34,7 @@ export function PrintingImage({ printing, setName, priority }: Props) {
       <div className="flex justify-center">
         <div
           data-testid="image-placeholder"
-          className="flex aspect-[5/7] w-4/5 max-w-64 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-500 p-3 text-center"
+          className={`flex ${game.squarePictures ? 'aspect-square' : 'aspect-[5/7]'} w-4/5 max-w-64 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-500 p-3 text-center`}
         >
           <NoImageArt className="h-1/4" />
           <p className="mt-2 text-base font-semibold">{noImageText(until)}</p>
@@ -52,9 +54,11 @@ export function PrintingImage({ printing, setName, priority }: Props) {
           priority={priority}
           size="panel"
           alt={`${printing.name}${images.length > 1 ? `, face ${i + 1}` : ''}`}
-          className={`aspect-[5/7] min-w-0 rounded-xl bg-slate-200 dark:bg-slate-800 ${
+          className={`min-w-0 rounded-xl ${PICTURE} ${
             images.length > 1 ? 'w-1/2' : 'w-4/5 max-w-64'
           }`}
+          imageClassName={PICTURE_IMAGE}
+          colors={pictureColors(printing)}
         />
       ))}
     </div>

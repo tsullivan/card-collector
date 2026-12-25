@@ -2,16 +2,21 @@ import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
 import { finishLabel, variantBadges } from '../lib/cards.ts'
+import { bandText } from '../lib/bands.ts'
 import { setCode } from '../lib/codes.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing } from '../lib/data/types.ts'
+import type { PictureColors } from '../games/game.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
 import { CardDetails } from './CardDetails.tsx'
+import { ColorBand } from './ColorBand.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { Modal } from './Modal.tsx'
+import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 import { QueuedImg } from './QueuedImg.tsx'
+import { Sides } from './Sides.tsx'
 import { SearchLinks } from './SearchLinks.tsx'
 import type { SearchTo } from './SearchLinks.tsx'
 import { capital, words } from '../lib/words.ts'
@@ -52,7 +57,7 @@ function Rows({
   )
 }
 
-function Images({ urls, name }: { urls: string[]; name: string }) {
+function Images({ urls, name, colors }: { urls: string[]; name: string; colors: PictureColors | null }) {
   return (
     <div className="flex flex-col gap-2">
       {(urls.length ? urls : ['']).map((url, i) => (
@@ -62,7 +67,9 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
           priority="dialog"
           size="panel"
           alt={urls.length > 1 ? `${name}, face ${i + 1}` : name}
-          className="aspect-[5/7] w-full rounded-xl bg-slate-200 dark:bg-slate-800"
+          className={`w-full rounded-xl ${PICTURE}`}
+          imageClassName={PICTURE_IMAGE}
+          colors={colors}
         />
       ))}
     </div>
@@ -107,9 +114,9 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
     ],
     ...(payload.sheetName ? [['Sheet', payload.sheetName] as [string, string]] : []),
     ['Quantity', payload.quantity],
-    ['Finish', finishLabel(payload.finish)],
+    ...(game.conditionOnly ? [] : [['Finish', finishLabel(payload.finish)] as [string, ReactNode]]),
     ['Condition', conditionText(payload.condition)],
-    ['Language', languageText(payload.language)],
+    ...(game.conditionOnly ? [] : [['Language', languageText(payload.language)] as [string, ReactNode]]),
     ...(game.noPrices
       ? []
       : [['Price each, when added', payload.priceUsd ? `$${payload.priceUsd}` : 'Not available'] as [string, ReactNode]]),
@@ -119,11 +126,11 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
   // A failed entry's reason is already part of its status.
   if (error && status !== 'failed') entryRows.push(['Last problem', error])
 
-  const setName = payload.setName || 'Unknown set'
+  const setName = payload.setName || `Unknown ${words().set}`
   const code = setCode(payload.set)
   const printingRows: [string, ReactNode][] = [
-    ['Set', code ? `${setName} (${code})` : setName],
-    ['Collector number', payload.collectorNumber],
+    [capital(words().set), code ? `${setName} (${code})` : setName],
+    ...(payload.collectorNumber ? [['Collector number', payload.collectorNumber] as [string, ReactNode]] : []),
   ]
   const sourceRows: [string, ReactNode][] = []
   if (printing) {
@@ -150,6 +157,12 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
               {payload.name}
             </h2>
             <Badges kind={payload.kind} badges={badges} />
+            {bandText(printing?.colors) && (
+              <p className="mt-1.5 flex items-center gap-2 text-sm">
+                <ColorBand colors={printing?.colors} className="flex h-4 w-16" />
+                {bandText(printing?.colors)}
+              </p>
+            )}
           </div>
           {entry.canRepeat && (
             <button
@@ -192,10 +205,11 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
         </header>
         <div className="grid min-h-0 items-start gap-4 overflow-y-auto p-4 sm:grid-cols-[minmax(0,18rem)_1fr]">
           <div className="mx-auto w-full max-w-72">
-            <Images urls={images} name={payload.name} />
+            <Images urls={images} name={payload.name} colors={pictureColors(printing)} />
           </div>
           <div className="flex flex-col gap-4">
             <CardFaces faces={printing?.faces} />
+            <Sides sides={printing?.sides} colors={pictureColors(printing)} />
             <Rows title="Your entry" rows={entryRows} />
             <Rows title={capital(words().printing)} rows={printingRows}>
               <SearchLinks
@@ -219,16 +233,20 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
             )}
             {/* Such as a comic's writers and characters. */}
             <CardDetails cardId={payload.cardId} />
-            <Rows title={game.source.name} rows={sourceRows}>
-              <a
-                className="mt-1 inline-block text-sm underline"
-                href={payload.cardUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open on {game.source.name}
-              </a>
-            </Rows>
+            {(sourceRows.length > 0 || payload.cardUrl) && (
+              <Rows title={game.source.name} rows={sourceRows}>
+                {payload.cardUrl && (
+                  <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={payload.cardUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open on {game.source.name}
+                  </a>
+                )}
+              </Rows>
+            )}
           </div>
         </div>
       </div>

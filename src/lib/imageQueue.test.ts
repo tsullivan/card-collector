@@ -73,6 +73,21 @@ describe('image queue', () => {
     expect(asked).toEqual(['b', 'a'])
   })
 
+  test('has pictures that come with the app ready at once, and never asks for them', async () => {
+    const die = '/dice-art/amazons-seer.svg'
+    expect(queue.state(die)).toBe('ready')
+    queue.want(die, 'panel')
+    queue.want('a', 'screen')
+    queue.want('/comics-api/cover/1', 'screen')
+    await wait()
+    expect(asked).toEqual(['a'])
+    // One that can't be shown is tried again later, like the rest.
+    queue.fail(die)
+    expect(queue.state(die)).toBe('failed')
+    await wait(FAILED_MS)
+    expect(queue.state(die)).toBe('ready')
+  })
+
   test('drops what nothing wants before it starts, and keeps a started one', async () => {
     const releaseA = queue.want('a', 'screen')
     const releaseB = queue.want('b', 'screen')

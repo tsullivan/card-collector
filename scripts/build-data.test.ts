@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { rawCard, rawSets } from '../src/games/mtg/fixtures.ts'
 import { source } from '../src/games/mtg/source.ts'
 import { rawGroup, rawPrice, rawProduct } from '../src/games/pokemon/fixtures.ts'
+import { source as dice } from '../src/games/dragondice/source.ts'
 import { source as pokemon } from '../src/games/pokemon/source.ts'
 import { runBuild } from './build-data.ts'
 
@@ -222,5 +223,31 @@ describe('a source with a request per set', () => {
     expect(outcome.warnings[0]).toContain('429')
     expect(calls.filter((c) => c.endsWith('/24000/prices'))).toHaveLength(1)
     expect(JSON.parse(index()).printings).toEqual(JSON.parse(before).printings)
+  })
+})
+
+describe('Dragon Dice', () => {
+  test('is built from the file in the project, with no network and no wait for a new day', async () => {
+    const out = join(dir, 'out')
+    const options = {
+      source: { ...dice },
+      cacheDir: join(dir, 'cache'),
+      outDir: out,
+      fetch: (async () => {
+        throw new Error('It went online')
+      }) as typeof fetch,
+      now: () => clock,
+      log: () => {},
+      warn: () => {},
+    }
+    expect(await runBuild(options)).toMatchObject({ ok: true, built: true, warnings: [], counts: { units: 383, dragons: 44, terrains: 76, items: 105 } })
+    // The page warns of data that hasn't been checked lately, which means nothing here.
+    expect(existsSync(join(out, 'status.json'))).toBe(false)
+
+    // A changed catalogue shows at once.
+    later(1)
+    options.source = { ...dice, readCards: async (...args) => (await dice.readCards(...args)).map((p) => ({ ...p, name: `New ${p.name}` })) }
+    expect(await runBuild(options)).toMatchObject({ ok: true, warnings: [] })
+    expect(index()).toContain('"New Fighter"')
   })
 })

@@ -9,7 +9,9 @@ export const SEARCH_SHORTCUTS: [string, string][] = [
   ['3x or 3, then a space', 'Set the quantity (1–99). Backspace at the start removes it'],
   [examples.set, `List everything in a ${set}`],
   [examples.nameInSet, `Only that name’s ${printings} in that ${set}`],
-  [examples.setNumber, `Find a ${printing} by ${set} and collector number`],
+  ...(examples.setNumber
+    ? [[examples.setNumber, `Find a ${printing} by ${set} and collector number`] as [string, string]]
+    : []),
   ['↑ ↓ in search', `Move through suggestions; with the ${printings} open, show the suggestions again`],
   ['Enter in search', `Open the ${printings}, or go to them if they’re open`],
   ['Esc in search', `Close the ${printings}; with them closed, clear the search`],
@@ -18,7 +20,7 @@ export const SEARCH_SHORTCUTS: [string, string][] = [
   [`Typing on a ${printing}`, 'Type in the filter'],
   ['Enter in the grid', 'Add with the panel’s settings'],
   ['Shift+Enter', 'Edit the details first; Enter there adds'],
-  ['Option/Alt+F', 'Change finish'],
+  ...(game.conditionOnly ? [] : [['Option/Alt+F', 'Change finish'] as [string, string]]),
   [`Esc on a ${printing}`, 'Go back to the filter'],
   ['Esc in the filter', 'Clear the filter, then go back to search'],
   ['⌘/Ctrl+Z in an empty field', 'Undo the last entry'],

@@ -7,6 +7,7 @@ import { ConfirmRepeat } from './components/ConfirmRepeat.tsx'
 import { EntryDetails } from './components/EntryDetails.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
 import { PrintingGrid } from './components/PrintingGrid.tsx'
+import { game } from './games/current.ts'
 import { RecentEntries } from './components/RecentEntries.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
 import type { SearchTo } from './components/SearchLinks.tsx'
@@ -292,7 +293,7 @@ export function SearchMode({
   /** Queues an entry, however it was made. False if it couldn't be stored. */
   const enqueue = (payload: EntryPayload, source: Printing | null): boolean => {
     if (!queue.add(payload)) return false
-    if (data && source) {
+    if (data && source && !game.oneSetEach) {
       const nextPreferred = preferredSetFor(source, data.sets)
       setPreferred(nextPreferred)
       writePref('preferredSet', nextPreferred)
@@ -469,6 +470,7 @@ export function SearchMode({
             <RecentEntries
               items={queueState.items}
               currentSheetId={sheet.id}
+              colorsOf={(p) => printingOf(p)?.colors}
               onOpen={setDetailsId}
               onRepeat={setRepeatId}
               onUndo={undo}

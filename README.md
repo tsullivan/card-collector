@@ -9,9 +9,12 @@ Each game has its own address, and <http://localhost:5173> lets you choose:
 
 - <http://localhost:5173/mtg>: **Card Collector MTG**
 - <http://localhost:5173/pokemon>: **Card Collector Pokémon**
+- <http://localhost:5173/comics>: **Card Collector Comics**
+- <http://localhost:5173/dragondice>: **Card Collector Dragon Dice**
 
-The two keep separate queues, settings and recent sheets, and can be open in two tabs at once.
-Where this page speaks of Magic's cards, see [Pokémon](#pokémon) for the differences.
+Each keeps its own queue, settings and recent sheets, and they can be open in separate tabs at once.
+Where this page speaks of Magic's cards, see [Pokémon](#pokémon) and [Dragon Dice](#dragon-dice) for
+the differences.
 
 ## Setup
 
@@ -29,7 +32,7 @@ sign-ins from the address you register. Until Google is set up (next section), t
 | Command | What it does |
 |---|---|
 | `npm run dev` | Refreshes card data if needed, then starts the app |
-| `npm run data` | Refreshes card data only. `npm run data -- pokemon` (or `mtg`, `comics`) does one game |
+| `npm run data` | Refreshes card data only. `npm run data -- pokemon` (or `mtg`, `comics`, `dragondice`) does one game |
 | `npm test` | Runs the tests. They never contact Scryfall or Google |
 | `npm run build` | Type-checks and bundles (see the warning below) |
 | `npm run preview` | Serves the built app, both games, at <http://localhost:5173>. Stop `npm run dev` first |
@@ -57,6 +60,8 @@ so `npm run data` can't download it. To update comics, download the SQLite file 
 starts with the date), run `npm run data`, and reload. The newest file there is used; the running
 app picks it up without a restart. The header shows the file's date, and warns when it is more than
 30 days old.
+
+Dragon Dice needs no download: its catalogue comes with the app, and is read again each time.
 
 The browser makes no requests to `api.scryfall.com`. Searching uses the local index; images come
 from Scryfall's file servers.
@@ -318,15 +323,16 @@ as `/pokemon?fake=signedin`, with any of these, separated by commas:
 
 Tim's Collection, Hit List and Night Shift decks hold sample cards from the loaded card data, for
 Trade. One Collection row's printing isn't in the card data, to show how such a row
-looks. Pokémon's are its Collection, Charizard ex and Trade Binder.
+looks. Pokémon's are its Collection, Charizard ex and Trade Binder. Dragon Dice's are its Collection,
+Coral Elves 24 and Undead Horde.
 
 Without `signedin`, you start at the sign-in screen, and **Choose from Google Drive…** picks a
 pretend "Henry MTG Collection". Fake mode is left out of production builds.
 
 ## Games
 
-Each game is a module in its own folder: `src/games/mtg/`, `src/games/pokemon/` and
-`src/games/comics/` (comic books count as a game here). The rest of the app works for any of them.
+Each game is a module in its own folder: `src/games/mtg/`, `src/games/pokemon/`,
+`src/games/comics/` (comic books count as a game here) and `src/games/dragondice/`. The rest of the app works for any of them.
 
 `src/main.tsx` reads the game from the address, loads only that game's code and sets it in
 `src/games/current.ts`, where shared code reads it. A page runs one game, so switching games loads a
@@ -355,7 +361,7 @@ Required:
 - `text`: labels, placeholders and examples for the keyboard help. Its `words` are what the game
   calls its things, such as "card" or "comic", and every shared message uses them (`src/lib/words.ts`)
 - `numberKey`: a collector number as it's compared, so Pokémon's "006" matches "6"
-- `parseSetNumber`: reads a search such as `m10 146`. Comics always returns `null`
+- `parseSetNumber`: reads a search such as `m10 146`. Comics and Dragon Dice always return `null`
 - `companionSet`: a second set to search by number, such as Magic's token sets
 - `deckInfo`: a deck's counts, groups and bars, as data for the deck info dialog
 
@@ -363,16 +369,24 @@ Optional:
 
 | Member | What it does | Used by |
 |---|---|---|
-| `typeSortLabel`, `typeGroup`, `compareTypeGroups` | Group and sort by set or series | All three |
-| `filterText` | More words the filters find a printing by | All three |
+| `typeSortLabel`, `typeGroup`, `compareTypeGroups` | Group and sort by set, series or species | All four |
+| `compareInTypeGroup`, `typeSubgroup` | The order within a group, if not by name, and smaller headings | Dragon Dice |
+| `filterText` | More words the filters find a printing by | All four |
 | `matchesDate` | Filter by date | Pokémon, Comics |
 | `splitDate`, `tidySearch`, `findBarcode` | Search by date or barcode, and skip filler words | Comics |
 | `remote` | Ask a local helper for more cards | Comics |
 | `details` | Extra facts, saved as more sheet columns | Comics |
-| `noPrices`, `noSetCodes` | Hide prices and set codes | Comics |
+| `noPrices`, `noSetCodes` | Hide prices and set codes | Comics, Dragon Dice |
+| `noReleaseDates` | Hide release dates and the orders that go by them | Dragon Dice |
+| `conditionOnly` | Hide finish and language, as copies differ only in condition | Dragon Dice |
+| `oneSetEach` | Name a suggestion's set, and don't prefer the last set added from | Dragon Dice |
+| `squarePictures` | Show pictures in a white square, as black icons need | Dragon Dice |
+| `bands` | Colors to show as a band, named by a printing's `colors` | Dragon Dice |
+| `pictureColors`, `inks` | Color a one-color drawing, and the colors the page needs filters for | Dragon Dice |
+| `rating` | Dots under a picture, such as a die’s health | Dragon Dice |
 
-A printing has the same fields for every game (a few, such as `barcode`, are only filled for
-comics). Anything special about a card is worked out when the index is built, not in the app.
+A printing has the same fields for every game. A few are only filled for one: `barcode` for comics,
+and `sides`, a die's faces, for Dragon Dice. Anything special about a card is worked out when the index is built, not in the app.
 
 ### How Comics differs
 
@@ -386,8 +400,8 @@ comics). Anything special about a card is worked out when the index is built, no
 Add its folder, then name it in `src/games/ids.ts` and `src/games/registry.ts`, give it a link on
 `src/Landing.tsx` and add its sample sheets to `src/dev/fakeSession.ts`.
 
-The shared tests run as Magic (`src/test/setup.ts`). Pokémon's and Comics' own tests are beside
-their code.
+The shared tests run as Magic (`src/test/setup.ts`). The other games' own tests are beside their
+code.
 
 ### Pokémon
 
@@ -409,6 +423,75 @@ most once a day. Data is kept in `data-cache/pokemon/` and `public/data/pokemon/
 - There's no popularity ranking, so names are suggested in alphabetical order.
 - The sheet's `Details` column names the version (`Illustration Rare`, `Master Ball Pattern`).
 - English cards only.
+
+### Dragon Dice
+
+It's at <http://localhost:5173/dragondice>, and signs in with the same Google setup as Magic. Choose
+**Create a new sheet** the first time, and keep dice in their own spreadsheet: the app won't write
+into a tab made for another game.
+
+**Where it differs from Magic:**
+
+- A species is what a set is elsewhere: `amazons` lists all 20 of its dice. So are the Dragonkin, the
+  Eldarim, each kind of dragon, each land and the items. `terrains` lists every land's.
+- A die comes in one version, so there are no numbers, finishes, languages, dates or prices. Only
+  condition is asked for. A die made in several elements has a line for each, such as
+  `Dragonfoal (Air)`. So do equipment and artifacts, which come in each of the five.
+- Pictures are colored as the dice are: a white drawing on the element color, or on a 2×2 checkerboard
+  of the two. Ivory dice, which are the Amazons and the Ivory dragons, are drawn in purple, and the
+  Undead in light green on black and gray. Medallions are on bronze, silver or gold. Relics and White
+  dice are black on white.
+- Under each die are four dots, filled up to its health. Equipment has no health, so its dots show
+  its size, from one to three. Dragons, terrains, artifacts, medallions and relics have none.
+- A die's elements are named under it, and show as a colored band, split when it has two, where
+  there's no picture: in suggestions, recent entries and species headings. Air is
+  blue, water green, earth yellow, fire red, death black, and Amazons ivory. Terrains and dragons use
+  the same colors, so a species is easy to match to its terrains. Medallions and relics have no element.
+- The side panel shows every face of the die.
+- **Sort by → Species/Class or Land** puts each species or land under a heading, and under that a
+  smaller one for each class, such as `Magic`, with its dice from small to large. Select a heading to
+  close or open it.
+- Filters find a class, size, element or health, as in `large missile` or `4 health`.
+- A deck is called a force. Its **info** adds up points by species and class, and says how many
+  dragons that size needs: one for each 24 points or part of that. Medium equipment is three points a
+  pair. Dragons, Dragonkin and terrains have no points.
+
+**The catalogue** is `src/games/dragondice/dice.json`: 608 dice, with their icons in
+`public/dice-art/`. It was made from the separate `dragon-dice` project, which the app doesn't need.
+To make it again, with that project beside this one:
+
+```sh
+python3 scripts/dice/export.py
+```
+
+What that project lacks or gets wrong is in `scripts/dice/hand_checked.py`, checked against
+[Dice Commander](https://commander.dragondice.com) (rules 4.01e) in December 2026:
+
+| What | What was done |
+|---|---|
+| Minor terrains | `dragon-dice` has 16 of the 28, one for each of 7 lands and 4 types. The site lists all 28, so the other 12 were added |
+| The smaller Eldarim (12 dice in each of 5 elements) | Names and faces are from the site; `dragon-dice` has only their rules and icons. They were made in up to four art styles, but have one entry for all of them |
+| Wrong in `dragon-dice` | Seven Undead icons, four terrains' elements, and faces of the Dragonlord, Dragonstaff and Dragonne Knight |
+| Icons | Those with missing parts were completed, and small ones enlarged |
+
+**Known gaps:**
+
+- **The Dracolem**, a species of 21 dice on Dice Commander, aren't in the catalogue. `dragon-dice` has no data on
+  them and only a few of their icons.
+- **The Smolderer's Magic 3 and Magic 4 faces** show words only, as neither source has their icons.
+
+**To add a missing die:**
+
+1. Add it to its table in `scripts/dice/hand_checked.py`: `SMALLER_ELDARIM`, `CHAMPIONS`, `DRAGONKIN`
+   or `MINOR_TERRAINS`. Each has a comment saying what it holds. Other units and items come from
+   `dragon-dice`, so add them there. A new species also goes in the list of species in
+   `src/games/dragondice/catalogue.test.ts`.
+2. Run the export. It stops if it can't find an icon, or if a die already in the catalogue would go
+   missing: sheets hold each die's ID, so an ID must never change.
+3. Update the counts in `catalogue.test.ts`, then run `npm test` and `npm run data -- dragondice`.
+
+Dragon Dice® is a registered trademark of SFR, Inc., which owns the icons. This project has no copy
+online. Check SFR's terms before publishing it anywhere.
 
 ## Known issues
 

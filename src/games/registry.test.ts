@@ -6,6 +6,7 @@ test('reads the game from the address', () => {
   expect(gameFromPath('/mtg')).toBe('mtg')
   expect(gameFromPath('/pokemon/')).toBe('pokemon')
   expect(gameFromPath('/comics')).toBe('comics')
+  expect(gameFromPath('/dragondice')).toBe('dragondice')
   for (const path of ['/', '', '/yugioh', '/mtg/decks', '/MTG']) expect(gameFromPath(path)).toBeNull()
 })
 

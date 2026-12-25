@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 417 417" fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+  <!-- A six-sided die seen from one corner, with a flame, a wave and a leaf on its faces. -->
+  <path d="M196 10 L366 105 V290 L196 385 L26 290 V105 Z"/>
+  <path d="M26 105 L196 200 L366 105 M196 200 V385"/>
+  <path d="M196 62 c26 18 42 32 42 50 c0 20 -18 32 -42 32 c-24 0 -42 -12 -42 -32 c0 -12 8 -20 18 -28 c2 10 8 14 14 14 c4 -12 2 -24 10 -36 Z"/>
+  <path d="M58 205 c18 -8 30 4 40 24 s24 34 42 26 M58 255 c18 -8 30 4 40 24 s24 34 42 26"/>
+  <path d="M232 325 C232 260 270 215 334 195 C338 258 306 312 232 325 Z M232 325 L298 243"/>
+</svg>

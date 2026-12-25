@@ -12,6 +12,7 @@
  * after writing: that a changed or deleted row still held the card (someone may have sorted
  * the tab meanwhile), and, on a retry, that the entry wasn't applied twice.
  */
+import { rowPlace } from '../codes.ts'
 import { DEFAULT_DECK, MAX_DECK_NAME, validateDeckName } from '../decks.ts'
 import { sheetInstant, sheetTime } from './sheetTime.ts'
 import type { SheetTime } from './sheetTime.ts'
@@ -643,7 +644,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     } catch {
       return null
     }
-    const card = `${w.entry.name} (${w.entry.set.toUpperCase()} #${w.entry.collectorNumber})`
+    const card = `${w.entry.name} (${rowPlace(w.entry.set, w.entry.collectorNumber, w.entry.setName)})`
     if (w.retry && ids.filter((i) => i === w.id).length > 1) {
       return {
         type: 'needs_check',
