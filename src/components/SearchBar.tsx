@@ -89,7 +89,9 @@ export function SearchBar(props: Props) {
   }
 
   return (
-    <div>
+    // No wider than the column was before the page grew for the grid, so that a suggestion's
+    // kind stays near its name.
+    <div className="max-w-[53.5rem]">
       <div className="flex items-center gap-2 rounded-lg border border-slate-400 bg-white px-3 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/60 dark:border-slate-500 dark:bg-slate-900">
         {qty !== null && (
           <span className="rounded bg-indigo-600 px-2 py-0.5 text-sm font-semibold text-white">
