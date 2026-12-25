@@ -18,13 +18,15 @@ interface Props {
   from: string
   decks: string[]
   cards: OwnedCard[]
+  /** How many copies of each are checked, by card id. */
+  picked: ReadonlyMap<string, number>
   /** Sends the moves. A refusal keeps the dialog open to say why; anything else closes it. */
   onTransfer: (plan: { moves: TransferMove[]; cards: number; to: string }) => Promise<TransferReply>
   onClose: () => void
 }
 
-/** Where the selected cards go, and how many of each. All of them unless you say otherwise. */
-export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Props) {
+/** Where the selected cards go, and how many of each: as many as are checked, unless you say otherwise. */
+export function TransferDialog({ from, decks, cards, picked, onTransfer, onClose }: Props) {
   const [to, setTo] = useState('')
   // What's typed in each quantity box, by card id.
   const [typed, setTyped] = useState<Record<string, string>>({})
@@ -37,9 +39,10 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
   const deckId = useId()
   const statusId = useId()
 
+  const startOf = (card: OwnedCard) => picked.get(card.id) ?? card.quantity
   const quantityOf = (card: OwnedCard): number | null => {
     const text = typed[card.id]
-    if (text === undefined) return card.quantity
+    if (text === undefined) return startOf(card)
     return /^\d+$/.test(text.trim()) ? Number(text) : null
   }
   const plan = planTransfer(
@@ -102,7 +105,7 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
         <ul aria-label={`${capital(words().cards)} to move`} className="min-h-0 divide-y divide-slate-200 overflow-y-auto px-4 dark:divide-slate-800">
           {cards.map((card) => {
             const image = card.printing?.images[0]?.large ?? card.imageUrl
-            const value = typed[card.id] ?? String(card.quantity)
+            const value = typed[card.id] ?? String(startOf(card))
             const quantity = quantityOf(card)
             const bad = quantity === null || quantity < 1 || quantity > card.quantity
             return (

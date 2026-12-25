@@ -716,6 +716,70 @@ describe('selecting', () => {
   })
 })
 
+describe('copies, sorted under headings', () => {
+  const byName = (t: ReturnType<typeof setup>) =>
+    t.user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Name (A to Z)')
+  const bolt = 'Lightning Bolt (M10 #146, Nonfoil, NM, en)'
+
+  async function underHeadings(options: Parameters<typeof setup>[0] = {}) {
+    storage.set('mtg-typeahead.sort', 'type')
+    const t = setup(options)
+    await t.loaded()
+    return t
+  }
+
+  test('each has a tile of its own, and the other orders share one', async () => {
+    const t = await underHeadings({ decks: { Collection: [deckRow({ row: 2, quantity: 3 })] } })
+    expect(t.tileNames()).toEqual([`${bolt}, copy 1 of 3`, `${bolt}, copy 2 of 3`, `${bolt}, copy 3 of 3`])
+    expect(screen.queryByText('3×')).toBeNull()
+    await byName(t)
+    expect(t.tileNames()).toEqual([`3× ${bolt}`])
+    expect(screen.getByText('3×')).toBeTruthy()
+  })
+
+  test('are checked one by one, and that many move, in either order', async () => {
+    const t = await underHeadings()
+    await t.user.click(t.checkboxOf(t.tile(/Goblin.*copy 1 of 3/)))
+    await t.user.click(t.checkboxOf(t.tile(/Goblin.*copy 3 of 3/)))
+    expect(t.tiles().filter((el) => el.getAttribute('aria-selected') === 'true')).toHaveLength(2)
+    expect(t.transferButton().textContent).toBe('Transfer (2)…')
+
+    await byName(t)
+    expect(t.cardOf(t.tile(/Goblin/))).toBe('3× Goblin (TGK1 #4, Nonfoil, NM, en), 2 of 3 selected')
+    expect(t.checkboxOf(t.tile(/Goblin/)).indeterminate).toBe(true)
+    // One tile is checked here.
+    expect(t.transferButton().textContent).toBe('Transfer (1)…')
+    await t.user.click(t.transferButton())
+    const dialog = screen.getByRole('dialog', { name: 'Transfer from Collection' })
+    const quantity = within(dialog).getByRole('textbox', { name: 'How many of Goblin to move' }) as HTMLInputElement
+    expect(quantity.value).toBe('2')
+    await t.user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await act(async () => {})
+
+    // Unchecking the shared tile unchecks every copy.
+    await t.user.click(t.checkboxOf(t.tile(/Goblin/)))
+    expect(t.transferButton().disabled).toBe(true)
+  })
+
+  test('Select shown and the count go by copies', async () => {
+    const t = await underHeadings()
+    await t.user.click(screen.getByRole('button', { name: 'Select shown' }))
+    expect(t.transferButton().textContent).toBe('Transfer (10)…')
+    await t.user.type(t.filter(), 'goblin')
+    expect(screen.getByText('3 of 10 cards')).toBeTruthy()
+  })
+
+  test('the arrow keys step through them, and their card stays picked in another order', async () => {
+    const t = await underHeadings({ decks: { Collection: [deckRow({ row: 2, quantity: 3 })] } })
+    await t.user.click(t.tiles()[0]!)
+    await t.user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(t.highlightedTiles()).toEqual([`${bolt}, copy 3 of 3`])
+    await byName(t)
+    expect(t.highlightedTiles()).toEqual([`3× ${bolt}`])
+    expect(within(t.panel()).getByRole('heading', { name: 'Lightning Bolt' })).toBeTruthy()
+  })
+})
+
 describe('transferring', () => {
   async function openTransfer(options: Parameters<typeof setup>[0] = {}) {
     const t = setup(options)

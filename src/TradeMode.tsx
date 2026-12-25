@@ -1,6 +1,6 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
 import { codeAndNumber } from './lib/codes.ts'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { game } from './games/current.ts'
 import { CardGrid } from './components/CardGrid.tsx'
@@ -23,8 +23,8 @@ import type { SheetRef } from './hooks/useSheets.ts'
 import { finishesOf, finishLabel } from './lib/cards.ts'
 import type { SetInfo } from './lib/data/types.ts'
 import { sameDeck } from './lib/decks.ts'
-import { cardCount, describeOwned, filterOwned, ownedCards } from './lib/owned.ts'
-import type { CardSearch, OwnedCard } from './lib/owned.ts'
+import { cardCount, copyIds, deckTiles, describeCopy, describeOwned, filterOwned, ownedCards } from './lib/owned.ts'
+import type { CardSearch, DeckTile, OwnedCard } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
@@ -81,25 +81,35 @@ function RowTileBody({ card }: { card: OwnedCard }) {
 }
 
 interface TileProps {
-  card: OwnedCard
+  tile: DeckTile
   set: SetInfo | undefined
   checked: boolean
+  /** How many copies of the row are checked. */
+  picked: number
   /** Picked to show in the side panel: by a click, by focus, or with the arrow keys. */
   highlighted: boolean
   onHighlight: (id: string) => void
-  onToggle: (id: string) => void
+  onToggle: (tile: DeckTile) => void
 }
 
-const OwnedTile = memo(function OwnedTile({ card, set, checked, highlighted, onHighlight, onToggle }: TileProps) {
+const OwnedTile = memo(function OwnedTile({ tile, set, checked, picked, highlighted, onHighlight, onToggle }: TileProps) {
+  const { card, copy } = tile
+  // A row with only some of its copies checked, one by one, in the order that shows them apart.
+  const partial = copy === null && picked > 0 && picked < card.quantity
   return (
     <CardTile
-      id={card.id}
-      label={describeOwned(card)}
+      id={tile.id}
+      label={
+        copy === null
+          ? `${describeOwned(card)}${partial ? `, ${picked} of ${card.quantity} selected` : ''}`
+          : describeCopy(card, copy)
+      }
       highlighted={highlighted}
       checked={checked}
-      quantity={card.quantity}
+      partial={partial}
+      quantity={copy === null ? card.quantity : undefined}
       onHighlight={onHighlight}
-      onToggle={onToggle}
+      onToggle={() => onToggle(tile)}
     >
       {card.printing ? (
         <TileBody printing={card.printing} set={set} showName extraBadges={rowBadges(card)} />
@@ -163,6 +173,7 @@ export function TradeMode({
 
   const [filter, setFilter] = useState(startTerms.filter)
   const [highlightedId, setHighlightedId] = useState<string | null>(startTerms.card)
+  // Checked copies, by `copyIds`, so that ones checked one by one stay counted in every order.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [transferOpen, setTransferOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -181,10 +192,25 @@ export function TradeMode({
     () => sortOwned(filterOwned(owned, filter, data?.sets ?? null), sort),
     [owned, filter, data, sort],
   )
-  // Nothing is highlighted until you pick a card.
-  const highlighted = visible.find((c) => c.id === highlightedId) ?? null
-  // Rows gone after a refresh drop out of the selection by themselves.
-  const selectedCards = owned.filter((c) => selected.has(c.id))
+  // Under headings, each copy has a tile of its own. In the other orders a row's copies share one.
+  const apart = sort === 'type'
+  const tiles = useMemo(() => deckTiles(visible, apart), [visible, apart])
+  // Nothing is highlighted until you pick a card. When the highlighted copy isn't shown, such as
+  // after changing the order, its card stays picked.
+  const highlightedTile =
+    tiles.find((t) => t.id === highlightedId) ??
+    tiles.findLast((t) => t.card.id === highlightedId || highlightedId?.startsWith(`${t.card.id}#`)) ??
+    null
+  const highlighted = highlightedTile?.card ?? null
+  // Rows and copies gone after a refresh drop out of the selection by themselves.
+  const picked = new Map<string, number>()
+  for (const c of owned) {
+    const n = copyIds(c).filter((id) => selected.has(id)).length
+    if (n) picked.set(c.id, n)
+  }
+  const selectedCards = owned.filter((c) => picked.has(c.id))
+  /** How many tiles are checked, which the Transfer button says. */
+  const checkedTiles = apart ? [...picked.values()].reduce((sum, n) => sum + n, 0) : selectedCards.length
 
   const saving = queueState.items.filter(
     (i) => needsAttention(i) && i.payload.sheetId === sheet.id && sameDeck(i.payload.deck, deck),
@@ -290,7 +316,7 @@ export function TradeMode({
     else if (!was) revealRef.current = 'first'
   }
   useEffect(() => {
-    const id = revealRef.current === 'active' ? highlighted?.id : revealRef.current && visible[0]?.id
+    const id = revealRef.current === 'active' ? highlightedTile?.id : revealRef.current && tiles[0]?.id
     revealRef.current = null
     if (id) reveal(id)
   })
@@ -308,12 +334,23 @@ export function TradeMode({
     focusTypingRef.current = focusFilter
   })
 
-  const toggle = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
+  /** Checks or unchecks a tile: its one copy, or for a whole row, all of its copies or none. */
+  const toggle = useCallback(
+    ({ id, card, copy }: DeckTile) =>
+      setSelected((s) => {
+        const next = new Set(s)
+        if (copy === null) {
+          const ids = copyIds(card)
+          const any = ids.some((i) => s.has(i))
+          for (const i of ids) {
+            if (any) next.delete(i)
+            else next.add(i)
+          }
+        } else if (!next.delete(id)) next.add(id)
+        return next
+      }),
+    [],
+  )
 
   useHotkeys({
     suspended: transferOpen || infoOpen || dialogOpen,
@@ -327,7 +364,9 @@ export function TradeMode({
   const shownCount =
     visible.length === owned.length
       ? cardsText(cardCount(owned))
-      : `${visible.length} of ${rowsText(owned.length)}`
+      : apart
+        ? `${tiles.length} of ${cardsText(cardCount(owned))}`
+        : `${visible.length} of ${rowsText(owned.length)}`
   const notes = [
     saving ? `${saving} still saving: Refresh when they’re done` : '',
     state.status === 'ok' && state.refreshing ? 'Refreshing…' : '',
@@ -388,7 +427,7 @@ export function TradeMode({
                 className={ACTION_BUTTON}
                 disabled={!visible.length}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setSelected(new Set(visible.map((c) => c.id)))}
+                onClick={() => setSelected(new Set(visible.flatMap(copyIds)))}
               >
                 Select shown
               </button>
@@ -411,15 +450,15 @@ export function TradeMode({
               disabled={!selectedCards.length}
               onClick={() => setTransferOpen(true)}
             >
-              Transfer{selectedCards.length ? ` (${selectedCards.length})` : ''}…
+              Transfer{checkedTiles ? ` (${checkedTiles})` : ''}…
             </button>
           </div>
         }
-        items={visible}
-        groupOf={sort === 'type' ? typeGroupOf : undefined}
-        subgroupOf={(c) => typeSubgroupOf(c.printing)}
-        colorsOf={(c) => c.printing?.colors}
-        isChecked={(c) => selected.has(c.id)}
+        items={tiles}
+        groupOf={apart ? (t) => typeGroupOf(t.card) : undefined}
+        subgroupOf={(t) => typeSubgroupOf(t.card.printing)}
+        colorsOf={(t) => t.card.printing?.colors}
+        isChecked={(t) => (t.copy === null ? picked.has(t.card.id) : selected.has(t.id))}
         sort={{
           value: sort,
           options: SORTS,
@@ -428,20 +467,21 @@ export function TradeMode({
             writePref('sort', next)
           },
         }}
-        getId={(c) => c.id}
-        renderTile={(c) => (
+        getId={(t) => t.id}
+        renderTile={(t) => (
           <OwnedTile
-            key={c.id}
-            card={c}
-            set={c.printing ? data?.sets.get(c.printing.set) : undefined}
-            checked={selected.has(c.id)}
-            highlighted={c.id === highlighted?.id}
+            key={t.id}
+            tile={t}
+            set={t.card.printing ? data?.sets.get(t.card.printing.set) : undefined}
+            checked={t.copy === null ? picked.has(t.card.id) : selected.has(t.id)}
+            picked={picked.get(t.card.id) ?? 0}
+            highlighted={t.id === highlightedTile?.id}
             onHighlight={setHighlightedId}
             onToggle={toggle}
           />
         )}
         multiselectable
-        highlightedId={highlighted?.id ?? null}
+        highlightedId={highlightedTile?.id ?? null}
         filter={filter}
         filterLabel={`Filter ${words().cards}`}
         filterPlaceholder={game.text.deckFilter}
@@ -454,7 +494,7 @@ export function TradeMode({
         }}
         onHighlight={setHighlightedId}
         onEnter={() => {
-          if (highlighted) toggle(highlighted.id)
+          if (highlightedTile) toggle(highlightedTile)
         }}
         onBack={() => {}}
       />
@@ -511,6 +551,7 @@ export function TradeMode({
           from={deck}
           decks={decks}
           cards={selectedCards}
+          picked={picked}
           onTransfer={transfer}
           onClose={() => {
             setTransferOpen(false)
