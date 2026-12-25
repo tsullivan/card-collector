@@ -21,8 +21,8 @@ suggests an answer.
      or ID typed under "Other".
    - **Tabs** (`multiSelect: true`): name the spreadsheet in the question. One option per tab
      that holds comics (never `Log` or `Trash`). If there are more than four, name them all in
-     the question and let the user type the rest under "Other". Mark `Collection` and
-     `Wishlist` as recommended, or only `Collection` if the user asked for only what they own.
+     the question and let the user type the rest under "Other". Mark only `Collection` as
+     recommended.
 3. If they choose another spreadsheet, drop the tabs answer. Ask for its link or ID if they
    didn't give one, run `get_spreadsheet` on it, then ask the tabs question again with its title
    and tabs.
