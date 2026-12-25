@@ -7,27 +7,38 @@ description: Make a printable 8.5 x 11 PDF checklist of the comic issues in the 
 
 Read the sheet only. Never write to any tab.
 
-## 1. Ask which tabs to use
+## 1. Confirm the spreadsheet and tabs
 
 **Always ask before reading any issues, every time**, even if the request or an earlier run
 suggests an answer.
 
-- **Spreadsheet:** My Comic Collection, ID `SHEET_ID_REMOVED`.
-- List the tabs with `get_spreadsheet` (`fields: ["sheets.properties"]`), since tabs change.
-- Ask with `AskUserQuestion`, `multiSelect: true`, one option per tab that holds comics (not
-  `Log`). Say in each option how its issues will be marked:
-  - `Collection`: owned, first box checked
-  - `Wishlist`: not owned, first box empty
-  - `For sale`: still owned, first box checked
-- If there are more than four such tabs, name them all in the question and let the user type the
-  rest under "Other". For a tab not listed above, also ask whether its issues count as owned.
+1. Call `get_spreadsheet` on the usual spreadsheet, ID
+   `SHEET_ID_REMOVED`, with
+   `fields: ["properties.title", "sheets.properties.title"]`, for its title and current tabs.
+2. Ask both questions in one `AskUserQuestion`:
+   - **Spreadsheet:** the title just read (recommended), or `Another spreadsheet`, with its link
+     or ID typed under "Other".
+   - **Tabs** (`multiSelect: true`): name the spreadsheet in the question. One option per tab
+     that holds comics (never `Log` or `Trash`). Say in each option how its issues will be
+     marked:
+     - `Collection`: owned, first box checked
+     - `Wishlist`: not owned, first box empty
+     - `For sale`: still owned, first box checked
 
-Wait for the answer. Use only the tabs chosen.
+     If there are more than four such tabs, name them all in the question and let the user type
+     the rest under "Other". For a tab not listed above, also ask whether its issues count as
+     owned.
+3. If they choose another spreadsheet, drop the tabs answer. Ask for its link or ID if they
+   didn't give one, run `get_spreadsheet` on it, then ask the tabs question again with its title
+   and tabs.
+
+Wait for the answers. Use only the spreadsheet and tabs chosen.
 
 ## 2. Read the tabs
 
-`get_values` with range `<tab>!A:AC` for each chosen tab. A large result is saved to a file: pass
-that path to the script. If a result comes back inline, save it to the scratchpad as
+`get_values` with range `<tab>!A:AC` for each chosen tab. Each header row needs `Set Name` and
+`Collector #`; if one is missing, say so and ask what to do. A large result is saved to a file:
+pass that path to the script. If a result comes back inline, save it to the scratchpad as
 `{"values": [...]}`, header row first; only `Set Name` and `Collector #` are needed.
 
 Read fresh each time; don't reuse files from an earlier run.
@@ -63,6 +74,6 @@ Render every page to an image and look at it: nothing overlapping or cut off.
 <scratchpad>/v/bin/python -c "import pymupdf,sys; [p.get_pixmap(dpi=130).save(f'{sys.argv[2]}/p{i+1}.png') for i,p in enumerate(pymupdf.open(sys.argv[1]))]" <pdf> <scratchpad>
 ```
 
-Then `open` the PDF and tell the user its path, the tabs used, the owned and total counts, the
-page count and the text size. If the text is under 9 pt, offer a larger-print version with more
-pages. If something the user expects isn't on the chosen tabs, say so.
+Then `open` the PDF and tell the user its path, the spreadsheet and tabs used, the owned and
+total counts, the page count and the text size. If the text is under 9 pt, offer a larger-print
+version with more pages. If something the user expects isn't on the chosen tabs, say so.
