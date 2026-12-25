@@ -86,6 +86,23 @@ export function transform(die: RawDie): Printing {
 export const factOf = (printing: Printing, label: string): string =>
   printing.facts?.find(([name]) => name === label)?.[1] ?? ''
 
+/** The order the catalogue lists a species in (see `scripts/dice/export.py`), then the classes of everything else. */
+export const CLASS_ORDER = [
+  'Heavy Melee', 'Light Melee', 'Melee', 'Cavalry', 'Heavy Missile', 'Light Missile', 'Missile', 'Heavy Magic',
+  'Light Magic', 'Magic', 'Shield Bearer', 'Monster', 'Champion', 'Drake', 'Wyrm', 'Major Terrain', 'Minor Terrain',
+  'Equipment', 'Artifact', 'Medallion', 'Relic',
+]
+/** Dice without a size are all of a class that has none. */
+export const SIZE_ORDER = ['', 'Small', 'Medium', 'Large', 'Champion']
+
+/** By class, then size. */
+export const compareClassAndSize = (a: Printing, b: Printing): number =>
+  CLASS_ORDER.indexOf(factOf(a, 'Class')) - CLASS_ORDER.indexOf(factOf(b, 'Class')) ||
+  SIZE_ORDER.indexOf(factOf(a, 'Size')) - SIZE_ORDER.indexOf(factOf(b, 'Size'))
+
+/** The heading a die goes under within its species or land. None for dragons, whose groups are already one class each. */
+export const classHeading = (printing: Printing): string => (printing.kind === 'dragon' ? '' : factOf(printing, 'Class'))
+
 /** What the filters find a die by, besides its name and group: "2 health", "cavalry", "air". */
 export function filterText(printing: Printing): string {
   const facts = (printing.facts ?? []).map(([label, value]) => (/^\d+$/.test(value) ? `${value} ${label}` : value))

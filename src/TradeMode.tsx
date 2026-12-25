@@ -28,7 +28,7 @@ import type { CardSearch, OwnedCard } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
-import { savedSort, SORTS, sortOwned, typeGroupOf } from './lib/sortOwned.ts'
+import { savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from './lib/sortOwned.ts'
 import type { SortId } from './lib/sortOwned.ts'
 import { QueuedImg } from './components/QueuedImg.tsx'
 import { writePref } from './lib/prefs.ts'
@@ -417,6 +417,7 @@ export function TradeMode({
         }
         items={visible}
         groupOf={sort === 'type' ? typeGroupOf : undefined}
+        subgroupOf={(c) => typeSubgroupOf(c.printing)}
         colorsOf={(c) => c.printing?.colors}
         isChecked={(c) => selected.has(c.id)}
         sort={{

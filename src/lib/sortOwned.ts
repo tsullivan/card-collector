@@ -2,6 +2,7 @@
 import { game } from '../games/current.ts'
 import type { Typed } from '../games/game.ts'
 import { readPref } from './prefs.ts'
+import type { Printing } from './data/types.ts'
 import type { OwnedCard } from './owned.ts'
 
 export type SortId = 'name' | 'name-desc' | 'added' | 'added-old' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
@@ -40,6 +41,18 @@ export function compareGroups(a: string, b: string): number {
   return Number(a === 'Other') - Number(b === 'Other') || (game.compareTypeGroups?.(a, b) ?? a.localeCompare(b))
 }
 
+/** The game's order within a group, with a row the card data lacks last. */
+export function compareInGroup(a: Printing | null, b: Printing | null): number {
+  if (!game.compareInTypeGroup) return 0
+  return a && b ? game.compareInTypeGroup(a, b) : Number(!a) - Number(!b)
+}
+
+/** The smaller heading within a group, or '' for none. A row the card data lacks goes under "Other". */
+export function typeSubgroupOf(printing: Printing | null): string {
+  if (!game.typeSubgroup) return ''
+  return printing ? game.typeSubgroup(printing) : 'Other'
+}
+
 const priceOf = (card: OwnedCard): number | null => {
   const n = card.priceUsd === '' ? NaN : Number(card.priceUsd)
   return Number.isFinite(n) ? n : null
@@ -76,7 +89,7 @@ export function sortOwned(cards: OwnedCard[], sort: SortId): OwnedCard[] {
   else if (sort === 'released-old') compare = byValue(releasedOf, false)
   else if (sort === 'price') compare = byValue(priceOf, true)
   else if (sort === 'price-low') compare = byValue(priceOf, false)
-  else compare = (a, b) => compareGroups(typeGroupOf(a), typeGroupOf(b))
+  else compare = (a, b) => compareGroups(typeGroupOf(a), typeGroupOf(b)) || compareInGroup(a.printing, b.printing)
   // Array.prototype.sort is stable.
   return [...cards].sort(compare)
 }

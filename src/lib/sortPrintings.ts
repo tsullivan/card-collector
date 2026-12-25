@@ -5,7 +5,7 @@ import { compareNames } from './data/lookup.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
 import { readPref } from './prefs.ts'
-import { canSortBy, compareGroups, typeGroupOf } from './sortOwned.ts'
+import { canSortBy, compareGroups, compareInGroup, typeGroupOf } from './sortOwned.ts'
 
 export type PrintingSortId = 'best' | 'name' | 'name-desc' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
 
@@ -73,6 +73,7 @@ export function sortPrintings(printings: Printing[], sort: PrintingSortId, sets:
       return [...printings].sort(
         (a, b) =>
           compareGroups(printingTypeGroup(a, sets), printingTypeGroup(b, sets)) ||
+          compareInGroup(a, b) ||
           (game.compareTypeGroups ? compareNames(a.name, b.name) : 0),
       )
   }

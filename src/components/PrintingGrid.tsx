@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { game } from '../games/current.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
+import { typeSubgroupOf } from '../lib/sortOwned.ts'
 import { PRINTING_SORTS, printingTypeGroup } from '../lib/sortPrintings.ts'
 import type { PrintingSortId } from '../lib/sortPrintings.ts'
 import { CardGrid } from './CardGrid.tsx'
@@ -79,6 +80,7 @@ export function PrintingGrid(props: Props) {
       }
       items={printings}
       groupOf={props.sort === 'type' ? (p) => printingTypeGroup(p, props.sets) : undefined}
+      subgroupOf={typeSubgroupOf}
       colorsOf={(p) => p.colors}
       sort={{ value: props.sort, options: PRINTING_SORTS, onChange: (id) => props.onSortChange(id as PrintingSortId) }}
       getId={(p) => p.id}

@@ -10,7 +10,7 @@ import { describeOwned, filterOwned, ownedCards, searchForSet } from '../../lib/
 import { printingFacts } from '../../lib/printingFacts.ts'
 import { SEARCH_SHORTCUTS } from '../../lib/shortcuts.ts'
 import { SORTS, sortOwned, typeGroupOf } from '../../lib/sortOwned.ts'
-import { PRINTING_SORTS } from '../../lib/sortPrintings.ts'
+import { PRINTING_SORTS, sortPrintings } from '../../lib/sortPrintings.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { versionLabel } from '../../lib/versions.ts'
 import { deckRow } from '../../test/fixtures.ts'
@@ -20,6 +20,7 @@ import { game as mtg } from '../mtg/index.ts'
 import { game as pokemon } from '../pokemon/index.ts'
 import { die, index } from './fixtures.ts'
 import { game } from './index.ts'
+import { CLASS_ORDER, factOf, SIZE_ORDER } from './transform.ts'
 
 const data = prepareCardData(index)
 const { sets } = data
@@ -107,6 +108,29 @@ test('the species sort puts species first, then dragons, terrains and items', ()
   expect(sortOwned(cards, 'type').map(typeGroupOf)).toEqual([
     'Amazons', 'Undead', 'Dragonkin', 'Dragons: Drakes', 'Coastland', 'Items and Artifacts',
   ])
+})
+
+describe('the species sort, within a species', () => {
+  const names = ['Archer', 'Tako', 'Fighter', 'Bowman', 'Protector', 'Coral Giant', 'Guard', 'Trooper']
+  const byClassAndSize = ['Fighter', 'Trooper', 'Protector', 'Guard', 'Bowman', 'Archer', 'Coral Giant', 'Tako']
+
+  test('goes by class, then size, then name, in Search and Trade', () => {
+    expect(SORTS.find((s) => s.id === 'type')!.label).toBe('Species/Class or Land')
+    expect(sortPrintings(names.map(die), 'type', sets).map((p) => p.name)).toEqual(byClassAndSize)
+    expect(sortOwned(owned(...names.map((n): [string, number] => [n, 1])), 'type').map((c) => c.name)).toEqual(byClassAndSize)
+  })
+
+  test('puts a die the data lacks at the end', () => {
+    const lost = deckRow({ row: 99, name: 'Aaa', cardId: 'gone', set: 'coral-elves', setName: 'Coral Elves' })
+    const cards = ownedCards([lost, ...rowsOf([['Tako', 1], ['Fighter', 1]])], data)
+    expect(sortOwned(cards, 'type').map((c) => c.name)).toEqual(['Fighter', 'Tako', 'Aaa'])
+  })
+
+  test('knows every class and size', () => {
+    const facts = (label: string) => new Set(index.printings.map((p) => factOf(p, label)))
+    expect([...facts('Class')].filter((c) => !CLASS_ORDER.includes(c))).toEqual([])
+    expect([...facts('Size')].filter((s) => !SIZE_ORDER.includes(s))).toEqual([])
+  })
 })
 
 describe('a sheet made for another game', () => {

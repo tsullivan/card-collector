@@ -4,7 +4,7 @@ import { deckInfo } from './deckInfo.ts'
 import { ELEMENTS } from './elements.ts'
 import logoUrl from './logo.svg'
 import { meta } from './meta.ts'
-import { filterText } from './transform.ts'
+import { classHeading, compareClassAndSize, filterText } from './transform.ts'
 import watermarkUrl from './watermark.svg'
 
 /** After the species, which are in alphabetical order. */
@@ -36,9 +36,11 @@ export const game: Game = {
   companionSet: () => undefined,
   filterText,
   deckInfo,
-  typeSortLabel: 'Species or land',
+  typeSortLabel: 'Species/Class or Land',
   typeGroup: (card) => card.setName || 'Other',
   compareTypeGroups: (a, b) => LAST_GROUPS.indexOf(a) - LAST_GROUPS.indexOf(b) || a.localeCompare(b),
+  compareInTypeGroup: compareClassAndSize,
+  typeSubgroup: classHeading,
   text: {
     words: {
       card: 'die',

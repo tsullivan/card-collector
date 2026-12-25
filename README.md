@@ -370,6 +370,7 @@ Optional:
 | Member | What it does | Used by |
 |---|---|---|
 | `typeSortLabel`, `typeGroup`, `compareTypeGroups` | Group and sort by set, series or species | All four |
+| `compareInTypeGroup`, `typeSubgroup` | The order within a group, if not by name, and smaller headings | Dragon Dice |
 | `filterText` | More words the filters find a printing by | All four |
 | `matchesDate` | Filter by date | Pokémon, Comics |
 | `splitDate`, `tidySearch`, `findBarcode` | Search by date or barcode, and skip filler words | Comics |
@@ -438,6 +439,9 @@ into a tab made for another game.
   blue, water green, earth yellow, fire red, death black, and Amazons ivory. Terrains and dragons use
   the same colors, so a species is easy to match to its terrains. Medallions and relics have no element.
 - The side panel shows every face of the die.
+- **Sort by → Species/Class or Land** puts each species or land under a heading, and under that a
+  smaller one for each class, such as `Magic`, with its dice from small to large. Select a heading to
+  close or open it.
 - Filters find a class, size, element or health, as in `large missile` or `4 health`.
 - A deck is called a force. Its **info** adds up points by species and class, and says how many
   dragons that size needs: one for each 24 points or part of that. Medium equipment is three points a
