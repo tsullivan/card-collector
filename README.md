@@ -438,8 +438,8 @@ into a tab made for another game.
   condition is asked for. A die made in several elements has a line for each, such as
   `Dragonfoal (Air)`. So do equipment and artifacts, which come in each of the five.
 - Pictures are colored as the dice are: a white drawing on the element color, or on a 2×2 checkerboard
-  of the two. Ivory dice, which are the Amazons and the Ivory dragons, are drawn in purple, and the
-  Undead in light green on black and gray. Medallions are on bronze, silver or gold. Relics and White
+  of the two. Ivory dice, which are the Amazons and the Ivory dragons, are drawn in purple, the Swamp
+  Stalkers in a greenish yellow, and the Undead in light green on black and gray. Medallions are on bronze, silver or gold. Relics and White
   dice are black on white.
 - Under each die are four dots, filled up to its health. Equipment has no health, so its dots show
   its size, from one to three. Dragons, terrains, artifacts, medallions and relics have none.

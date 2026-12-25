@@ -1,7 +1,7 @@
 /**
  * How a die's icons are colored, as on the die: its element colors behind a white drawing. Ivory
- * dice, which are the Amazons and some dragons, are drawn in purple, and the Undead in light green on
- * black and gray.
+ * dice, which are the Amazons and some dragons, are drawn in purple, the Swamp Stalkers in a greenish
+ * yellow, and the Undead in light green on black and gray.
  */
 import type { Printing } from '../../lib/data/types.ts'
 import type { PictureColors } from '../game.ts'
@@ -11,7 +11,8 @@ const WHITE = '#ffffff'
 const PURPLE = '#6b21a8'
 const GREEN = '#86efac'
 const BLACK = '#111827'
-export const INKS = [WHITE, PURPLE, GREEN, BLACK]
+const YELLOW = '#eef76a'
+export const INKS = [WHITE, PURPLE, GREEN, BLACK, YELLOW]
 
 /** Medallions have no element: each is drawn on its metal. */
 const METALS: Record<string, string> = {
@@ -28,5 +29,7 @@ export function pictureColors({ name, set, colors }: Printing): PictureColors | 
   // Relics have no element, and a White die's drawing couldn't be white. Both stay black on white.
   if (!colors?.length || colors.includes('white')) return null
   if (set === 'undead') return { ink: GREEN, grounds: UNDEAD_GROUNDS }
-  return { ink: colors.includes('ivory') ? PURPLE : WHITE, grounds: colors.map((c) => ELEMENTS[c]!.color) }
+  const grounds = colors.map((c) => ELEMENTS[c]!.color)
+  if (set === 'swamp-stalkers') return { ink: YELLOW, grounds }
+  return { ink: colors.includes('ivory') ? PURPLE : WHITE, grounds }
 }
