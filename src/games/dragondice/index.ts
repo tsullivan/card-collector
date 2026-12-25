@@ -3,6 +3,7 @@ import type { Game } from '../game.ts'
 import { deckInfo } from './deckInfo.ts'
 import { ELEMENTS } from './elements.ts'
 import logoUrl from './logo.svg'
+import { healthRating } from './health.ts'
 import { meta } from './meta.ts'
 import { INKS, pictureColors } from './pictureColors.ts'
 import { classHeading, compareClassAndSize, filterText } from './transform.ts'
@@ -33,6 +34,7 @@ export const game: Game = {
   bands: ELEMENTS,
   pictureColors,
   inks: INKS,
+  rating: healthRating,
   // Dice have no numbers.
   numberKey: (num) => num,
   parseSetNumber: () => null,

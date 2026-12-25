@@ -15,7 +15,7 @@ import { printingFacts } from '../lib/printingFacts.ts'
 import { instantText, searchForSet } from '../lib/owned.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { CardDetails } from './CardDetails.tsx'
-import { ColorBand } from './ColorBand.tsx'
+import { Dots } from './Dots.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
@@ -77,7 +77,7 @@ function PrintingSummary({ printing, sets, saved }: {
       <p className="text-sm text-muted">
         {[set?.name ?? printing.set, codeAndNumber(printing.set, printing.num), bandText(printing.colors)].filter(Boolean).join(' · ')}
       </p>
-      <ColorBand colors={printing.colors} className="mt-1.5 flex h-4" />
+      <Dots printing={printing} className="mt-1.5" />
       <Badges kind={kind.marked ? kind.label : undefined} badges={variantBadges(printing)} />
       <CardFaces faces={printing.faces} className="mt-2" />
       <Sides sides={printing.sides} colors={pictureColors(printing)} className="mt-3" />

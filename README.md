@@ -383,6 +383,7 @@ Optional:
 | `squarePictures` | Show pictures in a white square, as black icons need | Dragon Dice |
 | `bands` | Colors to show as a band, named by a printing's `colors` | Dragon Dice |
 | `pictureColors`, `inks` | Color a one-color drawing, and the colors the page needs filters for | Dragon Dice |
+| `rating` | Dots under a picture, such as a die’s health | Dragon Dice |
 
 A printing has the same fields for every game. A few are only filled for one: `barcode` for comics,
 and `sides`, a die's faces, for Dragon Dice. Anything special about a card is worked out when the index is built, not in the app.
@@ -440,7 +441,10 @@ into a tab made for another game.
   of the two. Ivory dice, which are the Amazons and the Ivory dragons, are drawn in purple, and the
   Undead in light green on black and gray. Medallions are on bronze, silver or gold. Relics and White
   dice are black on white.
-- A die's elements show as a colored band, split when it has two, with their names beside it: air is
+- Under each die are four dots, filled up to its health. Equipment has no health, so its dots show
+  its size, from one to three. Dragons, terrains, artifacts, medallions and relics have none.
+- A die's elements are named under it, and show as a colored band, split when it has two, where
+  there's no picture: in suggestions, recent entries and species headings. Air is
   blue, water green, earth yellow, fire red, death black, and Amazons ivory. Terrains and dragons use
   the same colors, so a species is easy to match to its terrains. Medallions and relics have no element.
 - The side panel shows every face of the die.

@@ -61,6 +61,13 @@ export interface Typed {
   setName?: string
 }
 
+/** A score out of a few, drawn as dots: `value` of them filled. `label` says it in words. */
+export interface Rating {
+  value: number
+  of: number
+  label: string
+}
+
 /** A picture's colors: its drawing in `ink`, on `grounds`: one color, or two as a checkerboard. */
 export interface PictureColors {
   ink: string
@@ -123,6 +130,8 @@ export interface Game extends GameMeta {
   squarePictures?: boolean
   /** Colors for pictures that are one-color drawings, as a die's icons are. Null leaves one as it comes. */
   pictureColors?(printing: Printing): PictureColors | null
+  /** Shown as dots under a picture. Null for a printing with none. */
+  rating?(printing: Printing): Rating | null
   /** Every `ink` that `pictureColors` gives, as each needs a filter on the page. */
   inks?: readonly string[]
   /** Shown as a colored band wherever a printing has them in its `colors`, such as a die's elements. */

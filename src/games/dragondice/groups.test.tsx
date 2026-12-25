@@ -74,6 +74,16 @@ test('a tile’s picture takes the die’s colors', () => {
   expect(blade!.parentElement!.style.background).toBe('')
 })
 
+test('a tile shows four dots, filled up to the die’s health, in place of a color band', () => {
+  render(<Grid dice={['Sergeant', 'Drake (Fire)'].map(die)} sort="best" />)
+  const dots = screen.getByRole('img', { name: '2 of 4 health' }).children
+  expect([...dots].map((d) => d.getAttribute('data-filled'))).toEqual(['true', 'true', 'false', 'false'])
+  // A dragon has none.
+  expect(document.querySelectorAll('[data-filled]')).toHaveLength(4)
+  expect(screen.queryByTestId('color-band')).toBeNull()
+  expect(screen.getByRole('option', { name: /^Sergeant, .*2 of 4 health/ })).toBeTruthy()
+})
+
 test('the other orders have no headings', () => {
   render(<Grid dice={['Fighter', 'Trooper'].map(die)} sort="name" />)
   expect(headings()).toEqual([])

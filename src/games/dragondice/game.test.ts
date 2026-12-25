@@ -182,6 +182,15 @@ describe('a die’s pictures are colored as the die is', () => {
   })
 })
 
+test('a unit’s dots are its health, and equipment’s are its size', () => {
+  const dots = (name: string) => game.rating!(die(name))?.value
+  expect(['Footman', 'Sergeant', 'Warlord', 'Behemoth'].map(dots)).toEqual([1, 2, 3, 4])
+  expect(game.rating!(die('Warlord'))).toEqual({ value: 3, of: 4, label: '3 of 4 health' })
+  expect(game.rating!(die('Dawn Blade (Air)'))).toEqual({ value: 2, of: 4, label: 'Medium equipment' })
+  // Artifacts, dragons and terrains have none.
+  expect(['Dragonstaff (Air)', 'Drake (Fire)', 'Coastland City'].map(dots)).toEqual([undefined, undefined, undefined])
+})
+
 describe('force info', () => {
   const rows = (section: InfoSection | undefined) =>
     section?.type === 'groups' ? [] : section!.rows.map((r) => [r.label, r.cards])

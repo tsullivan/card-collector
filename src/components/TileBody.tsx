@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { bandText } from '../lib/bands.ts'
 import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
-import { ColorBand } from './ColorBand.tsx'
+import { Dots } from './Dots.tsx'
 import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 
 /** A small badge under a tile, such as "Borderless" or "Foil". */
@@ -35,7 +35,7 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
         {/* The panel's picture, so picking a card costs no second request. */}
         <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} colors={pictureColors(printing)} />
       </div>
-      <ColorBand colors={printing.colors} className="mt-1 flex h-3" />
+      <Dots printing={printing} keepSpace className="mt-1.5" />
       <div className="mt-1 flex items-center gap-1 text-xs font-medium">
         {set?.icon && (
           <QueuedImg url={set.icon} priority="icon" size="icon" alt="" className="size-3.5 shrink-0" imageClassName="dark:invert" />
