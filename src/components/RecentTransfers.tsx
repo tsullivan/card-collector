@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { finishLabel } from '../lib/cards.ts'
 import { canDismiss, canRetry, canUndo } from '../lib/transferHistory.ts'
 import type { Sending, TransferItem, TransferRecord } from '../lib/transferHistory.ts'
+import { capital, cardsText, words } from '../lib/words.ts'
 
 interface Props {
   records: TransferRecord[]
@@ -82,9 +83,7 @@ export function RecentTransfers({ records, sheetId, onRetry, onUndo, onRetryUndo
           return (
             <li key={record.id} className="py-1.5">
               <p className="text-sm">
-                <span className="font-semibold">
-                  {cards} {cards === 1 ? 'card' : 'cards'}
-                </span>{' '}
+                <span className="font-semibold">{cardsText(cards)}</span>{' '}
                 {record.from} → {record.to}
               </p>
               <div className="flex items-center gap-2">
@@ -96,7 +95,7 @@ export function RecentTransfers({ records, sheetId, onRetry, onUndo, onRetryUndo
                 </span>
                 <Unclear s={record} now={now} onRetry={() => onRetry(record.id)} onDismiss={() => onDismiss(record.id)} />
               </div>
-              <ul aria-label={`Cards moved from ${record.from} to ${record.to}`} className="mt-1 ml-3 space-y-1">
+              <ul aria-label={`${capital(words().cards)} moved from ${record.from} to ${record.to}`} className="mt-1 ml-3 space-y-1">
                 {record.items.map((item) => {
                   const undone = item.undo?.status === 'done'
                   const label = `${item.quantity}× ${item.name}`

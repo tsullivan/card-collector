@@ -60,6 +60,7 @@ import {
 } from './sheetLayout.ts'
 import type { Json, Tab } from './sheetLayout.ts'
 import { game } from '../../games/current.ts'
+import { words } from '../words.ts'
 
 export { COLLECTION_COLUMNS, DECK_COLUMNS } from './sheetLayout.ts'
 
@@ -326,13 +327,13 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
   ): Promise<TransferReply> {
     const { id, sheetId } = request
     if (same(request.from, request.to)) {
-      return { type: 'rejected', code: 'invalid', message: 'The cards are already in that deck.' }
+      return { type: 'rejected', code: 'invalid', message: `The ${words().cards} are already in that ${words().deck}.` }
     }
     let { book, fresh } = await getBook(sheetId, signal)
     // A tab made since the list was read isn't in it yet.
     if (!fresh && !findTab(book, request.from)) ({ book, fresh } = await getBook(sheetId, signal, true))
     const from = findTab(book, request.from)
-    if (!from) return { type: 'rejected', code: 'not_a_deck', message: `There is no deck “${request.from}” in the sheet.` }
+    if (!from) return { type: 'rejected', code: 'not_a_deck', message: `There is no ${words().deck} “${request.from}” in the sheet.` }
     let to = findTab(book, request.to)
     let log = findTab(book, LOG_SHEET)
     const missing = [...(to ? [] : [request.to]), ...(log ? [] : [LOG_SHEET])]
@@ -367,7 +368,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
         return {
           type: 'rejected',
           code: 'not_a_deck',
-          message: `The tab “${tab.title}” holds something else, so cards aren’t moved into or out of it.`,
+          message: `The tab “${tab.title}” holds something else, so ${words().cards} aren’t moved into or out of it.`,
         }
       }
     }
@@ -409,13 +410,13 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     for (let i = 0; i < request.moves.length; i++) {
       const [logId, , , , key, , , status, result] = rows[i] ?? []
       if (logId !== `${request.id}#${i + 1}` || status !== 'done' || typeof result !== 'string') {
-        return { type: 'needs_check', message: 'This transfer’s Log rows aren’t as expected. Check both decks.' }
+        return { type: 'needs_check', message: `This transfer’s Log rows aren’t as expected. Check both ${words().decks}.` }
       }
       try {
         const parsed = JSON.parse(result) as Pick<MoveResult, 'from' | 'to'>
         results.push({ logId, key: String(key), from: parsed.from, to: parsed.to })
       } catch {
-        return { type: 'needs_check', message: 'This transfer’s Log rows aren’t as expected. Check both decks.' }
+        return { type: 'needs_check', message: `This transfer’s Log rows aren’t as expected. Check both ${words().decks}.` }
       }
     }
     return { type: 'ok', moves: results }
@@ -467,7 +468,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     const decks = [...new Set(moved.map((w) => `“${w.tab.title}”`))].join(' and ')
     return {
       type: 'needs_check',
-      message: `Rows in ${decks} moved while this transfer was saving, so another card’s row may have been changed. Check the moved cards and the rows near them.`,
+      message: `Rows in ${decks} moved while this transfer was saving, so another ${words().card}’s row may have been changed. Check the moved ${words().cards} and the rows near them.`,
     }
   }
 
@@ -533,7 +534,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       return {
         type: 'rejected',
         code: 'not_a_deck',
-        message: `The tab “${deck.title}” holds something else, so cards aren’t written into it. Rename that tab, or choose another deck.`,
+        message: `The tab “${deck.title}” holds something else, so ${words().cards} aren’t written into it. Rename that tab, or choose another ${words().deck}.`,
       }
     }
 
@@ -656,7 +657,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       if (moved) {
         return {
           type: 'needs_check',
-          message: `Rows in “${w.deck.title}” moved while this was saving, so another card’s row may have been ${
+          message: `Rows in “${w.deck.title}” moved while this was saving, so another ${words().card}’s row may have been ${
             w.after === 0 ? 'deleted' : 'changed'
           }. Check ${card} and the rows near it.`,
         }
@@ -730,7 +731,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       if (values.length && !isDeckHeader(values[0])) {
         return {
           type: 'not_a_deck',
-          message: `The tab “${tab.title}” holds something else, so it can’t be shown as a deck.`,
+          message: `The tab “${tab.title}” holds something else, so it can’t be shown as a ${words().deck}.`,
         }
       }
       // Columns that aren't the app's, such as someone's own, aren't read as details.

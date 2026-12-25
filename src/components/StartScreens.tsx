@@ -4,6 +4,7 @@ import type { Connection } from '../hooks/useConnection.ts'
 import { Logo } from './Logo.tsx'
 import { Modal } from './Modal.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
+import { words } from '../lib/words.ts'
 
 const PRIMARY =
   'cursor-pointer rounded-md bg-indigo-600 px-5 py-3 text-lg font-semibold text-white disabled:opacity-60'
@@ -46,8 +47,8 @@ export function SignInScreen({ connection, waiting }: { connection: Connection; 
   return (
     <Shell>
       <p className="mt-2 text-muted">
-        Sign in with Google to save cards to your collection sheet. The app can only open sheets
-        you choose here, or make itself.
+        Sign in with Google to save {words().cards} to your collection sheet. The app can only open
+        sheets you choose here, or make itself.
       </p>
       {waiting > 0 && (
         <p role="status" className="mt-3 font-semibold">
@@ -75,7 +76,7 @@ export function ChooseSheetScreen({ connection }: { connection: Connection }) {
     <Shell>
       <p className="mt-2 text-muted">
         Signed in{auth.email ? <> as <span className="font-semibold">{auth.email}</span></> : ''}.
-        Choose the spreadsheet your cards go to.
+        Choose the spreadsheet your {words().cards} go to.
       </p>
       <Problem text={error} />
       <div className="mt-5 flex flex-wrap gap-3">

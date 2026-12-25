@@ -7,6 +7,7 @@ import { deckStats } from '../lib/deckStats.ts'
 import type { OwnedCard } from '../lib/owned.ts'
 import { DescriptionEditor } from './DescriptionEditor.tsx'
 import { Modal } from './Modal.tsx'
+import { cardsText } from '../lib/words.ts'
 
 interface Props {
   deck: string
@@ -107,7 +108,7 @@ export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onCl
         <h2 id={titleId} className="min-w-0 text-lg font-bold break-words">
           {deck}
           <span className="block text-sm font-normal text-muted">
-            {stats.cards} {stats.cards === 1 ? 'card' : 'cards'}
+            {cardsText(stats.cards)}
           </span>
         </h2>
         <button
@@ -131,7 +132,7 @@ export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onCl
             <p className="text-sm text-muted">
               {game.source.name} prices{Number.isNaN(asOf.getTime()) ? '' : ` as of ${asOf.toLocaleDateString()}`}, not
               adjusted for condition.
-              {stats.unpriced > 0 && ` No price for ${stats.unpriced} ${stats.unpriced === 1 ? 'card' : 'cards'}.`}
+              {stats.unpriced > 0 && ` No price for ${cardsText(stats.unpriced)}.`}
             </p>
           </Section>
         )}

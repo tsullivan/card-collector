@@ -27,6 +27,7 @@ import type { TransferHistory } from './lib/transferHistory.ts'
 import { linkedView, NO_TERMS, termsOf, ViewHistory } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
 import { TradeMode } from './TradeMode.tsx'
+import { capital, words } from './lib/words.ts'
 
 const BANNER_BUTTON = 'ml-3 cursor-pointer rounded-md bg-red-700 px-3 py-1 font-semibold text-white'
 const BANNER_BUTTON_2 =
@@ -145,7 +146,7 @@ export function Workspace({
   const [reportedDeck, setReportedDeck] = useState<string | null>(null)
   if (decks.rejected && decks.rejected !== reportedDeck) {
     setReportedDeck(decks.rejected)
-    setMessage(`The link’s deck “${decks.rejected}” isn’t in this sheet. Showing ${decks.deck}.`)
+    setMessage(`The link’s ${words().deck} “${decks.rejected}” isn’t in this sheet. Showing ${decks.deck}.`)
   }
   const [helpOpen, setHelpOpen] = useState(false)
   const [newDeckOpen, setNewDeckOpen] = useState(false)
@@ -223,28 +224,28 @@ export function Workspace({
     decks.select(deck)
     // Trade shows the deck afresh, without the last one's search.
     setStartTerms(NO_TERMS)
-    setMessage(`${mode === 'trade' ? 'Showing' : 'Adding cards to'} ${deck}`)
+    setMessage(`${mode === 'trade' ? 'Showing' : `Adding ${words().cards} to`} ${deck}`)
     // Otherwise the next keystrokes would pick a deck by name.
     focusTyping()
   }
 
   const syncDecks = async () => {
     setSyncing(true)
-    setMessage('Syncing decks…')
+    setMessage(`Syncing ${words().decks}…`)
     const { reply, found, removed, missing } = await decks.sync()
     setSyncing(false)
-    if (!reply) setMessage('No sheet is chosen, so there are no decks to sync.')
+    if (!reply) setMessage(`No sheet is chosen, so there are no ${words().decks} to sync.`)
     else if (reply.type === 'ok') {
       const count = (list: string[], word = '') =>
-        `${list.length} ${word}${list.length === 1 ? 'deck' : 'decks'}: ${list.join(', ')}`
+        `${list.length} ${word}${list.length === 1 ? words().deck : words().decks}: ${list.join(', ')}`
       const parts = [
         found.length ? `Found ${count(found, 'new ')}` : '',
         removed.length ? `Removed ${count(removed)}` : '',
         missing
-          ? `“${missing}” is selected but isn’t in the sheet. Adding a card will create it again.`
+          ? `“${missing}” is selected but isn’t in the sheet. Adding a ${words().card} will create it again.`
           : '',
       ].filter(Boolean)
-      setMessage(parts.join(' · ') || 'Decks are up to date.')
+      setMessage(parts.join(' · ') || `${capital(words().decks)} are up to date.`)
     } else if (reply.type === 'bad_token') {
       setMessage('Your Google sign-in ended. Choose Reconnect.')
     } else setMessage(`Couldn’t reach the sheet: ${reply.message}`)
@@ -356,12 +357,12 @@ export function Workspace({
       ) : (
         <Columns
           search={null}
-          main={<p className="mt-4 text-sm text-muted">Viewing a deck needs a Google connection.</p>}
+          main={<p className="mt-4 text-sm text-muted">Viewing a {words().deck} needs a Google connection.</p>}
           aside={null}
         />
       )}
       <footer className="pt-2 text-xs text-muted">
-        Card data and images from{' '}
+        {capital(words().data)} and images from{' '}
         <a className="underline" href={game.source.url} target="_blank" rel="noreferrer">
           {game.source.name}
         </a>
@@ -373,7 +374,7 @@ export function Workspace({
           onCreate={(name) => {
             decks.create(name)
             setStartTerms(NO_TERMS)
-            setMessage(`${mode === 'trade' ? 'Showing' : 'Adding cards to'} ${name.trim()}`)
+            setMessage(`${mode === 'trade' ? 'Showing' : `Adding ${words().cards} to`} ${name.trim()}`)
           }}
           onClose={() => {
             setNewDeckOpen(false)

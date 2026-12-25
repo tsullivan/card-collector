@@ -14,6 +14,7 @@ import { Modal } from './Modal.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
 import { SearchLinks } from './SearchLinks.tsx'
 import type { SearchTo } from './SearchLinks.tsx'
+import { capital, words } from '../lib/words.ts'
 
 interface Props {
   entry: Entry
@@ -84,7 +85,7 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
 
   const entryRows: [string, ReactNode][] = [
     [
-      'Deck',
+      capital(words().deck),
       trade ? (
         <a
           className="font-medium underline"
@@ -196,7 +197,7 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
           <div className="flex flex-col gap-4">
             <CardFaces faces={printing?.faces} />
             <Rows title="Your entry" rows={entryRows} />
-            <Rows title="Printing" rows={printingRows}>
+            <Rows title={capital(words().printing)} rows={printingRows}>
               <SearchLinks
                 card={{ printing, name: payload.name, quantity: payload.quantity }}
                 sets={sets}
@@ -212,8 +213,8 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
             </Rows>
             {!printing && (
               <p className="text-sm text-muted">
-                This printing isn’t in the loaded card data, so only the details saved with the
-                entry are shown.
+                This {words().printing} isn’t in the loaded {words().data}, so only the details saved
+                with the entry are shown.
               </p>
             )}
             {/* Such as a comic's writers and characters. */}

@@ -8,6 +8,7 @@ import { storagePrefix } from '../games/current.ts'
 import { SETTLE_MS, REQUEST_TIMEOUT_MS } from './sheets/queue.ts'
 import type { Transferer, TransferReply, TransferRequest } from './sheets/transport.ts'
 import type { TransferMove } from './transfer.ts'
+import { words } from './words.ts'
 
 export const TRANSFERS_KEY = `${storagePrefix()}transfers.v1`
 /** Finished transfers kept for the list. */
@@ -259,8 +260,8 @@ export class TransferHistory {
   ): Promise<TransferReply> {
     const transfer = this.deps.transfer
     if (!transfer) {
-      this.commit(() => settle(locate()!, NOT_SET_UP, this.deps.now()))
-      return NOT_SET_UP
+      this.commit(() => settle(locate()!, notSetUp(), this.deps.now()))
+      return notSetUp()
     }
     let retry = false
     // Save the attempt before making it. Without that record, don't send.
@@ -306,7 +307,11 @@ export class TransferHistory {
   }
 }
 
-const NOT_SET_UP: TransferReply = { type: 'rejected', code: 'not_configured', message: 'Google isn’t set up, so cards can’t be moved.' }
+const notSetUp = (): TransferReply => ({
+  type: 'rejected',
+  code: 'not_configured',
+  message: `Google isn’t set up, so ${words().cards} can’t be moved.`,
+})
 
 function undoRequest(record: TransferRecord, item: TransferItem, id: string, retry: boolean): TransferRequest {
   return {
@@ -340,7 +345,7 @@ function settle(s: Sending, reply: TransferReply, now: number): void {
   } else if (reply.type === 'needs_check') {
     s.status = 'unknown'
     s.needsCheck = true
-    s.error = reply.message ?? 'Check both decks in the sheet.'
+    s.error = reply.message ?? `Check both ${words().decks} in the sheet.`
   } else if (reply.type === 'bad_token') {
     s.status = 'unknown'
     s.error = 'Your Google sign-in ended. Reconnect, then Retry.'

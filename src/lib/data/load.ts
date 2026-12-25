@@ -7,8 +7,9 @@ import type { NameEntry } from './rank.ts'
 import type { SetMap } from './sets.ts'
 import { SCHEMA_VERSION } from './types.ts'
 import type { IndexFile, Printing, SetInfo, StatusFile } from './types.ts'
+import { capital, words } from '../words.ts'
 
-export const DATA_ERROR_MESSAGE = `Card data missing or invalid. Run \`npm run data\`, then reload.`
+export const DATA_ERROR_MESSAGE = `${capital(words().data)} missing or invalid. Run \`npm run data\`, then reload.`
 
 export interface CardData {
   names: NameEntry[]

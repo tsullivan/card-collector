@@ -37,6 +37,7 @@ import { canUndo } from './lib/transferHistory.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
 import { NO_TERMS, searchUrl } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
+import { capital, cardsText, words } from './lib/words.ts'
 
 const NO_ROWS: DeckRow[] = []
 
@@ -190,7 +191,7 @@ export function TradeMode({
 
   const transfer = async ({ moves, cards, to }: { moves: TransferMove[]; cards: number; to: string }): Promise<TransferReply> => {
     if (!transfers) {
-      return { type: 'rejected', code: 'not_configured', message: 'Moving cards needs a Google connection.' }
+      return { type: 'rejected', code: 'not_configured', message: `Moving ${words().cards} needs a Google connection.` }
     }
     // The dialog makes one move per selected card, in the same order.
     const reply = await transfers.send({
@@ -322,7 +323,6 @@ export function TradeMode({
   })
 
   const rowsText = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`
-  const cardsText = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`
   const shownCount =
     visible.length === owned.length
       ? cardsText(cardCount(owned))
@@ -366,8 +366,8 @@ export function TradeMode({
     main = (
       <CardGrid
         listId="owned-grid"
-        sectionLabel="Cards in deck"
-        listLabel={`Cards in ${deck}`}
+        sectionLabel={`${capital(words().cards)} in ${words().deck}`}
+        listLabel={`${capital(words().cards)} in ${deck}`}
         title={deck}
         count={count}
         actions={
@@ -440,11 +440,11 @@ export function TradeMode({
         multiselectable
         highlightedId={highlighted?.id ?? null}
         filter={filter}
-        filterLabel="Filter cards"
+        filterLabel={`Filter ${words().cards}`}
         filterPlaceholder={game.text.deckFilter}
         filterRef={filterRef}
         columnsRef={columnsRef}
-        emptyText={owned.length ? `No cards in ${deck} match.` : `${deck} has no cards yet.`}
+        emptyText={owned.length ? `No ${words().cards} in ${deck} match.` : `${deck} has no ${words().cards} yet.`}
         onFilterChange={(value) => {
           willChange(filter, value)
           setFilter(value)
@@ -469,7 +469,11 @@ export function TradeMode({
               mode="readonly"
               card={highlighted}
               sets={data?.sets ?? null}
-              emptyText={state.status === 'ok' ? 'Choose a card to see it here.' : 'The deck’s cards show here.'}
+              emptyText={
+                state.status === 'ok'
+                  ? `Choose a ${words().card} to see it here.`
+                  : `The ${words().deck}’s ${words().cards} show here.`
+              }
               search={{
                 href: (search) => searchUrl(deck, search),
                 onOpen: onSearchCard,

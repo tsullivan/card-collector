@@ -6,6 +6,7 @@
 import { cardDataFrom } from './load.ts'
 import type { CardData } from './load.ts'
 import type { Printing, SetInfo } from './types.ts'
+import { words } from '../words.ts'
 
 /** What the helper answers: a slice of the index. */
 interface Slice {
@@ -65,7 +66,7 @@ export function createRemote(base: CardData, options: Options): Remote {
       if (added) options.onData(cardDataFrom([...printings.values()], sets.values(), base.sourceUpdatedAt))
       return true
     } catch (error) {
-      options.onError(`Couldn’t look up more cards: ${(error as Error).message}`)
+      options.onError(`Couldn’t look up more ${words().cards}: ${(error as Error).message}`)
       return false
     }
   }

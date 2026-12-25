@@ -2,6 +2,7 @@
 import type { SetMap } from '../lib/data/sets.ts'
 import { searchFor, searchForSet } from '../lib/owned.ts'
 import type { CardSearch, SearchableCard } from '../lib/owned.ts'
+import { words } from '../lib/words.ts'
 
 export interface SearchTo {
   /** Where the link goes, so it can open in a new tab. */
@@ -46,8 +47,8 @@ export function SearchLinks({
   const set = sets && card.printing && searchForSet(card.printing, sets)
   return (
     <p className="mt-3 flex flex-col items-start text-sm">
-      <SearchLink target={searchFor(card)} label="Search for printings" search={search} />
-      {set && <SearchLink target={set} label="Search for set" search={search} />}
+      <SearchLink target={searchFor(card)} label={words().searchLink} search={search} />
+      {set && <SearchLink target={set} label={`Search for ${words().set}`} search={search} />}
     </p>
   )
 }

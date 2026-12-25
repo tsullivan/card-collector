@@ -1,4 +1,5 @@
 /** Deck names. Each deck is a sheet tab. */
+import { words } from './words.ts'
 export const DEFAULT_DECK = 'Collection'
 export const MAX_DECK_NAME = 100
 /** The app's own tab, which can't be a deck. */
@@ -14,7 +15,7 @@ export function validateDeckName(name: string, existing: string[]): string | nul
   if (/[\u0000-\u001f\u007f]/.test(trimmed)) return 'Remove the special characters.'
   if (trimmed.toLowerCase() === RESERVED) return '“Log” is used by the sheet itself.'
   const same = existing.find((d) => d.toLowerCase() === trimmed.toLowerCase())
-  if (same) return `There’s already a deck called “${same}”.`
+  if (same) return `There’s already a ${words().deck} called “${same}”.`
   return null
 }
 
