@@ -165,6 +165,12 @@ describe('a die’s pictures are colored as the die is', () => {
     expect(colorsOf('Dragonfoal (Death)')).toMatchObject({ ink: '#ffffff' })
   })
 
+  test('greenish yellow for Swamp Stalkers', () => {
+    expect(colorsOf('Annihilator')).toEqual({ ink: '#eef76a', grounds: [ELEMENTS.death!.color, GREEN] })
+    // Not the terrains or items that share their elements.
+    expect(colorsOf('Dawn Blade (Water)')).toMatchObject({ ink: '#ffffff' })
+  })
+
   test('equipment and artifacts in their element, and medallions on their metal', () => {
     expect(colorsOf('Dawn Blade (Air)')).toEqual({ ink: '#ffffff', grounds: [BLUE] })
     expect(colorsOf('Dragonstaff (Fire)')).toEqual({ ink: '#ffffff', grounds: [RED] })
