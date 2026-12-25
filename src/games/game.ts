@@ -61,6 +61,12 @@ export interface Typed {
   setName?: string
 }
 
+/** A picture's colors: its drawing in `ink`, on `grounds`: one color, or two as a checkerboard. */
+export interface PictureColors {
+  ink: string
+  grounds: string[]
+}
+
 export interface Tally {
   label: string
   cards: number
@@ -115,6 +121,10 @@ export interface Game extends GameMeta {
   oneSetEach?: boolean
   /** Pictures are black icons, so they go in a square white box rather than a card's shape. */
   squarePictures?: boolean
+  /** Colors for pictures that are one-color drawings, as a die's icons are. Null leaves one as it comes. */
+  pictureColors?(printing: Printing): PictureColors | null
+  /** Every `ink` that `pictureColors` gives, as each needs a filter on the page. */
+  inks?: readonly string[]
   /** Shown as a colored band wherever a printing has them in its `colors`, such as a die's elements. */
   bands?: Readonly<Record<string, { label: string; color: string }>>
   /** A set and collector number typed in the search box, or null for anything else. */

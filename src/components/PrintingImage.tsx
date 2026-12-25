@@ -6,7 +6,7 @@ import { codeAndNumber } from '../lib/codes.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { imageQueue } from '../lib/imageQueue.ts'
 import { noImageText } from '../lib/noImageText.ts'
-import { PICTURE, PICTURE_IMAGE } from './pictures.ts'
+import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 import { NoImageArt, QueuedImg } from './QueuedImg.tsx'
 
 interface Props {
@@ -58,6 +58,7 @@ export function PrintingImage({ printing, setName, priority }: Props) {
             images.length > 1 ? 'w-1/2' : 'w-4/5 max-w-64'
           }`}
           imageClassName={PICTURE_IMAGE}
+          colors={pictureColors(printing)}
         />
       ))}
     </div>

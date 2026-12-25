@@ -6,6 +6,7 @@ import { bandText } from '../lib/bands.ts'
 import { setCode } from '../lib/codes.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing } from '../lib/data/types.ts'
+import type { PictureColors } from '../games/game.ts'
 import { conditionText, languageText, statusText } from '../lib/entryText.ts'
 import { printingFacts } from '../lib/printingFacts.ts'
 import type { Entry } from '../lib/sheets/queue.ts'
@@ -13,7 +14,7 @@ import { CardDetails } from './CardDetails.tsx'
 import { ColorBand } from './ColorBand.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
 import { Modal } from './Modal.tsx'
-import { PICTURE, PICTURE_IMAGE } from './pictures.ts'
+import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 import { QueuedImg } from './QueuedImg.tsx'
 import { Sides } from './Sides.tsx'
 import { SearchLinks } from './SearchLinks.tsx'
@@ -56,7 +57,7 @@ function Rows({
   )
 }
 
-function Images({ urls, name }: { urls: string[]; name: string }) {
+function Images({ urls, name, colors }: { urls: string[]; name: string; colors: PictureColors | null }) {
   return (
     <div className="flex flex-col gap-2">
       {(urls.length ? urls : ['']).map((url, i) => (
@@ -68,6 +69,7 @@ function Images({ urls, name }: { urls: string[]; name: string }) {
           alt={urls.length > 1 ? `${name}, face ${i + 1}` : name}
           className={`w-full rounded-xl ${PICTURE}`}
           imageClassName={PICTURE_IMAGE}
+          colors={colors}
         />
       ))}
     </div>
@@ -203,11 +205,11 @@ export function EntryDetails({ entry, printing, sets, search, trade, onRepeat, o
         </header>
         <div className="grid min-h-0 items-start gap-4 overflow-y-auto p-4 sm:grid-cols-[minmax(0,18rem)_1fr]">
           <div className="mx-auto w-full max-w-72">
-            <Images urls={images} name={payload.name} />
+            <Images urls={images} name={payload.name} colors={pictureColors(printing)} />
           </div>
           <div className="flex flex-col gap-4">
             <CardFaces faces={printing?.faces} />
-            <Sides sides={printing?.sides} />
+            <Sides sides={printing?.sides} colors={pictureColors(printing)} />
             <Rows title="Your entry" rows={entryRows} />
             <Rows title={capital(words().printing)} rows={printingRows}>
               <SearchLinks

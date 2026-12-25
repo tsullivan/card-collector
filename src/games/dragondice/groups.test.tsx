@@ -3,6 +3,7 @@ import '../../test/dragondice.ts'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, test } from 'vitest'
+import { Inks } from '../../components/Inks.tsx'
 import { PrintingGrid } from '../../components/PrintingGrid.tsx'
 import type { Printing } from '../../lib/data/types.ts'
 import type { PrintingSortId } from '../../lib/sortPrintings.ts'
@@ -60,6 +61,17 @@ test('a heading closes only its own dice, and a species closes all of its headin
   press('Coral Elves, 3 rows')
   // The one closed before is still closed.
   expect(shown()).toBe(2)
+})
+
+test('a tile’s picture takes the die’s colors', () => {
+  render(<><Inks /><Grid dice={['Footman', 'Earthfang'].map(die)} sort="best" /></>)
+  const [footman, blade] = [...document.querySelectorAll('li[role=option] img')] as HTMLImageElement[]
+  expect(footman!.style.filter).toContain('#ink-ffffff')
+  expect(footman!.parentElement!.style.background).toContain('conic-gradient')
+  expect(document.getElementById('ink-ffffff')).not.toBeNull()
+  // Items stay as they're drawn.
+  expect(blade!.style.filter).toBe('')
+  expect(blade!.parentElement!.style.background).toBe('')
 })
 
 test('the other orders have no headings', () => {

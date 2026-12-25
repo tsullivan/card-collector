@@ -9,7 +9,7 @@ import type { Kind } from '../lib/data/types.ts'
 import type { Suggestion, Suggestions } from '../lib/suggestions.ts'
 import { capital, words } from '../lib/words.ts'
 import { ColorBand } from './ColorBand.tsx'
-import { PICTURE_IMAGE, THUMB } from './pictures.ts'
+import { PICTURE_IMAGE, pictureColors, THUMB } from './pictures.ts'
 
 interface Props {
   data: CardData | null
@@ -148,6 +148,7 @@ export function SearchBar(props: Props) {
                   alt=""
                   className={`shrink-0 rounded ${THUMB}`}
                   imageClassName={PICTURE_IMAGE}
+                  colors={pictureColors(item.printing)}
                 />
                 <span>
                   {item.printing.name}

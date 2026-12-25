@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { game } from '../games/current.ts'
+import type { PictureColors } from '../games/game.ts'
 import { useImageStates } from '../hooks/useImageStates.ts'
 import { imageQueue } from '../lib/imageQueue.ts'
 import type { Priority } from '../lib/imageQueue.ts'
 import { noImageText } from '../lib/noImageText.ts'
+import { inkStyles } from './pictures.ts'
 
 /** `icon` is a set symbol, `thumb` a small picture in a list. */
 type Size = 'icon' | 'thumb' | 'tile' | 'panel'
@@ -78,6 +80,8 @@ interface Props {
   /** The box's size and shape. */
   className: string
   imageClassName?: string
+  /** For a drawing the app colors, such as a die's. */
+  colors?: PictureColors | null
 }
 
 /** An image that waits its turn: a spinner until it's there, and our own stand-in if it can't be. */
@@ -86,7 +90,7 @@ export function QueuedImg(props: Props) {
   return <Queued key={props.url} {...props} />
 }
 
-function Queued({ url, priority, alt, size, className, imageClassName = '' }: Props) {
+function Queued({ url, priority, alt, size, className, imageClassName = '', colors }: Props) {
   // What's in the panel or a dialog is wanted wherever it is scrolled to.
   const always = priority === 'panel' || priority === 'dialog'
   const { ref, onScreen } = useOnScreen(always)
@@ -104,10 +108,13 @@ function Queued({ url, priority, alt, size, className, imageClassName = '' }: Pr
   if (missing && size === 'icon') return null
 
   const named = alt && (missing || state !== 'ready')
+  // What stands in for a picture stays as it is.
+  const ink = missing ? {} : inkStyles(colors)
   return (
     <span
       ref={ref}
       className={`relative block overflow-hidden ${className}`}
+      style={ink.box}
       {...(named ? { role: 'img', 'aria-label': missing ? `${alt}: ${why}` : `${alt}, waiting` } : {})}
     >
       {missing ? (
@@ -124,6 +131,7 @@ function Queued({ url, priority, alt, size, className, imageClassName = '' }: Pr
               loading={always ? undefined : 'lazy'}
               decoding="async"
               className={`size-full ${imageClassName}`}
+              style={ink.image}
               onLoad={() => setLoaded(true)}
               onError={() => imageQueue.fail(url)}
             />

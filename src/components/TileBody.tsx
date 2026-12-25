@@ -5,7 +5,7 @@ import { bandText } from '../lib/bands.ts'
 import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
 import { ColorBand } from './ColorBand.tsx'
-import { PICTURE, PICTURE_IMAGE } from './pictures.ts'
+import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 
 /** A small badge under a tile, such as "Borderless" or "Foil". */
 export function TileBadge({ children }: { children: ReactNode }) {
@@ -33,7 +33,7 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
     <>
       <div className={`overflow-hidden rounded-md ${PICTURE}`}>
         {/* The panel's picture, so picking a card costs no second request. */}
-        <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} />
+        <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} colors={pictureColors(printing)} />
       </div>
       <ColorBand colors={printing.colors} className="mt-1 flex h-3" />
       <div className="mt-1 flex items-center gap-1 text-xs font-medium">

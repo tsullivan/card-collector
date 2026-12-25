@@ -10,7 +10,7 @@ import type { TransferMove } from '../lib/transfer.ts'
 import { QueuedImg } from './QueuedImg.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Modal } from './Modal.tsx'
-import { PICTURE_IMAGE, THUMB } from './pictures.ts'
+import { PICTURE_IMAGE, pictureColors, THUMB } from './pictures.ts'
 import { capital, words } from '../lib/words.ts'
 
 interface Props {
@@ -114,6 +114,7 @@ export function TransferDialog({ from, decks, cards, onTransfer, onClose }: Prop
                   alt=""
                   className={`shrink-0 rounded ${THUMB} ${game.squarePictures ? '' : 'bg-slate-200 dark:bg-slate-800'}`}
                   imageClassName={PICTURE_IMAGE}
+                  colors={pictureColors(card.printing)}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{card.name}</span>

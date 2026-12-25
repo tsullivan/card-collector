@@ -4,6 +4,7 @@ import { deckInfo } from './deckInfo.ts'
 import { ELEMENTS } from './elements.ts'
 import logoUrl from './logo.svg'
 import { meta } from './meta.ts'
+import { INKS, pictureColors } from './pictureColors.ts'
 import { classHeading, compareClassAndSize, filterText } from './transform.ts'
 import watermarkUrl from './watermark.svg'
 
@@ -30,6 +31,8 @@ export const game: Game = {
   oneSetEach: true,
   squarePictures: true,
   bands: ELEMENTS,
+  pictureColors,
+  inks: INKS,
   // Dice have no numbers.
   numberKey: (num) => num,
   parseSetNumber: () => null,

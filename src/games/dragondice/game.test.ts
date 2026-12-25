@@ -20,6 +20,7 @@ import { game as mtg } from '../mtg/index.ts'
 import { game as pokemon } from '../pokemon/index.ts'
 import { die, index } from './fixtures.ts'
 import { game } from './index.ts'
+import { ELEMENTS } from './elements.ts'
 import { CLASS_ORDER, factOf, SIZE_ORDER } from './transform.ts'
 
 const data = prepareCardData(index)
@@ -142,6 +143,42 @@ describe('a sheet made for another game', () => {
       expect(header).not.toEqual(DECK_COLUMNS)
       expect(isDeckHeader(header), other.name).toBe(false)
     }
+  })
+})
+
+describe('a die’s pictures are colored as the die is', () => {
+  const colorsOf = (name: string) => game.pictureColors!(die(name))
+  const [BLUE, GREEN, RED, YELLOW] = ['air', 'water', 'fire', 'earth'].map((e) => ELEMENTS[e]!.color)
+
+  test('white on their element colors', () => {
+    expect(colorsOf('Fighter')).toEqual({ ink: '#ffffff', grounds: [BLUE, GREEN] })
+    expect(colorsOf('Drake (Fire)')).toEqual({ ink: '#ffffff', grounds: [RED] })
+    expect(colorsOf('Footman')).toEqual({ ink: '#ffffff', grounds: [RED, YELLOW] })
+  })
+
+  test('purple for Amazons and Ivory dragons, and light green on black and gray for the Undead', () => {
+    expect(colorsOf('Seer')).toEqual({ ink: '#6b21a8', grounds: [ELEMENTS.ivory!.color] })
+    expect(colorsOf('Wyrm (Ivory)')).toEqual(colorsOf('Seer'))
+    expect(colorsOf('Drake (Ivory/Air)')).toEqual({ ink: '#6b21a8', grounds: [ELEMENTS.ivory!.color, BLUE] })
+    expect(colorsOf('Zombie')).toEqual({ ink: '#86efac', grounds: ['#0a0a0a', '#4b5563'] })
+    // Other Death dice aren't Undead.
+    expect(colorsOf('Dragonfoal (Death)')).toMatchObject({ ink: '#ffffff' })
+  })
+
+  test('equipment and artifacts in their element, and medallions on their metal', () => {
+    expect(colorsOf('Dawn Blade (Air)')).toEqual({ ink: '#ffffff', grounds: [BLUE] })
+    expect(colorsOf('Dragonstaff (Fire)')).toEqual({ ink: '#ffffff', grounds: [RED] })
+    expect(colorsOf('Gold Medallion')).toEqual({ ink: '#111827', grounds: ['#d4a52a'] })
+  })
+
+  test('as they come for relics and White dice', () => {
+    expect(colorsOf('Earthfang')).toBeNull()
+    expect(colorsOf('Drake (White)')).toBeNull()
+  })
+
+  test('only in colors the page has a filter for', () => {
+    const inks = index.printings.map((p) => game.pictureColors!(p)?.ink).filter(Boolean)
+    expect([...new Set(inks)].filter((ink) => !game.inks!.includes(ink!))).toEqual([])
   })
 })
 

@@ -19,7 +19,7 @@ import { ColorBand } from './ColorBand.tsx'
 import { CONTROL_CLASS } from './controlClass.ts'
 import { Field } from './Field.tsx'
 import { Badges, CardFaces, DetailList } from './Metadata.tsx'
-import { PICTURE } from './pictures.ts'
+import { PICTURE, pictureColors } from './pictures.ts'
 import { PrintingImage } from './PrintingImage.tsx'
 import { QueuedImg } from './QueuedImg.tsx'
 import { Sides } from './Sides.tsx'
@@ -80,7 +80,7 @@ function PrintingSummary({ printing, sets, saved }: {
       <ColorBand colors={printing.colors} className="mt-1.5 flex h-4" />
       <Badges kind={kind.marked ? kind.label : undefined} badges={variantBadges(printing)} />
       <CardFaces faces={printing.faces} className="mt-2" />
-      <Sides sides={printing.sides} className="mt-3" />
+      <Sides sides={printing.sides} colors={pictureColors(printing)} className="mt-3" />
       <DetailList label={`${capital(words().printing)} details`} rows={[...facts.printing, ...facts.source]} className="mt-3 gap-y-0.5" />
       <CardDetails cardId={printing.id} saved={saved} />
     </>
