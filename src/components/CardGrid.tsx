@@ -55,6 +55,25 @@ interface Props<T> {
 const OWNS_ARROWS =
   'input, select, textarea, [contenteditable], dialog, [role="dialog"], [role="combobox"], [role="listbox"], [role="menu"], [role="radiogroup"], [role="slider"], [role="tablist"]'
 
+/**
+ * One to twelve columns, by the grid's own width: as many as fit with tiles at least 9.5rem wide,
+ * 0.25rem apart. Each step is written out so that Tailwind finds the class.
+ */
+const COLUMNS = [
+  'grid-cols-1',
+  '@min-[19.25rem]:grid-cols-2',
+  '@min-[29rem]:grid-cols-3',
+  '@min-[38.75rem]:grid-cols-4',
+  '@min-[48.5rem]:grid-cols-5',
+  '@min-[58.25rem]:grid-cols-6',
+  '@min-[68rem]:grid-cols-7',
+  '@min-[77.75rem]:grid-cols-8',
+  '@min-[87.5rem]:grid-cols-9',
+  '@min-[97.25rem]:grid-cols-10',
+  '@min-[107rem]:grid-cols-11',
+  '@min-[116.75rem]:grid-cols-12',
+].join(' ')
+
 /** A heading within a group, smaller and set in from the group's own. */
 function Subheading<T>({ group, title, items, isChecked, open, onToggle }: {
   group: string
@@ -285,70 +304,73 @@ export function CardGrid<T>(props: Props<T>) {
         </div>
       </div>
       {!allItems.length && <p className="text-sm text-muted">{props.emptyText}</p>}
-      {/* In a multi-select grid, an option's selected state is its check, and focus is the highlight. */}
-      <ul
-        id={props.listId}
-        ref={gridRef}
-        role="listbox"
-        aria-multiselectable={props.multiselectable || undefined}
-        aria-label={props.listLabel}
-        // Room above the first row for a tile's focus ring, which the sticky header would cover.
-        className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-1 pt-1.5"
-        onKeyDown={onTileKeyDown}
-      >
-        {allItems.map((item, i) => {
-          const group = props.groupOf?.(item)
-          const first = group !== undefined && (i === 0 || props.groupOf!(allItems[i - 1]!) !== group)
-          const open = group === undefined || !collapsed.has(group)
-          const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
-          const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
-          const colors = props.colorsOf && sharedColors(inGroup.map(props.colorsOf))
-          // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
-          const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
-          const subgroup = subgroupOf(item)
-          const key = subgroupKey(item)
-          const firstOfSubgroup = open && subgroup !== '' && (i === 0 || subgroupKey(allItems[i - 1]!) !== key)
-          return (
-            <Fragment key={getId(item)}>
-              {first && (
-                <li role="presentation" className="col-span-full mt-2 border-b border-slate-400 first:mt-0">
-                  <button
-                    type="button"
-                    data-group-toggle
-                    aria-expanded={open}
-                    aria-label={`${group}, ${inGroup.length} rows${checked ? `, ${checked} selected` : ''}`}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-base font-semibold"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => toggleGroup(group)}
-                  >
-                    <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
-                    <span>
-                      {title}
-                      {year && <span className="font-normal"> {year}</span>}
-                    </span>
-                    <ColorBand colors={colors} className="flex h-4 w-16 shrink-0" />
-                    <span className="text-sm font-normal text-muted">
-                      {[bandText(colors), `(${inGroup.length})`].filter(Boolean).join(' ')}
-                    </span>
-                    {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
-                  </button>
-                </li>
-              )}
-              {firstOfSubgroup && (
-                <Subheading
-                  group={group!}
-                  title={subgroup}
-                  items={allItems.filter((x) => subgroupKey(x) === key)}
-                  isChecked={props.isChecked}
-                  open={!collapsed.has(key)}
-                  onToggle={() => toggleGroup(key)}
-                />
-              )}
-              {open && !collapsed.has(key) && props.renderTile(item)}
-            </Fragment>
-          )
-        })}
-      </ul>
+      {/* The columns go by this box's width. */}
+      <div className="@container">
+        {/* In a multi-select grid, an option's selected state is its check, and focus is the highlight. */}
+        <ul
+          id={props.listId}
+          ref={gridRef}
+          role="listbox"
+          aria-multiselectable={props.multiselectable || undefined}
+          aria-label={props.listLabel}
+          // Room above the first row for a tile's focus ring, which the sticky header would cover.
+          className={`grid ${COLUMNS} gap-1 pt-1.5`}
+          onKeyDown={onTileKeyDown}
+        >
+          {allItems.map((item, i) => {
+            const group = props.groupOf?.(item)
+            const first = group !== undefined && (i === 0 || props.groupOf!(allItems[i - 1]!) !== group)
+            const open = group === undefined || !collapsed.has(group)
+            const inGroup = first ? allItems.filter((x) => props.groupOf!(x) === group) : []
+            const checked = props.isChecked ? inGroup.filter(props.isChecked).length : 0
+            const colors = props.colorsOf && sharedColors(inGroup.map(props.colorsOf))
+            // A year ending a heading, as in "Saga (2012)", is in lighter type than the title.
+            const [, title = group, year] = (first && /^(.*) (\(\d{4}\))$/.exec(group)) || []
+            const subgroup = subgroupOf(item)
+            const key = subgroupKey(item)
+            const firstOfSubgroup = open && subgroup !== '' && (i === 0 || subgroupKey(allItems[i - 1]!) !== key)
+            return (
+              <Fragment key={getId(item)}>
+                {first && (
+                  <li role="presentation" className="col-span-full mt-2 border-b border-slate-400 first:mt-0">
+                    <button
+                      type="button"
+                      data-group-toggle
+                      aria-expanded={open}
+                      aria-label={`${group}, ${inGroup.length} rows${checked ? `, ${checked} selected` : ''}`}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-base font-semibold"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => toggleGroup(group)}
+                    >
+                      <span aria-hidden="true" className="w-4">{open ? '▾' : '▸'}</span>
+                      <span>
+                        {title}
+                        {year && <span className="font-normal"> {year}</span>}
+                      </span>
+                      <ColorBand colors={colors} className="flex h-4 w-16 shrink-0" />
+                      <span className="text-sm font-normal text-muted">
+                        {[bandText(colors), `(${inGroup.length})`].filter(Boolean).join(' ')}
+                      </span>
+                      {checked > 0 && <span className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{checked} selected</span>}
+                    </button>
+                  </li>
+                )}
+                {firstOfSubgroup && (
+                  <Subheading
+                    group={group!}
+                    title={subgroup}
+                    items={allItems.filter((x) => subgroupKey(x) === key)}
+                    isChecked={props.isChecked}
+                    open={!collapsed.has(key)}
+                    onToggle={() => toggleGroup(key)}
+                  />
+                )}
+                {open && !collapsed.has(key) && props.renderTile(item)}
+              </Fragment>
+            )
+          })}
+        </ul>
+      </div>
     </section>
   )
 }
