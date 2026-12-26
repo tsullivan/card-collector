@@ -60,6 +60,12 @@ test('opens on the first deck with cards', () => {
   expect(screen.getByRole('listbox', { name: 'Cards in Collection' })).toBeTruthy()
 })
 
+test('offers no sort by the dates that are left out', () => {
+  render(<SnapshotDecks snapshot={snapshot} home="/" />)
+  expect(screen.getByRole('option', { name: 'Name (A to Z)' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: /Date added/ })).toBeNull()
+})
+
 test('info has the description, to read only', () => {
   show()
   fireEvent.click(screen.getByRole('button', { name: 'Collection info' }))

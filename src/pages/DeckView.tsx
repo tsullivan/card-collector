@@ -21,6 +21,13 @@ import { NO_TERMS } from '../lib/viewHistory.ts'
 import type { Terms } from '../lib/viewHistory.ts'
 import { capital, cardsText, words } from '../lib/words.ts'
 
+/** The site has no dates added to sort by. */
+const PAGE_SORTS = SORTS.filter(({ id }) => id !== 'added' && id !== 'added-old')
+const firstSort = (): SortId => {
+  const saved = savedSort()
+  return PAGE_SORTS.some(({ id }) => id === saved) ? saved : 'name'
+}
+
 interface Props {
   deck: SnapshotDeck
   data: CardData
@@ -39,7 +46,7 @@ export function DeckView({ deck, data, startTerms, restoreRef, focusFilterRef, o
   const [filter, setFilter] = useState(startTerms.filter)
   const [highlightedId, setHighlightedId] = useState<string | null>(startTerms.card)
   const [infoOpen, setInfoOpen] = useState(false)
-  const [sort, setSort] = useState<SortId>(savedSort)
+  const [sort, setSort] = useState<SortId>(firstSort)
   const filterRef = useRef<HTMLInputElement>(null)
   const columnsRef = useRef(1)
   const reveal = useReveal()
@@ -118,7 +125,7 @@ export function DeckView({ deck, data, startTerms, restoreRef, focusFilterRef, o
             colorsOf={(t) => t.card.printing?.colors}
             sort={{
               value: sort,
-              options: SORTS,
+              options: PAGE_SORTS,
               onChange: (next) => {
                 setSort(next as SortId)
                 writePref('sort', next)
