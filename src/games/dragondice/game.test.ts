@@ -177,6 +177,14 @@ describe('a die’s pictures are colored as the die is', () => {
     expect(colorsOf('Gold Medallion')).toEqual({ ink: '#111827', grounds: ['#d4a52a'] })
   })
 
+  test('light gray for the Water Sandals, and light tan for the Death Trebuchet', () => {
+    expect(colorsOf('Winged Sandals (Water)')).toEqual({ ink: '#d1d5db', grounds: [GREEN] })
+    expect(colorsOf('Trebuchet (Death)')).toEqual({ ink: '#e3c699', grounds: [ELEMENTS.death!.color] })
+    // Only those two.
+    expect(colorsOf('Winged Sandals (Death)')).toMatchObject({ ink: '#ffffff' })
+    expect(colorsOf('Trebuchet (Water)')).toMatchObject({ ink: '#ffffff' })
+  })
+
   test('as they come for relics and White dice', () => {
     expect(colorsOf('Earthfang')).toBeNull()
     expect(colorsOf('Drake (White)')).toBeNull()

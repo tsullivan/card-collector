@@ -1,7 +1,7 @@
 /**
  * How a die's icons are colored, as on the die: its element colors behind a white drawing. Ivory
  * dice, which are the Amazons and some dragons, are drawn in purple, the Swamp Stalkers in a greenish
- * yellow, and the Undead in light green on black and gray.
+ * yellow, and the Undead in light green on black and gray. A few items have a color of their own.
  */
 import type { Printing } from '../../lib/data/types.ts'
 import type { PictureColors } from '../game.ts'
@@ -12,7 +12,15 @@ const PURPLE = '#6b21a8'
 const GREEN = '#86efac'
 const BLACK = '#111827'
 const YELLOW = '#eef76a'
-export const INKS = [WHITE, PURPLE, GREEN, BLACK, YELLOW]
+const LIGHT_GRAY = '#d1d5db'
+const LIGHT_TAN = '#e3c699'
+export const INKS = [WHITE, PURPLE, GREEN, BLACK, YELLOW, LIGHT_GRAY, LIGHT_TAN]
+
+/** Items drawn in something other than white. */
+const ITEM_INKS: Record<string, string> = {
+  'Winged Sandals (Water)': LIGHT_GRAY,
+  'Trebuchet (Death)': LIGHT_TAN,
+}
 
 /** Medallions have no element: each is drawn on its metal. */
 const METALS: Record<string, string> = {
@@ -31,5 +39,5 @@ export function pictureColors({ name, set, colors }: Printing): PictureColors | 
   if (set === 'undead') return { ink: GREEN, grounds: UNDEAD_GROUNDS }
   const grounds = colors.map((c) => ELEMENTS[c]!.color)
   if (set === 'swamp-stalkers') return { ink: YELLOW, grounds }
-  return { ink: colors.includes('ivory') ? PURPLE : WHITE, grounds }
+  return { ink: ITEM_INKS[name] ?? (colors.includes('ivory') ? PURPLE : WHITE), grounds }
 }
