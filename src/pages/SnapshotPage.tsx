@@ -59,7 +59,10 @@ export function SnapshotDecks({ snapshot, home }: { snapshot: Snapshot; home: st
   const deckNamed = (name: string | null) => snapshot.decks.find((d) => name !== null && sameDeck(d.name, name))
 
   const [linked] = useState(() => readView(window.location.search))
-  const [deck, setDeck] = useState(() => deckNamed(linked.deck) ?? snapshot.decks[0]!)
+  // Otherwise the first deck with anything in it, as a sheet's Collection may be empty.
+  const [deck, setDeck] = useState(
+    () => deckNamed(linked.deck) ?? snapshot.decks.find((d) => d.rows.length) ?? snapshot.decks[0]!,
+  )
   const [startTerms, setStartTerms] = useState(() => termsOf(linked))
   const [history] = useState(() => new ViewHistory('pages'))
   const [helpOpen, setHelpOpen] = useState(false)

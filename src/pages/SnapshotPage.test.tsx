@@ -55,6 +55,11 @@ test('opens the deck and filter in the address', () => {
   expect(tiles()).toEqual([expect.stringContaining('Lightning Bolt')])
 })
 
+test('opens on the first deck with cards', () => {
+  render(<SnapshotDecks snapshot={{ ...snapshot, decks: [{ name: 'Empty', description: '', rows: [] }, ...snapshot.decks] }} home="/" />)
+  expect(screen.getByRole('listbox', { name: 'Cards in Collection' })).toBeTruthy()
+})
+
 test('info has the description, to read only', () => {
   show()
   fireEvent.click(screen.getByRole('button', { name: 'Collection info' }))
