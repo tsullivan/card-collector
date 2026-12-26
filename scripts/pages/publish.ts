@@ -32,6 +32,14 @@ const FOLDER = join(ROOT, 'data-cache', fake ? 'pages-fake' : 'pages')
 const git = (args: string[], env: Record<string, string> = {}): string =>
   execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } }).trim()
 
+/** The remote for the GitHub repo that the site's address is named after, whatever the remote is called. */
+function remote(): string {
+  const names = git(['remote']).split('\n').filter(Boolean)
+  const found = names.find((name) => /[/:]card-collector(\.git)?$/.test(git(['remote', 'get-url', '--push', name])))
+  if (!found) throw new Error('No git remote is for a repo named card-collector. Add one with git remote add, or use --no-push.')
+  return found
+}
+
 /** Opens Chrome, where the app is used, or else the usual browser. */
 function openPage(address: string): void {
   console.log(`Choose the sheets and sign in at:\n  ${address}`)
@@ -133,13 +141,15 @@ async function commit(): Promise<string> {
 }
 
 try {
+  // Found first, so a missing one is known before signing in.
+  const pushTo = buildOnly || flags.has('--no-push') ? null : remote()
   if (fake || !buildOnly) await read()
   await build()
   if (!buildOnly) {
     console.log(`${BRANCH} is now ${(await commit()).slice(0, 7)}.`)
-    if (flags.has('--no-push')) console.log('Not pushed.')
+    if (!pushTo) console.log('Not pushed.')
     else {
-      execFileSync('git', ['push', '--force', 'origin', BRANCH], { cwd: ROOT, stdio: 'inherit' })
+      execFileSync('git', ['push', '--force', pushTo, BRANCH], { cwd: ROOT, stdio: 'inherit' })
       console.log('Pushed. GitHub takes a minute or two to show it.')
     }
   }
