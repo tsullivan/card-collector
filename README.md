@@ -217,6 +217,9 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     which Search lists but doesn't open. **Search for set** opens the card's whole set instead. Back
     returns to the deck. They're also plain links, so ⌘/Ctrl-click or a middle click opens the same
     view in a new tab. Search's side panel has the set link, and a recent entry's details have both.
+  - Sorted under headings (by set, series or species), every copy has a tile and a checkbox of its
+    own. The other orders show a row once, with its number of copies, such as **4×**. If only some
+    of those copies are checked, its box shows a dash.
   - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep
     their checkbox showing.
   - With the keyboard, Tab past the list's buttons, then Tab and Shift+Tab go through the cards one
@@ -224,7 +227,7 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     Esc goes back to the filter. From the filter, the arrow keys pick a card and move
     to the next one, and Enter checks the picked card.
   - **Transfer…** opens a dialog for choosing the deck to move the checked cards to, and how many of
-    each. It starts with every copy. See [Moving cards between decks](#moving-cards-between-decks).
+    each. It starts with as many as are checked, so every copy of a **4×** tile. See [Moving cards between decks](#moving-cards-between-decks).
   - The list doesn't update by itself after you add cards. Choose **Refresh**. While entries for the
     deck are still saving, the list header says so.
 

@@ -133,13 +133,42 @@ export function cardCount(cards: OwnedCard[]): number {
   return cards.reduce((n, c) => n + c.quantity, 0)
 }
 
-/** "4× Lightning Bolt (M10 #146, Foil, LP, ja)", for labels and messages. */
-export function describeOwned(card: OwnedCard): string {
+/** A card and which one it is, as in "Lightning Bolt (M10 #146, Foil, LP, ja)". */
+function cardAndDetails(card: OwnedCard): string {
   const details = [
     rowPlace(card.set, card.collectorNumber, card.setName),
     ...(game.conditionOnly ? [bandText(card.printing?.colors), card.condition] : [finishLabel(card.finish), card.condition, card.language]),
   ].filter(Boolean)
-  return `${card.quantity}× ${card.name} (${details.join(', ')})`
+  return `${card.name} (${details.join(', ')})`
+}
+
+/** "4× Lightning Bolt (M10 #146, Foil, LP, ja)", for labels and messages. */
+export function describeOwned(card: OwnedCard): string {
+  return `${card.quantity}× ${cardAndDetails(card)}`
+}
+
+/** One copy shown by itself, numbered from 0 and told apart from any others. */
+export function describeCopy(card: OwnedCard, copy: number): string {
+  const which = card.quantity > 1 ? `, copy ${copy + 1} of ${card.quantity}` : ''
+  return `${cardAndDetails(card)}${which}`
+}
+
+/** An id for each copy of a row. The first has the row's own, so a link to the card finds it. */
+export const copyIds = (card: OwnedCard): string[] =>
+  Array.from({ length: card.quantity }, (_, copy) => (copy ? `${card.id}#${copy + 1}` : card.id))
+
+/** One tile of a deck's grid: a row, or a single copy of its card. */
+export interface DeckTile {
+  id: string
+  card: OwnedCard
+  /** Which copy, from 0, or null for the whole row. */
+  copy: number | null
+}
+
+/** A tile for each row, or for each copy when they're shown apart. */
+export function deckTiles(cards: OwnedCard[], apart: boolean): DeckTile[] {
+  if (!apart) return cards.map((card) => ({ id: card.id, card, copy: null }))
+  return cards.flatMap((card) => copyIds(card).map((id, copy) => ({ id, card, copy })))
 }
 
 /** A moment's date and time in the browser's time zone, e.g. "12/5/2026, 2:30 PM". */

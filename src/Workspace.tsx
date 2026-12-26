@@ -255,7 +255,8 @@ export function Workspace({
   return (
     // Exactly one window tall, so the page never scrolls; the areas inside do.
     // `overflow-clip` also stops focus or `scrollIntoView` from shifting the page.
-    <div className="relative mx-auto flex h-dvh max-w-7xl flex-col overflow-clip px-4 pt-5 pb-2">
+    // Wide enough for a grid's twelve columns beside the panel, and no wider.
+    <div className="relative mx-auto flex h-dvh max-w-[146rem] flex-col overflow-clip px-4 pt-5 pb-2">
       <Inks />
       <WorkspaceHeader
         leading={

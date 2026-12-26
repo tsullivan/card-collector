@@ -12,6 +12,8 @@ interface Props {
    * click, and its option is selected when checked. Either way, the tile itself takes focus.
    */
   checked?: boolean
+  /** Only some of the tile's copies are checked, so its box shows a dash. */
+  partial?: boolean
   /** Copies, shown as a badge, e.g. "4×". */
   quantity?: number
   onHighlight: (id: string) => void
@@ -31,6 +33,7 @@ export function CardTile({
   label,
   highlighted,
   checked,
+  partial = false,
   quantity,
   onHighlight,
   onToggle,
@@ -69,6 +72,10 @@ export function CardTile({
         >
           <input
             type="checkbox"
+            // There's no attribute for the dash.
+            ref={(box) => {
+              if (box) box.indeterminate = partial
+            }}
             tabIndex={-1}
             checked={checked}
             className="size-5 cursor-pointer accent-indigo-600"
