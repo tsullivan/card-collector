@@ -11,10 +11,12 @@ import type { Printing, SetInfo } from '../lib/data/types.ts'
 import { buildSnapshot } from '../lib/snapshot.ts'
 import type { Snapshot } from '../lib/snapshot.ts'
 import { REQUEST_TIMEOUT_MS } from '../lib/sheets/queue.ts'
+import { sameDeck } from '../lib/decks.ts'
 import type { DeckDescriptions, DeckLister, DeckReader, DeckRow } from '../lib/sheets/transport.ts'
 
 export interface ExportOptions {
-  sheetId: string
+  /** Read in this order. Each one's decks follow the last one's. */
+  sheets: { id: string; name: string }[]
   listDecks: DeckLister
   data: CardData
   readDeck: DeckReader
@@ -76,16 +78,36 @@ async function withDetails(rows: DeckRow[], data: CardData): Promise<DeckRow[]> 
   return out
 }
 
+/**
+ * Tells apart decks with the same name in different sheets, as every sheet has a Collection:
+ * "Collection (My Wishlist)". Sheets with the same name too are numbered.
+ */
+export function deckNames(decks: { name: string; sheet: string }[]): string[] {
+  const count = (list: string[], name: string) => list.filter((n) => sameDeck(n, name)).length
+  const bare = decks.map((d) => d.name)
+  const named = decks.map((d) => (count(bare, d.name) > 1 ? `${d.name} (${d.sheet})` : d.name))
+  const used: string[] = []
+  return named.map((name) => {
+    let unique = name
+    for (let n = 2; count(used, unique); n++) unique = `${name} ${n}`
+    used.push(unique)
+    return unique
+  })
+}
+
 export async function collectSnapshot(options: ExportOptions): Promise<Snapshot> {
-  const { sheetId, listDecks, readDeck, descriptions, onProgress, doFetch = (...args) => fetch(...args) } = options
-  const decks: { name: string; description: string; rows: DeckRow[] }[] = []
-  const { decks: names } = await answered((signal) => listDecks(sheetId, signal), 'the list of tabs', options)
-  for (const [i, deck] of names.entries()) {
-    onProgress(`Reading ${deck} (${i + 1} of ${names.length})…`)
-    const read = await answered((signal) => readDeck(sheetId, deck, signal), deck, options)
-    const about = await answered((signal) => descriptions.read(sheetId, deck, signal), `${deck}’s description`, options)
-    decks.push({ name: read.deck, description: about.description, rows: read.rows })
+  const { sheets, listDecks, readDeck, descriptions, onProgress, doFetch = (...args) => fetch(...args) } = options
+  const decks: { name: string; sheet: string; description: string; rows: DeckRow[] }[] = []
+  for (const { id, name: sheet } of sheets) {
+    const { decks: names } = await answered((signal) => listDecks(id, signal), `the tabs of ${sheet}`, options)
+    for (const [i, deck] of names.entries()) {
+      onProgress(`Reading ${deck} from ${sheet} (${i + 1} of ${names.length})…`)
+      const read = await answered((signal) => readDeck(id, deck, signal), deck, options)
+      const about = await answered((signal) => descriptions.read(id, deck, signal), `${deck}’s description`, options)
+      decks.push({ name: read.deck, sheet, description: about.description, rows: read.rows })
+    }
   }
+  for (const [i, name] of deckNames(decks).entries()) decks[i]!.name = name
   onProgress('Looking up card data…')
   const data = game.remote ? await remoteData(decks.flatMap((d) => d.rows), options.data, doFetch) : options.data
   for (const deck of decks) deck.rows = await withDetails(deck.rows, data)

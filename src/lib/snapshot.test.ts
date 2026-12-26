@@ -6,7 +6,7 @@ import { game as mtg } from '../games/mtg/index.ts'
 import { deckRow, indexFile, printing } from '../test/fixtures.ts'
 import { cardDataFrom, prepareCardData } from './data/load.ts'
 import type { Printing } from './data/types.ts'
-import { collectSnapshot } from '../pages/collectSnapshot.ts'
+import { collectSnapshot, deckNames } from '../pages/collectSnapshot.ts'
 import { buildSnapshot, isSnapshot } from './snapshot.ts'
 
 afterEach(() => setGame(mtg))
@@ -62,7 +62,7 @@ describe('buildSnapshot', () => {
 
 describe('collectSnapshot', () => {
   const options = {
-    sheetId: 'sheet-1',
+    sheets: [{ id: 'sheet-1', name: 'Mine' }],
     listDecks: async () => ({ type: 'ok' as const, decks: ['Collection', 'Burn'] }),
     data,
     onProgress: () => {},
@@ -78,6 +78,20 @@ describe('collectSnapshot', () => {
     })
     expect(s.decks.map((d) => d.name)).toEqual(['Collection', 'Burn'])
     expect(calls).toBe(3)
+  })
+
+  test('puts several sheets’ decks together, telling apart those with the same name', async () => {
+    const readDeck = vi.fn(async (_sheet: string, deck: string) => ({ type: 'ok' as const, deck, rows: [deckRow()] }))
+    const s = await collectSnapshot({
+      ...options,
+      sheets: [{ id: 'a', name: 'My Comics' }, { id: 'b', name: 'My Wishlist' }],
+      listDecks: async (id) => ({ type: 'ok', decks: id === 'a' ? ['Collection', 'For sale'] : ['Collection'] }),
+      readDeck,
+    })
+    expect(s.decks.map((d) => d.name)).toEqual(['Collection (My Comics)', 'For sale', 'Collection (My Wishlist)'])
+    expect(readDeck.mock.calls.map(([id]) => id)).toEqual(['a', 'a', 'b'])
+    expect(Object.keys(s.decks[0]!)).toEqual(['name', 'description', 'rows'])
+    expect(deckNames([{ name: 'Collection', sheet: 'X' }, { name: 'collection', sheet: 'X' }])).toEqual(['Collection (X)', 'collection (X) 2'])
   })
 
   test('a deck that can’t be read stops the export, rather than leaving it out', async () => {

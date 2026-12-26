@@ -15,7 +15,8 @@ describe('the sign-in page', () => {
   const sheet = { game: 'mtg', id: 'sheet-1', name: 'My cards' }
 
   test('takes only a token with sheets for known games', () => {
-    expect(readChoice(JSON.stringify({ token: 't', sheets: [sheet] }))).toEqual({ token: 't', sheets: [sheet] })
+    const two = { token: 't', sheets: [sheet, { ...sheet, id: 'sheet-2' }] }
+    expect(readChoice(JSON.stringify(two))).toEqual(two)
     for (const bad of [
       { sheets: [sheet] },
       { token: 't', sheets: [] },

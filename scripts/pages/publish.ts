@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path'
 import { loadEnv } from 'vite'
 import { GAME_IDS } from '../../src/games/ids.ts'
 import { problemsIn } from './check.ts'
-import { readSheet } from './read.ts'
+import { readSheets } from './read.ts'
 import { askForSheets } from './signIn.ts'
 import type { Choice } from './signIn.ts'
 
@@ -56,15 +56,15 @@ async function read(): Promise<void> {
     await mkdir(join(ROOT, 'data-cache'), { recursive: true })
     await writeFile(CHOSEN, JSON.stringify(choice.sheets.map(({ id, name }) => ({ id, name }))))
   }
-  const games = choice ? choice.sheets.map(({ game }) => game) : [...GAME_IDS]
+  const games = choice ? GAME_IDS.filter((id) => choice!.sheets.some((s) => s.game === id)) : [...GAME_IDS]
   const texts = new Map<string, string>()
   for (const game of games) {
-    const sheet = choice?.sheets.find((s) => s.game === game)
-    console.log(`\n${sheet?.name ?? `Pretend ${game} sheet`}`)
+    const sheets = (choice?.sheets ?? []).filter((s) => s.game === game)
+    console.log(`\n${sheets.map((s) => s.name).join(', ') || `Pretend ${game} sheet`}`)
     // Today's prices, and any new cards. At most one download a day.
     if (!fake) execFileSync('node', ['scripts/build-data.ts', game], { cwd: ROOT, stdio: 'inherit' })
-    const from = choice && sheet ? { token: choice.token, sheetId: sheet.id } : null
-    const snapshot = await readSheet({ root: ROOT, game, from, env, onProgress: (message) => console.log(`  ${message}`) })
+    const from = choice ? { token: choice.token, sheets } : null
+    const snapshot = await readSheets({ root: ROOT, game, from, env, onProgress: (message) => console.log(`  ${message}`) })
     for (const { name, rows } of snapshot.decks) console.log(`  ${name}: ${rows.reduce((n, row) => n + row.quantity, 0)}`)
     texts.set(game, JSON.stringify(snapshot))
   }

@@ -1,5 +1,5 @@
 /**
- * Reads one game's sheet into a snapshot, with the app's own code for reading sheets. That code is
+ * Reads one game's sheets into a snapshot, with the app's own code for reading sheets. That code is
  * written for the browser, so Vite loads it here, and requests for the dev server's own addresses
  * (the card index and the comics helper) are answered from this Mac's files.
  */
@@ -19,7 +19,7 @@ export interface ReadOptions {
   root: string
   game: GameId
   /** Null reads the pretend sheet that `npm run dev:fake` shows. */
-  from: { token: string; sheetId: string } | null
+  from: { token: string; sheets: { id: string; name: string }[] } | null
   /** `GCD_DATABASE`, if it's set. */
   env: Record<string, string>
   onProgress: (message: string) => void
@@ -43,7 +43,7 @@ function localFetch(root: string, env: Record<string, string>, outside: typeof f
   }
 }
 
-export async function readSheet({ root, game, from, env, onProgress }: ReadOptions): Promise<ReadSnapshot> {
+export async function readSheets({ root, game, from, env, onProgress }: ReadOptions): Promise<ReadSnapshot> {
   // A server of its own for each game, as shared code reads the game when it's first loaded.
   const vite = await createServer({
     root,
@@ -64,11 +64,11 @@ export async function readSheet({ root, game, from, env, onProgress }: ReadOptio
     const { loadCardData } = await vite.ssrLoadModule('/src/lib/data/load.ts')
     const { collectSnapshot } = await vite.ssrLoadModule('/src/pages/collectSnapshot.ts')
     let api: Record<string, unknown>
-    let sheetId = 'fake-tim'
+    let sheets = [{ id: 'fake-tim', name: 'Pretend sheet' }]
     if (from) {
       const { createSheetsApi } = await vite.ssrLoadModule('/src/lib/google/sheetsApi.ts')
       api = createSheetsApi({ getToken: () => from.token })
-      sheetId = from.sheetId
+      sheets = from.sheets
     } else {
       const { createFakeSession } = await vite.ssrLoadModule('/src/dev/fakeSession.ts')
       const session = createFakeSession('?fake=signedin')
@@ -78,7 +78,7 @@ export async function readSheet({ root, game, from, env, onProgress }: ReadOptio
       signOut = () => session.auth.signOut()
     }
     return (await collectSnapshot({
-      sheetId,
+      sheets,
       data: await loadCardData(),
       listDecks: api.listDecks,
       readDeck: api.readDeck,
