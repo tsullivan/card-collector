@@ -55,6 +55,8 @@ interface ReadonlyProps {
   emptyText: string
   /** Links to search for the card and its set. Without it, the panel has none. */
   search?: SearchTo
+  /** Cards can't be moved from here, so the panel doesn't say how. */
+  viewOnly?: boolean
 }
 
 type Props = EntryProps | ReadonlyProps
@@ -138,7 +140,7 @@ function ReadonlyPanel(props: ReadonlyProps) {
       <DetailList label={`In this ${words().deck}`} rows={rows} className="mt-3 gap-y-0.5" valueClassName="font-medium" />
       {props.search && <SearchLinks card={card} sets={props.sets} search={props.search} />}
       <p className="mt-3 text-center text-sm text-muted">
-        Select {words().cards}, then Transfer to move them.{' '}
+        {!props.viewOnly && <>Select {words().cards}, then Transfer to move them. </>}
         {card.cardUrl && (
           <a className="underline" href={card.cardUrl} target="_blank" rel="noreferrer" tabIndex={-1}>
             {game.source.name} page

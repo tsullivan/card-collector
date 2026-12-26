@@ -8,6 +8,7 @@ import { imageQueue } from '../lib/imageQueue.ts'
 import { noImageText } from '../lib/noImageText.ts'
 import { PICTURE, PICTURE_IMAGE, pictureColors } from './pictures.ts'
 import { NoImageArt, QueuedImg } from './QueuedImg.tsx'
+import { WordPicture } from './WordPicture.tsx'
 
 interface Props {
   printing: Printing
@@ -28,6 +29,9 @@ export function PrintingImage({ printing, setName, priority }: Props) {
     return () => releases.forEach((release) => release())
   }, [addresses, priority, printing.id])
 
+  if (!images.length && game.squarePictures) {
+    return <WordPicture printing={printing} className={`mx-auto w-1/2 rounded-xl text-lg ${PICTURE}`} />
+  }
   if (missing) {
     const until = states[unshowable] === 'paused' ? imageQueue.pausedUntil(images[unshowable]!.large) : null
     return (
@@ -41,6 +45,11 @@ export function PrintingImage({ printing, setName, priority }: Props) {
           <p className="mt-2 text-lg font-bold">{printing.name}</p>
           <p className="text-base">{codeAndNumber(printing.set, printing.num)}</p>
           <p className="text-base">{setName}</p>
+          {game.noPictureText && printing.url && (
+            <a className="mt-2 text-base font-semibold underline" href={printing.url} target="_blank" rel="noreferrer">
+              See it at {game.source.name}
+            </a>
+          )}
         </div>
       </div>
     )

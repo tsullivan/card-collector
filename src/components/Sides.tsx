@@ -2,7 +2,7 @@ import type { PictureColors } from '../games/game.ts'
 import type { Printing } from '../lib/data/types.ts'
 import { inkStyles } from './pictures.ts'
 
-/** Every face of a die: its icon, with its words below. Just the words for a face without an icon. */
+/** Every face of a die: its icon, with its words below. Just the words for a face without an icon, or when none has one. */
 export function Sides({ sides, colors, className = '' }: {
   sides: Printing['sides']
   colors?: PictureColors | null
@@ -10,6 +10,20 @@ export function Sides({ sides, colors, className = '' }: {
 }) {
   if (!sides?.length) return null
   const ink = inkStyles(colors)
+  if (!sides.some(([, picture]) => picture)) {
+    return (
+      <section className={className}>
+        <h3 className="text-sm font-semibold">{`All ${sides.length} faces`}</h3>
+        <ul className="mt-1 flex flex-wrap gap-1.5">
+          {sides.map(([words], i) => (
+            <li key={i} className="rounded-md border border-slate-400 px-2 py-1 text-base dark:border-slate-500">
+              {words}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
   return (
     <section className={className}>
       <h3 className="text-sm font-semibold">{`All ${sides.length} faces`}</h3>

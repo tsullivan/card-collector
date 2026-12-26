@@ -37,6 +37,9 @@ sign-ins from the address you register. Until Google is set up (next section), t
 | `npm run build` | Type-checks and bundles (see the warning below) |
 | `npm run preview` | Serves the built app, both games, at <http://localhost:5173>. Stop `npm run dev` first |
 | `npm run lint` | Lints |
+| `npm run pages:build` | Builds and checks the public site in `dist-pages/` (see [The public site](#the-public-site)) |
+| `npm run pages:preview` | Serves that build at <http://localhost:5175/card-collector/> |
+| `npm run pages:publish` | Builds it, checks it and puts it online |
 
 ## Card data
 
@@ -133,7 +136,8 @@ seven days after they agree to it, so expect to see this screen again about week
 
 > **Note:** the browser holds the access token and the sheet is written by the page itself, so run
 > the app only on your own computer. The API key and client ID aren't secrets, but don't host or
-> share `dist/`: it contains a copy of the card index.
+> share `dist/`: it contains a copy of the card index and the Dragon Dice icons. The public site is a
+> separate build, `dist-pages/`, made to be shared.
 
 ### How saving works
 
@@ -494,8 +498,39 @@ What that project lacks or gets wrong is in `scripts/dice/hand_checked.py`, chec
    missing: sheets hold each die's ID, so an ID must never change.
 3. Update the counts in `catalogue.test.ts`, then run `npm test` and `npm run data -- dragondice`.
 
-Dragon Dice® is a registered trademark of SFR, Inc., which owns the icons. This project has no copy
-online. Check SFR's terms before publishing it anywhere.
+Dragon Dice® is a registered trademark of SFR, Inc., which owns the icons. They're in this repo, but
+not on the public site, which shows words and colors instead.
+
+## The public site
+
+A read-only copy of Trade for each game, on GitHub Pages at `/card-collector/`. It's static files: no
+server, sign-in, Google code or way to change anything. It shows a **snapshot** of your sheets, so it
+only changes when you publish again.
+
+**To update it:**
+
+1. In `npm run dev`, open a game's **Trade** view with the sheet you want to publish, and choose
+   **Export for Pages…** under the side panel. Do this for each game that has changed.
+2. Run `npm run pages:build`, then `npm run pages:preview` to look at it, if you like.
+3. Run `npm run pages:publish`. GitHub takes a minute or two to show it.
+
+**What an export holds:** every deck tab in the sheet, with descriptions, quantities, conditions and
+prices, and the card data for just those cards. It leaves out sheet IDs, your email, the `Log`, the
+Notes column and the dates added. `src/lib/snapshot.ts` names each field, so a new column stays
+private until it's added there. Exports are in `data-cache/pages/`, which git ignores. Delete one
+to take that game off the site at the next publish.
+
+**Pictures:** Magic's and Pokémon's load from Scryfall and TCGplayer. Comic covers and Dragon Dice
+icons belong to others (`localPictures` in the game's module), so the site has neither. Comics link
+to comics.org, and dice show words and element colors.
+
+**Publishing** builds the site and stops if it finds a sheet ID, a key, an email address, a private
+field, an icon or a cover (`scripts/pages/check.ts`). Then it replaces the `gh-pages` branch with one
+commit, so that branch holds no older snapshots. Someone could still have copied an earlier one.
+`-- --no-push` stops before sending it to GitHub.
+
+To try it with pretend cards, export from `npm run dev:fake`, then run
+`npm run pages:build -- --fake`. Those exports are kept apart and are never published.
 
 ## Known issues
 

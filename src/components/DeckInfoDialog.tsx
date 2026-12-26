@@ -2,10 +2,8 @@ import { useId, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { game } from '../games/current.ts'
 import type { InfoSection } from '../games/game.ts'
-import type { DeckDescription } from '../hooks/useDeckDescription.ts'
 import { deckStats } from '../lib/deckStats.ts'
 import type { OwnedCard } from '../lib/owned.ts'
-import { DescriptionEditor } from './DescriptionEditor.tsx'
 import { bandsOf, bandText } from '../lib/bands.ts'
 import { Modal } from './Modal.tsx'
 import { cardsText } from '../lib/words.ts'
@@ -14,8 +12,8 @@ interface Props {
   deck: string
   /** Every row in the deck, whatever the list is filtered to. */
   cards: OwnedCard[]
-  /** Null when descriptions can't be read or written. */
-  description: DeckDescription | null
+  /** The deck's description, or null for none. */
+  description: ReactNode
   /** When the card data's prices are from. */
   pricesUpdatedAt: string
   onClose: () => void
@@ -138,7 +136,7 @@ export function DeckInfoDialog({ deck, cards, description, pricesUpdatedAt, onCl
       <div className="max-h-[70dvh] overflow-y-auto px-4 pb-4">
         {description && (
           <Section title="Description">
-            <DescriptionEditor description={description} />
+            {description}
           </Section>
         )}
 

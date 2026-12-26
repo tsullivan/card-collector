@@ -8,13 +8,14 @@ const SYNC = '\u0000sync'
 interface Props {
   decks: string[]
   deck: string
-  syncing: boolean
+  syncing?: boolean
   onSelect: (deck: string) => void
-  onNew: () => void
-  onSync: () => void
+  /** Without these, the menu only chooses a deck. */
+  onNew?: () => void
+  onSync?: () => void
 }
 
-/** Which deck new cards go to, plus making a deck and syncing the list. */
+/** Which deck is shown and new cards go to, plus making a deck and syncing the list. */
 export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Props) {
   return (
     <label className="flex items-baseline gap-1.5 text-sm">
@@ -25,8 +26,8 @@ export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Pr
         value={deck}
         onChange={(e) => {
           const value = e.target.value
-          if (value === NEW_DECK) onNew()
-          else if (value === SYNC) onSync()
+          if (value === NEW_DECK) onNew?.()
+          else if (value === SYNC) onSync?.()
           else onSelect(value)
         }}
       >
@@ -37,12 +38,14 @@ export function DeckPicker({ decks, deck, syncing, onSelect, onNew, onSync }: Pr
             </option>
           ))}
         </optgroup>
-        <optgroup label="Actions">
-          <option value={NEW_DECK}>New {capital(words().deck)}…</option>
-          <option value={SYNC} disabled={syncing}>
-            {syncing ? `Syncing ${words().decks}…` : `Sync ${words().decks} from sheet`}
-          </option>
-        </optgroup>
+        {onNew && onSync && (
+          <optgroup label="Actions">
+            <option value={NEW_DECK}>New {capital(words().deck)}…</option>
+            <option value={SYNC} disabled={syncing}>
+              {syncing ? `Syncing ${words().decks}…` : `Sync ${words().decks} from sheet`}
+            </option>
+          </optgroup>
+        )}
       </select>
     </label>
   )

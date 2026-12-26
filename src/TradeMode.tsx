@@ -1,17 +1,15 @@
 /** Trade: one deck's cards, to look through, select and transfer. */
-import { codeAndNumber } from './lib/codes.ts'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { game } from './games/current.ts'
 import { CardGrid } from './components/CardGrid.tsx'
-import { PICTURE, PICTURE_IMAGE } from './components/pictures.ts'
-import { CardTile } from './components/CardTile.tsx'
 import { Columns } from './components/Columns.tsx'
 import { DeckInfoDialog } from './components/DeckInfoDialog.tsx'
+import { DescriptionEditor } from './components/DescriptionEditor.tsx'
 import { InfoLink } from './components/InfoLink.tsx'
 import { EntryPanel } from './components/EntryPanel.tsx'
+import { OwnedTile } from './components/OwnedTile.tsx'
 import { RecentTransfers } from './components/RecentTransfers.tsx'
-import { TileBadge, TileBody } from './components/TileBody.tsx'
 import { TransferDialog } from './components/TransferDialog.tsx'
 import type { CardDataState } from './hooks/useCardData.ts'
 import { useDeckDescription } from './hooks/useDeckDescription.ts'
@@ -20,17 +18,14 @@ import { useHotkeys } from './hooks/useHotkeys.ts'
 import { useTransferState } from './hooks/useTransfers.ts'
 import { useReveal } from './hooks/useReveal.ts'
 import type { SheetRef } from './hooks/useSheets.ts'
-import { finishesOf, finishLabel } from './lib/cards.ts'
-import type { SetInfo } from './lib/data/types.ts'
 import { sameDeck } from './lib/decks.ts'
-import { cardCount, copyIds, deckTiles, describeCopy, describeOwned, filterOwned, ownedCards } from './lib/owned.ts'
-import type { CardSearch, DeckTile, OwnedCard } from './lib/owned.ts'
+import { cardCount, copyIds, deckTiles, filterOwned, ownedCards } from './lib/owned.ts'
+import type { CardSearch, DeckTile } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
 import { savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from './lib/sortOwned.ts'
 import type { SortId } from './lib/sortOwned.ts'
-import { QueuedImg } from './components/QueuedImg.tsx'
 import { writePref } from './lib/prefs.ts'
 import { transferText } from './lib/transfer.ts'
 import type { TransferMove } from './lib/transfer.ts'
@@ -44,81 +39,6 @@ const NO_ROWS: DeckRow[] = []
 
 const ACTION_BUTTON =
   'cursor-pointer rounded-md border border-slate-400 px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-500'
-
-/**
- * The row's own variant, as badges. The plain finish, NM and English go without saying, and so does
- * the finish of a printing that comes in only one ("Foil only" already says it).
- */
-function rowBadges(card: OwnedCard): string[] {
-  const onlyFinish = !!card.printing && finishesOf(card.printing).length === 1
-  return [
-    card.finish !== game.finishes[0]!.id && !onlyFinish ? finishLabel(card.finish) : '',
-    card.condition !== 'NM' ? card.condition : '',
-    card.language !== 'en' ? card.language.toUpperCase() : '',
-  ].filter(Boolean)
-}
-
-/** A tile for a row the loaded card data doesn't have. */
-function RowTileBody({ card }: { card: OwnedCard }) {
-  return (
-    <>
-      <div className={`overflow-hidden rounded-md ${PICTURE}`}>
-        <QueuedImg url={card.imageUrl} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} />
-      </div>
-      <div className="mt-1 truncate text-xs font-medium">
-        {codeAndNumber(card.set, card.collectorNumber) || card.setName}
-      </div>
-      <div className="truncate text-sm">{card.name}</div>
-      {rowBadges(card).length > 0 && (
-        <div className="mt-0.5 flex flex-wrap gap-1">
-          {rowBadges(card).map((badge) => (
-            <TileBadge key={badge}>{badge}</TileBadge>
-          ))}
-        </div>
-      )}
-    </>
-  )
-}
-
-interface TileProps {
-  tile: DeckTile
-  set: SetInfo | undefined
-  checked: boolean
-  /** How many copies of the row are checked. */
-  picked: number
-  /** Picked to show in the side panel: by a click, by focus, or with the arrow keys. */
-  highlighted: boolean
-  onHighlight: (id: string) => void
-  onToggle: (tile: DeckTile) => void
-}
-
-const OwnedTile = memo(function OwnedTile({ tile, set, checked, picked, highlighted, onHighlight, onToggle }: TileProps) {
-  const { card, copy } = tile
-  // A row with only some of its copies checked, one by one, in the order that shows them apart.
-  const partial = copy === null && picked > 0 && picked < card.quantity
-  return (
-    <CardTile
-      id={tile.id}
-      label={
-        copy === null
-          ? `${describeOwned(card)}${partial ? `, ${picked} of ${card.quantity} selected` : ''}`
-          : describeCopy(card, copy)
-      }
-      highlighted={highlighted}
-      checked={checked}
-      partial={partial}
-      quantity={copy === null ? card.quantity : undefined}
-      onHighlight={onHighlight}
-      onToggle={() => onToggle(tile)}
-    >
-      {card.printing ? (
-        <TileBody printing={card.printing} set={set} showName extraBadges={rowBadges(card)} />
-      ) : (
-        <RowTileBody card={card} />
-      )}
-    </CardTile>
-  )
-})
 
 export function TradeMode({
   cards: cardState,
@@ -134,6 +54,7 @@ export function TradeMode({
   restoreRef,
   onTerms,
   onSearchCard,
+  onExport,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -159,6 +80,8 @@ export function TradeMode({
   onTerms: (terms: Terms, replace?: boolean) => void
   /** Goes to Search with these words typed in, and this suggestion open if there is one. */
   onSearchCard: (search: CardSearch) => void
+  /** Opens the export for the public site. Without it, there's no button. */
+  onExport?: () => void
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -534,6 +457,12 @@ export function TradeMode({
               onRetryUndo={(id, logId) => undoMove(id, logId, true)}
               onDismiss={(id, logId) => transfers?.dismiss(id, logId)}
             />
+            {/* Here, as the row above the list has no room for it. */}
+            {onExport && (
+              <button type="button" aria-haspopup="dialog" className={`${ACTION_BUTTON} mt-3`} onClick={onExport}>
+                Export for Pages…
+              </button>
+            )}
           </>
         }
       />
@@ -541,7 +470,7 @@ export function TradeMode({
         <DeckInfoDialog
           deck={deck}
           cards={owned}
-          description={description}
+          description={description && <DescriptionEditor description={description} />}
           pricesUpdatedAt={data.sourceUpdatedAt}
           onClose={() => setInfoOpen(false)}
         />

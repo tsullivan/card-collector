@@ -5,6 +5,7 @@ import { game } from './games/current.ts'
 import { SearchMode } from './SearchMode.tsx'
 import { Inks } from './components/Inks.tsx'
 import { Columns } from './components/Columns.tsx'
+import { ExportDialog } from './components/ExportDialog.tsx'
 import { ModeMenu } from './components/ModeMenu.tsx'
 import { NewDeckDialog } from './components/NewDeckDialog.tsx'
 import { NewSheetDialog } from './components/StartScreens.tsx'
@@ -23,7 +24,7 @@ import { writePref } from './lib/prefs.ts'
 import { SEARCH_SHORTCUTS, TRADE_SHORTCUTS } from './lib/shortcuts.ts'
 import { unsavedCount } from './lib/sheets/queue.ts'
 import type { QueueState, SheetQueue } from './lib/sheets/queue.ts'
-import type { DeckDescriptions, DeckReader } from './lib/sheets/transport.ts'
+import type { DeckDescriptions, DeckLister, DeckReader } from './lib/sheets/transport.ts'
 import type { TransferHistory } from './lib/transferHistory.ts'
 import { linkedView, NO_TERMS, termsOf, ViewHistory } from './lib/viewHistory.ts'
 import type { Terms } from './lib/viewHistory.ts'
@@ -116,6 +117,7 @@ export function Workspace({
   connection,
   readDeck,
   descriptions,
+  listDecks,
   transfers,
 }: {
   cards: CardDataState
@@ -128,6 +130,8 @@ export function Workspace({
   readDeck?: DeckReader
   /** Reads and writes deck descriptions. Without it, a deck's info has none. */
   descriptions?: DeckDescriptions
+  /** Lists the sheet's decks, for exporting them. */
+  listDecks?: DeckLister
   /** Recent transfers, for moving cards in Trade. Without it, that mode says so. */
   transfers?: TransferHistory
 }) {
@@ -153,6 +157,9 @@ export function Workspace({
   const [newDeckOpen, setNewDeckOpen] = useState(false)
   const [newSheetOpen, setNewSheetOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  // The dev server saves the export, so a built app can't offer it.
+  const canExport = import.meta.env.DEV && !!data && !!listDecks && !!readDeck && !!descriptions
 
   /** Sends typing back where the current mode keeps it. The mode sets this. */
   const focusTypingRef = useRef<() => void>(() => {})
@@ -353,7 +360,8 @@ export function Workspace({
           restoreRef={restoreRef}
           onTerms={showTerms}
           onSearchCard={searchCard}
-          dialogOpen={newDeckOpen || newSheetOpen}
+          onExport={canExport ? () => setExportOpen(true) : undefined}
+          dialogOpen={newDeckOpen || newSheetOpen || exportOpen}
           onMessage={setMessage}
           onToggleHelp={() => setHelpOpen((o) => !o)}
         />
@@ -371,6 +379,19 @@ export function Workspace({
         </a>
         . {game.disclaimer}
       </footer>
+      {canExport && exportOpen && (
+        <ExportDialog
+          sheet={sheet}
+          data={data}
+          listDecks={listDecks}
+          readDeck={readDeck}
+          descriptions={descriptions}
+          onClose={() => {
+            setExportOpen(false)
+            focusTyping()
+          }}
+        />
+      )}
       {newDeckOpen && (
         <NewDeckDialog
           decks={decks.decks}

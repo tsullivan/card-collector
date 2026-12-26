@@ -1,6 +1,8 @@
 import { codeAndNumber } from '../lib/codes.ts'
 import { QueuedImg } from './QueuedImg.tsx'
+import { WordPicture } from './WordPicture.tsx'
 import type { ReactNode } from 'react'
+import { game } from '../games/current.ts'
 import { bandText } from '../lib/bands.ts'
 import { variantBadges } from '../lib/cards.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
@@ -33,7 +35,11 @@ export function TileBody({ printing, set, showName, extraBadges = [] }: Props) {
     <>
       <div className={`overflow-hidden rounded-md ${PICTURE}`}>
         {/* The panel's picture, so picking a card costs no second request. */}
-        <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} colors={pictureColors(printing)} />
+        {!image && game.squarePictures ? (
+          <WordPicture printing={printing} className="size-full text-base" />
+        ) : (
+          <QueuedImg url={image?.large ?? ''} priority="screen" size="tile" alt="" className="size-full" imageClassName={PICTURE_IMAGE} colors={pictureColors(printing)} />
+        )}
       </div>
       <Dots printing={printing} keepSpace className="mt-1.5" />
       <div className="mt-1 flex items-center gap-1 text-xs font-medium">

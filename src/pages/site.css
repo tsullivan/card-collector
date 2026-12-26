@@ -1,0 +1,3 @@
+@import "../index.css";
+/* The build's root is this folder, and the styles are needed for the shared components too. */
+@source "..";

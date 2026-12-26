@@ -126,6 +126,10 @@ export interface Game extends GameMeta {
   conditionOnly?: boolean
   /** Everything is in just one set, so there's no set to prefer after adding from it. */
   oneSetEach?: boolean
+  /** The pictures aren't ours to publish, so the Pages site goes without them. */
+  localPictures?: boolean
+  /** Said in place of a picture, if not that it's unavailable. */
+  noPictureText?: string
   /** Pictures are black icons, so they go in a square white box rather than a card's shape. */
   squarePictures?: boolean
   /** Colors for pictures that are one-color drawings, as a die's icons are. Null leaves one as it comes. */

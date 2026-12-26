@@ -1,14 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { DeckDescription } from '../hooks/useDeckDescription.ts'
 
+/** What the link needs of a description: its text, and a way to ask for it. */
+export type Peek = Pick<DeckDescription, 'state' | 'ensure'>
+
 interface Props {
   deck: string
   /** Null when there are no descriptions to show. */
-  description: DeckDescription | null
+  description: Peek | null
   onOpen: () => void
 }
 
-function peekText({ state }: DeckDescription): string {
+function peekText({ state }: Peek): string {
   if (state.status === 'error') return 'Couldn’t read the description.'
   if (state.status !== 'ok') return 'Reading description…'
   return state.text || 'No description yet.'

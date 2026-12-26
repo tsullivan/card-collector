@@ -9,6 +9,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "pages:build": "node scripts/pages/publish.ts --build-only",
+    "pages:preview": "vite preview --config vite.pages.config.ts",
+    "pages:publish": "node scripts/pages/publish.ts",
     "data": "node scripts/build-data.ts",
     "predev": "npm run data",
     "test": "vitest run"

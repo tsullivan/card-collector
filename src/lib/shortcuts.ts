@@ -28,6 +28,18 @@ export const SEARCH_SHORTCUTS: [string, string][] = [
   ['?', 'Show these shortcuts (outside text fields)'],
 ]
 
+/** The public site's keys: Trade's, without the ones that change something. */
+export const VIEW_SHORTCUTS: [string, string][] = [
+  [examples.deckFilter, `Show only the ${cards} that match, as you type`],
+  ['← → ↑ ↓', `Pick a ${card}, then move to the next one: from the filter, a ${card} or the page, but not from other fields`],
+  ['Tab, Shift+Tab', `Go through the ${cards}, one by one`],
+  [`Typing on a ${card}`, 'Type in the filter'],
+  [`Esc on a ${card}`, 'Go back to the filter'],
+  ['Esc in the filter', 'Clear the filter'],
+  ['/', 'Focus the filter (outside text fields)'],
+  ['?', 'Show these shortcuts (outside text fields)'],
+]
+
 /** Trade mode's keys. */
 export const TRADE_SHORTCUTS: [string, string][] = [
   [examples.deckFilter, `Show only the ${cards} that match, as you type`],

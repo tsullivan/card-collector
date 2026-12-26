@@ -31,6 +31,7 @@ export const game: Game = {
   conditionOnly: true,
   oneSetEach: true,
   squarePictures: true,
+  localPictures: true,
   bands: ELEMENTS,
   pictureColors,
   inks: INKS,

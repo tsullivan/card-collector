@@ -15,15 +15,23 @@ const CHOICES = [
   { ...dragondice, logo: dragondiceLogo, width: 920 },
 ]
 
-export function Landing({ search = '' }: { search?: string }) {
+interface Props {
+  search?: string
+  /** The games to link to, if not all of them. */
+  games?: readonly string[]
+  /** Each game's address. */
+  hrefOf?: (id: string) => string
+}
+
+export function Landing({ search = '', games, hrefOf = (id) => `/${id}` }: Props) {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 p-4">
       <h1 className="sr-only">Card Collector</h1>
-      {CHOICES.map(({ id, name, logo, width }) => (
+      {CHOICES.filter(({ id }) => !games || games.includes(id)).map(({ id, name, logo, width }) => (
         <a
           key={id}
           // Keeps fake mode's `?fake=` flags.
-          href={`/${id}${search}`}
+          href={`${hrefOf(id)}${search}`}
           className="flex justify-center rounded-xl border-2 border-slate-400 bg-white px-6 py-12 outline-indigo-500 hover:border-indigo-600 focus-visible:outline-4 dark:border-slate-500 dark:bg-slate-900 dark:hover:border-indigo-400"
         >
           <img src={logo} alt={name} width={width} height={62} className="h-12 w-auto max-w-full object-contain" />

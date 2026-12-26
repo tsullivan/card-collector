@@ -26,6 +26,7 @@ export const game: Game = {
   details: { columns: DETAIL_COLUMNS, load: loadIssue },
   noSetCodes: true,
   noPrices: true,
+  localPictures: true,
   // Marvel's issues read "2 (728)": the count before the bracket is what's said aloud.
   numberKey: (num) => num.replace(/\s*\(.*$/, '').replace(/^0+(?=\d)/, ''),
   // Comics are found by series and number, as in "fantastic four 2".
