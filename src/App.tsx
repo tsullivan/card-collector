@@ -41,7 +41,6 @@ export function Connected({
       connection={connection}
       readDeck={session.api.readDeck}
       descriptions={session.api.descriptions}
-      listDecks={session.api.listDecks}
       transfers={transfers}
     />
   )

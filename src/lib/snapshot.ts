@@ -1,6 +1,6 @@
 /**
  * What the public, read-only site shows of one sheet: its decks, and the card data for just the
- * cards in them. The local app makes it (`exportSnapshot.ts`) and the Pages site reads it.
+ * cards in them. `npm run pages:publish` makes it (`src/pages/collectSnapshot.ts`) and the Pages site reads it.
  *
  * Everything here is published, so each field is named one by one: a column added to the sheet
  * later stays private until it's added here too.

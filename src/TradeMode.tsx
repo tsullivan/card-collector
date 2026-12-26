@@ -54,7 +54,6 @@ export function TradeMode({
   restoreRef,
   onTerms,
   onSearchCard,
-  onExport,
   dialogOpen,
   onMessage,
   onToggleHelp,
@@ -80,8 +79,6 @@ export function TradeMode({
   onTerms: (terms: Terms, replace?: boolean) => void
   /** Goes to Search with these words typed in, and this suggestion open if there is one. */
   onSearchCard: (search: CardSearch) => void
-  /** Opens the export for the public site. Without it, there's no button. */
-  onExport?: () => void
   /** A dialog the workspace owns is open, so page shortcuts wait. */
   dialogOpen: boolean
   onMessage: (message: string) => void
@@ -457,12 +454,6 @@ export function TradeMode({
               onRetryUndo={(id, logId) => undoMove(id, logId, true)}
               onDismiss={(id, logId) => transfers?.dismiss(id, logId)}
             />
-            {/* Here, as the row above the list has no room for it. */}
-            {onExport && (
-              <button type="button" aria-haspopup="dialog" className={`${ACTION_BUTTON} mt-3`} onClick={onExport}>
-                Export for Pages…
-              </button>
-            )}
           </>
         }
       />

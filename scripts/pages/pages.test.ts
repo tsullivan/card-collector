@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { problemsIn } from './check.ts'
-import { exportFolder, saveExport } from './exportPlugin.ts'
+import { askForSheets, readChoice } from './signIn.ts'
 
 let folder: string
 beforeEach(async () => {
@@ -11,26 +11,42 @@ beforeEach(async () => {
 })
 afterEach(() => rm(folder, { recursive: true }))
 
-describe('saveExport', () => {
-  const ask = { method: 'POST', path: '/mtg', origin: 'http://localhost:5173', host: 'localhost:5173', type: 'application/json' }
-  const body = async () => '{"game":"mtg"}'
+describe('the sign-in page', () => {
+  const sheet = { game: 'mtg', id: 'sheet-1', name: 'My cards' }
 
-  test('saves an export from the app', async () => {
-    expect(await saveExport(ask, body, folder)).toMatchObject({ status: 200 })
-    expect(await readFile(join(folder, 'mtg.json'), 'utf8')).toBe('{"game":"mtg"}')
+  test('takes only a token with sheets for known games', () => {
+    expect(readChoice(JSON.stringify({ token: 't', sheets: [sheet] }))).toEqual({ token: 't', sheets: [sheet] })
+    for (const bad of [
+      { sheets: [sheet] },
+      { token: 't', sheets: [] },
+      { token: 't', sheets: [{ ...sheet, game: '../x' }] },
+      { token: 't', sheets: [{ ...sheet, id: '' }] },
+      { token: 't', sheets: [sheet, sheet] },
+      null,
+    ]) expect(readChoice(JSON.stringify(bad))).toBeNull()
+    expect(readChoice('nonsense')).toBeNull()
   })
 
-  test('refuses other sites, other games and other content', async () => {
-    expect((await saveExport({ ...ask, origin: 'https://evil.example' }, body, folder)).status).toBe(403)
-    expect((await saveExport({ ...ask, origin: undefined }, body, folder)).status).toBe(403)
-    expect((await saveExport({ ...ask, type: 'text/plain' }, body, folder)).status).toBe(403)
-    expect((await saveExport({ ...ask, method: 'GET' }, body, folder)).status).toBe(405)
-    expect((await saveExport({ ...ask, path: '/../x' }, body, folder)).status).toBe(404)
-    expect((await saveExport({ ...ask, path: '/comics' }, body, folder)).status).toBe(400)
-  })
-
-  test('pretend cards are kept apart', () => {
-    expect(exportFolder('/r', 'fake')).not.toBe(exportFolder('/r', 'development'))
+  test('is served at a secret path, and answers only its own page', async () => {
+    let address = ''
+    const port = 45173
+    const shown = new Promise<void>((done) => {
+      void askForSheets({ clientId: 'client-1', publishing: true, port, show: (a) => { address = a; done() } }).then((c) => (choice = c))
+    })
+    let choice: unknown = null
+    await shown
+    const origin = `http://localhost:${port}`
+    const body = JSON.stringify({ token: 't', sheets: [sheet] })
+    expect(await (await fetch(address)).text()).toContain('client-1')
+    expect((await fetch(origin)).status).toBe(404)
+    expect((await fetch(address, { method: 'POST', body })).status).toBe(403)
+    expect((await fetch(address, { method: 'POST', body, headers: { Origin: 'https://evil.example' } })).status).toBe(403)
+    expect((await fetch(address, { method: 'POST', body: '{}', headers: { Origin: origin } })).status).toBe(400)
+    expect(choice).toBeNull()
+    expect((await fetch(address, { method: 'POST', body, headers: { Origin: origin } })).status).toBe(200)
+    await expect.poll(() => choice).toEqual({ token: 't', sheets: [sheet] })
+    // The server is gone once it's answered.
+    await expect(fetch(address)).rejects.toThrow()
   })
 })
 

@@ -6,7 +6,7 @@ import { game as mtg } from '../games/mtg/index.ts'
 import { deckRow, indexFile, printing } from '../test/fixtures.ts'
 import { cardDataFrom, prepareCardData } from './data/load.ts'
 import type { Printing } from './data/types.ts'
-import { collectSnapshot } from './exportSnapshot.ts'
+import { collectSnapshot } from '../pages/collectSnapshot.ts'
 import { buildSnapshot, isSnapshot } from './snapshot.ts'
 
 afterEach(() => setGame(mtg))
@@ -63,7 +63,7 @@ describe('buildSnapshot', () => {
 describe('collectSnapshot', () => {
   const options = {
     sheetId: 'sheet-1',
-    decks: ['Collection', 'Burn'],
+    listDecks: async () => ({ type: 'ok' as const, decks: ['Collection', 'Burn'] }),
     data,
     onProgress: () => {},
     wait: async () => {},
@@ -74,15 +74,21 @@ describe('collectSnapshot', () => {
     let calls = 0
     const s = await collectSnapshot({
       ...options,
-      readDeck: async (_sheet, deck) => (calls++ === 0 ? { type: 'temporary', message: 'busy' } : { type: 'ok', deck, rows: [deckRow()] }),
+      readDeck: async (_sheet, deck) => (calls++ === 0 ? { type: 'temporary', message: 'HTTP 503' } : { type: 'ok', deck, rows: [deckRow()] }),
     })
     expect(s.decks.map((d) => d.name)).toEqual(['Collection', 'Burn'])
     expect(calls).toBe(3)
   })
 
   test('a deck that can’t be read stops the export, rather than leaving it out', async () => {
-    await expect(collectSnapshot({ ...options, readDeck: async () => ({ type: 'temporary', message: 'busy' }) })).rejects.toThrow('Couldn’t read Collection: busy')
+    await expect(collectSnapshot({ ...options, readDeck: async () => ({ type: 'temporary', message: 'HTTP 503' }) })).rejects.toThrow('Couldn’t read Collection: HTTP 503')
     await expect(collectSnapshot({ ...options, readDeck: async () => ({ type: 'bad_token' }) })).rejects.toThrow('sign-in ended')
+  })
+
+  test('a sheet that can’t be opened isn’t tried again', async () => {
+    const listDecks = vi.fn(async () => ({ type: 'temporary' as const, message: 'This app can’t open the sheet' }))
+    await expect(collectSnapshot({ ...options, listDecks, readDeck: async (_s, deck) => ({ type: 'ok', deck, rows: [] }) })).rejects.toThrow('can’t open')
+    expect(listDecks).toHaveBeenCalledTimes(1)
   })
 
   test('comics get their series and missing credits from the helper; one it lacks still goes out', async () => {
@@ -91,7 +97,7 @@ describe('collectSnapshot', () => {
     const issue = printing('s1', '1', 'Saga #1', { id: '22' })
     const s = await collectSnapshot({
       ...options,
-      decks: ['Collection'],
+      listDecks: async () => ({ type: 'ok', decks: ['Collection'] }),
       readDeck: async (_sheet, deck) => ({
         type: 'ok',
         deck,

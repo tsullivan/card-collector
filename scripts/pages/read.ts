@@ -1,0 +1,93 @@
+/**
+ * Reads one game's sheet into a snapshot, with the app's own code for reading sheets. That code is
+ * written for the browser, so Vite loads it here, and requests for the dev server's own addresses
+ * (the card index and the comics helper) are answered from this Mac's files.
+ */
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createServer } from 'vite'
+import { createSliceService } from '../../src/games/comics/server.ts'
+import type { GameId } from '../../src/games/ids.ts'
+
+/** As much of a snapshot as this side looks at. */
+export interface ReadSnapshot {
+  game: string
+  decks: { name: string; rows: { quantity: number }[] }[]
+}
+
+export interface ReadOptions {
+  root: string
+  game: GameId
+  /** Null reads the pretend sheet that `npm run dev:fake` shows. */
+  from: { token: string; sheetId: string } | null
+  /** `GCD_DATABASE`, if it's set. */
+  env: Record<string, string>
+  onProgress: (message: string) => void
+}
+
+/** Answers what the dev server would. */
+function localFetch(root: string, env: Record<string, string>, outside: typeof fetch): typeof fetch {
+  const comics = createSliceService(env)
+  return async (input, init) => {
+    if (typeof input !== 'string' || !input.startsWith('/')) return outside(input, init)
+    const url = new URL(input, 'http://local')
+    const index = /^\/data\/([a-z]+)\/index\.json$/.exec(url.pathname)
+    if (index) return new Response(await readFile(join(root, 'public/data', index[1]!, 'index.json')))
+    const details = /^\/comics-api\/details\/(\d+)$/.exec(url.pathname)
+    const reply = details
+      ? await comics.details(details[1]!)
+      : url.pathname === '/comics-api/series'
+        ? await comics.byCodes((url.searchParams.get('codes') ?? '').split(',').filter(Boolean))
+        : ({ status: 404, error: 'No such address.' } as const)
+    return Response.json(reply.status === 200 ? reply.slice : { error: reply.error }, { status: reply.status })
+  }
+}
+
+export async function readSheet({ root, game, from, env, onProgress }: ReadOptions): Promise<ReadSnapshot> {
+  // A server of its own for each game, as shared code reads the game when it's first loaded.
+  const vite = await createServer({
+    root,
+    configFile: false,
+    envDir: false,
+    appType: 'custom',
+    logLevel: 'error',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  const outside = globalThis.fetch
+  globalThis.fetch = localFetch(root, env, outside)
+  let signOut = () => {}
+  try {
+    const { setGame } = await vite.ssrLoadModule('/src/games/current.ts')
+    const { loadGame } = await vite.ssrLoadModule('/src/games/registry.ts')
+    setGame(await loadGame(game))
+    const { loadCardData } = await vite.ssrLoadModule('/src/lib/data/load.ts')
+    const { collectSnapshot } = await vite.ssrLoadModule('/src/pages/collectSnapshot.ts')
+    let api: Record<string, unknown>
+    let sheetId = 'fake-tim'
+    if (from) {
+      const { createSheetsApi } = await vite.ssrLoadModule('/src/lib/google/sheetsApi.ts')
+      api = createSheetsApi({ getToken: () => from.token })
+      sheetId = from.sheetId
+    } else {
+      const { createFakeSession } = await vite.ssrLoadModule('/src/dev/fakeSession.ts')
+      const session = createFakeSession('?fake=signedin')
+      while (!session.auth.getToken()) await new Promise((done) => setTimeout(done, 50))
+      api = session.api
+      // Its hour-long timer would keep this process running.
+      signOut = () => session.auth.signOut()
+    }
+    return (await collectSnapshot({
+      sheetId,
+      data: await loadCardData(),
+      listDecks: api.listDecks,
+      readDeck: api.readDeck,
+      descriptions: api.descriptions,
+      onProgress,
+    })) as ReadSnapshot
+  } finally {
+    signOut()
+    globalThis.fetch = outside
+    await vite.close()
+  }
+}

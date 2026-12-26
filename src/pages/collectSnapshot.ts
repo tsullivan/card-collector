@@ -1,18 +1,21 @@
-/** Reads every deck in a sheet and saves what the Pages site shows of it on this Mac. Dev only. */
+/**
+ * Reads every deck in a sheet for the public site. `npm run pages:publish` runs this in Node, with
+ * the game set first (see `scripts/pages/read.ts`).
+ */
 import { game } from '../games/current.ts'
-import { cardDataFrom } from './data/load.ts'
-import type { CardData } from './data/load.ts'
-import { findById } from './data/lookup.ts'
-import { SERIES_PER_ASK } from './data/remote.ts'
-import type { Printing, SetInfo } from './data/types.ts'
-import { buildSnapshot } from './snapshot.ts'
-import type { Snapshot } from './snapshot.ts'
-import { REQUEST_TIMEOUT_MS } from './sheets/queue.ts'
-import type { DeckDescriptions, DeckReader, DeckRow } from './sheets/transport.ts'
+import { cardDataFrom } from '../lib/data/load.ts'
+import type { CardData } from '../lib/data/load.ts'
+import { findById } from '../lib/data/lookup.ts'
+import { SERIES_PER_ASK } from '../lib/data/remote.ts'
+import type { Printing, SetInfo } from '../lib/data/types.ts'
+import { buildSnapshot } from '../lib/snapshot.ts'
+import type { Snapshot } from '../lib/snapshot.ts'
+import { REQUEST_TIMEOUT_MS } from '../lib/sheets/queue.ts'
+import type { DeckDescriptions, DeckLister, DeckReader, DeckRow } from '../lib/sheets/transport.ts'
 
 export interface ExportOptions {
   sheetId: string
-  decks: string[]
+  listDecks: DeckLister
   data: CardData
   readDeck: DeckReader
   descriptions: DeckDescriptions
@@ -24,6 +27,8 @@ export interface ExportOptions {
 /** A big sheet can reach Google's limit of 60 reads a minute, so a failed read is tried again. */
 const TRIES = 4
 const RETRY_MS = 20_000
+/** What may go away by itself. A sheet that can't be opened won't. */
+const BUSY = /slow down|quota|HTTP 5\d\d|Network error|took too long/i
 
 type Failed = { type: 'temporary' | 'not_a_deck'; message: string } | { type: 'bad_token' }
 
@@ -36,8 +41,8 @@ async function answered<R extends { type: 'ok' } | Failed>(
     const reply = await ask(AbortSignal.timeout(REQUEST_TIMEOUT_MS))
     if (reply.type === 'ok') return reply as Extract<R, { type: 'ok' }>
     const failed = reply as Failed
-    if (failed.type === 'bad_token') throw new Error('Your Google sign-in ended. Choose Reconnect, then export again.')
-    if (failed.type === 'not_a_deck' || n === TRIES) throw new Error(`Couldn’t read ${what}: ${failed.message}`)
+    if (failed.type === 'bad_token') throw new Error('Your Google sign-in ended. Run the command again.')
+    if (failed.type === 'not_a_deck' || n === TRIES || !BUSY.test(failed.message)) throw new Error(`Couldn’t read ${what}: ${failed.message}`)
     onProgress(`Google didn’t answer for ${what}. Trying again in ${RETRY_MS / 1000} seconds…`)
     await wait(RETRY_MS)
   }
@@ -72,10 +77,11 @@ async function withDetails(rows: DeckRow[], data: CardData): Promise<DeckRow[]> 
 }
 
 export async function collectSnapshot(options: ExportOptions): Promise<Snapshot> {
-  const { sheetId, readDeck, descriptions, onProgress, doFetch = (...args) => fetch(...args) } = options
+  const { sheetId, listDecks, readDeck, descriptions, onProgress, doFetch = (...args) => fetch(...args) } = options
   const decks: { name: string; description: string; rows: DeckRow[] }[] = []
-  for (const [i, deck] of options.decks.entries()) {
-    onProgress(`Reading ${deck} (${i + 1} of ${options.decks.length})…`)
+  const { decks: names } = await answered((signal) => listDecks(sheetId, signal), 'the list of tabs', options)
+  for (const [i, deck] of names.entries()) {
+    onProgress(`Reading ${deck} (${i + 1} of ${names.length})…`)
     const read = await answered((signal) => readDeck(sheetId, deck, signal), deck, options)
     const about = await answered((signal) => descriptions.read(sheetId, deck, signal), `${deck}’s description`, options)
     decks.push({ name: read.deck, description: about.description, rows: read.rows })
@@ -84,16 +90,4 @@ export async function collectSnapshot(options: ExportOptions): Promise<Snapshot>
   const data = game.remote ? await remoteData(decks.flatMap((d) => d.rows), options.data, doFetch) : options.data
   for (const deck of decks) deck.rows = await withDetails(deck.rows, data)
   return buildSnapshot(decks, data, new Date().toISOString())
-}
-
-/** Saves it through the dev server. Resolves to the file's path. */
-export async function saveSnapshot(snapshot: Snapshot, doFetch: typeof fetch = (...args) => fetch(...args)): Promise<string> {
-  const response = await doFetch(`/pages-export/${snapshot.game}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(snapshot),
-  })
-  const body = (await response.json().catch(() => null)) as { file?: string; error?: string } | null
-  if (!response.ok || !body?.file) throw new Error(body?.error ?? `The dev server answered HTTP ${response.status}.`)
-  return body.file
 }
