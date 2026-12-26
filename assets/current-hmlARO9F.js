@@ -1,0 +1,1 @@
+var e;function t(t){e=t}var n=()=>`${e.id}-typeahead.`;export{t as n,n as r,e as t};

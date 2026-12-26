@@ -1,0 +1,1 @@
+var e={card:`card`,cards:`cards`,printing:`printing`,printings:`printings`,data:`card data`,set:`set`,deck:`deck`,decks:`decks`,searchLink:`Search for printings`};export{e as t};

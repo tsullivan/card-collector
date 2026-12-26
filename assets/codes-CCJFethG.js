@@ -1,0 +1,1 @@
+import{t as e}from"./current-hmlARO9F.js";var t=t=>e.noSetCodes?``:t.toUpperCase(),n=(e,n)=>[t(e),n&&`#${n}`].filter(Boolean).join(` `),r=(e,t,n)=>t?`${e.toUpperCase()} #${t}`:n||e.toUpperCase();export{r as n,t as r,n as t};

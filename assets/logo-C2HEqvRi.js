@@ -1,0 +1,1 @@
+var e={id:`mtg`,name:`Card Collector MTG`,source:{name:`Scryfall`,url:`https://scryfall.com`},kinds:[{id:`card`,label:`Card`,plural:`cards`},{id:`token`,label:`Token`,plural:`tokens`,byFace:!0,underParentSet:!0,marked:!0,reserved:3}]},t=`/card-collector/assets/logo-wZGwaiXO.svg`;export{e as n,t};
