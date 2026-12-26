@@ -94,6 +94,18 @@ describe('collectSnapshot', () => {
     expect(deckNames([{ name: 'Collection', sheet: 'X' }, { name: 'collection', sheet: 'X' }])).toEqual(['Collection (X)', 'collection (X) 2'])
   })
 
+  test('reads only the chosen decks, so a name left out elsewhere needs no sheet name', async () => {
+    const readDeck = vi.fn(async (_sheet: string, deck: string) => ({ type: 'ok' as const, deck, rows: [deckRow()] }))
+    const s = await collectSnapshot({
+      ...options,
+      sheets: [{ id: 'a', name: 'A', decks: ['Collection'] }, { id: 'b', name: 'B', decks: ['Wishlist', 'Deleted since'] }],
+      listDecks: async () => ({ type: 'ok', decks: ['Collection', 'Wishlist', 'Trash'] }),
+      readDeck,
+    })
+    expect(s.decks.map((d) => d.name)).toEqual(['Collection', 'Wishlist'])
+    expect(readDeck).toHaveBeenCalledTimes(2)
+  })
+
   test('a deck that can’t be read stops the export, rather than leaving it out', async () => {
     await expect(collectSnapshot({ ...options, readDeck: async () => ({ type: 'temporary', message: 'HTTP 503' }) })).rejects.toThrow('Couldn’t read Collection: HTTP 503')
     await expect(collectSnapshot({ ...options, readDeck: async () => ({ type: 'bad_token' }) })).rejects.toThrow('sign-in ended')

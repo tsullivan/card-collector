@@ -12,7 +12,7 @@ beforeEach(async () => {
 afterEach(() => rm(folder, { recursive: true }))
 
 describe('the sign-in page', () => {
-  const sheet = { game: 'mtg', id: 'sheet-1', name: 'My cards' }
+  const sheet = { game: 'mtg', id: 'sheet-1', name: 'My cards', decks: ['Burn'] }
 
   test('takes only a token with sheets for known games', () => {
     const two = { token: 't', sheets: [sheet, { ...sheet, id: 'sheet-2' }] }
@@ -23,6 +23,8 @@ describe('the sign-in page', () => {
       { token: 't', sheets: [{ ...sheet, game: '../x' }] },
       { token: 't', sheets: [{ ...sheet, id: '' }] },
       { token: 't', sheets: [sheet, sheet] },
+      { token: 't', sheets: [{ ...sheet, decks: [] }] },
+      { token: 't', sheets: [{ ...sheet, decks: [1] }] },
       null,
     ]) expect(readChoice(JSON.stringify(bad))).toBeNull()
     expect(readChoice('nonsense')).toBeNull()
@@ -32,7 +34,11 @@ describe('the sign-in page', () => {
     let address = ''
     const port = 45173
     const shown = new Promise<void>((done) => {
-      void askForSheets({ clientId: 'client-1', publishing: true, port, show: (a) => { address = a; done() } }).then((c) => (choice = c))
+      const listDecks = async (_token: string, sheets: { id: string }[]) => {
+        if (sheets[0]!.id === 'gone') throw new Error('No access')
+        return sheets.map(() => ['Burn', 'Trash'])
+      }
+      void askForSheets({ listDecks, clientId: 'client-1', publishing: true, port, show: (a) => { address = a; done() } }).then((c) => (choice = c))
     })
     let choice: unknown = null
     await shown
@@ -43,6 +49,12 @@ describe('the sign-in page', () => {
     expect((await fetch(address, { method: 'POST', body })).status).toBe(403)
     expect((await fetch(address, { method: 'POST', body, headers: { Origin: 'https://evil.example' } })).status).toBe(403)
     expect((await fetch(address, { method: 'POST', body: '{}', headers: { Origin: origin } })).status).toBe(400)
+    // Sheets alone ask what's in them, and don't finish.
+    const ask = (id: string) =>
+      fetch(address, { method: 'POST', body: JSON.stringify({ token: 't', sheets: [{ game: 'mtg', id, name: 'My cards' }] }), headers: { Origin: origin } })
+    expect(await (await ask('sheet-1')).json()).toEqual({ decks: [['Burn', 'Trash']] })
+    const refused = await ask('gone')
+    expect([refused.status, await refused.json()]).toEqual([502, { error: 'No access' }])
     expect(choice).toBeNull()
     expect((await fetch(address, { method: 'POST', body, headers: { Origin: origin } })).status).toBe(200)
     await expect.poll(() => choice).toEqual({ token: 't', sheets: [sheet] })

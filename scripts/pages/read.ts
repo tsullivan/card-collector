@@ -6,6 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'vite'
+import type { ViteDevServer } from 'vite'
 import { createSliceService } from '../../src/games/comics/server.ts'
 import type { GameId } from '../../src/games/ids.ts'
 
@@ -19,7 +20,7 @@ export interface ReadOptions {
   root: string
   game: GameId
   /** Null reads the pretend sheet that `npm run dev:fake` shows. */
-  from: { token: string; sheets: { id: string; name: string }[] } | null
+  from: { token: string; sheets: { id: string; name: string; decks: string[] }[] } | null
   /** `GCD_DATABASE`, if it's set. */
   env: Record<string, string>
   onProgress: (message: string) => void
@@ -43,7 +44,8 @@ function localFetch(root: string, env: Record<string, string>, outside: typeof f
   }
 }
 
-export async function readSheets({ root, game, from, env, onProgress }: ReadOptions): Promise<ReadSnapshot> {
+/** Runs something with the app's code loaded as one game. */
+async function withGame<T>(root: string, game: GameId, run: (load: ViteDevServer['ssrLoadModule']) => Promise<T>): Promise<T> {
   // A server of its own for each game, as shared code reads the game when it's first loaded.
   const vite = await createServer({
     root,
@@ -54,40 +56,67 @@ export async function readSheets({ root, game, from, env, onProgress }: ReadOpti
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
-  const outside = globalThis.fetch
-  globalThis.fetch = localFetch(root, env, outside)
-  let signOut = () => {}
   try {
     const { setGame } = await vite.ssrLoadModule('/src/games/current.ts')
     const { loadGame } = await vite.ssrLoadModule('/src/games/registry.ts')
     setGame(await loadGame(game))
-    const { loadCardData } = await vite.ssrLoadModule('/src/lib/data/load.ts')
-    const { collectSnapshot } = await vite.ssrLoadModule('/src/pages/collectSnapshot.ts')
-    let api: Record<string, unknown>
-    let sheets = [{ id: 'fake-tim', name: 'Pretend sheet' }]
-    if (from) {
-      const { createSheetsApi } = await vite.ssrLoadModule('/src/lib/google/sheetsApi.ts')
-      api = createSheetsApi({ getToken: () => from.token })
-      sheets = from.sheets
-    } else {
-      const { createFakeSession } = await vite.ssrLoadModule('/src/dev/fakeSession.ts')
-      const session = createFakeSession('?fake=signedin')
-      while (!session.auth.getToken()) await new Promise((done) => setTimeout(done, 50))
-      api = session.api
-      // Its hour-long timer would keep this process running.
-      signOut = () => session.auth.signOut()
-    }
-    return (await collectSnapshot({
-      sheets,
-      data: await loadCardData(),
-      listDecks: api.listDecks,
-      readDeck: api.readDeck,
-      descriptions: api.descriptions,
-      onProgress,
-    })) as ReadSnapshot
+    return await run((url) => vite.ssrLoadModule(url))
+  } finally {
+    await vite.close()
+  }
+}
+
+/** The names of the decks in each sheet, in the order given. */
+export function listDecksOf(
+  root: string,
+  token: string,
+  sheets: { game: GameId; id: string; name: string }[],
+): Promise<string[][]> {
+  return Promise.all(
+    sheets.map((sheet) =>
+      withGame(root, sheet.game, async (load) => {
+        const { createSheetsApi } = await load('/src/lib/google/sheetsApi.ts')
+        const { namesOfDecks } = await load('/src/pages/collectSnapshot.ts')
+        const { listDecks } = createSheetsApi({ getToken: () => token })
+        return (await namesOfDecks(sheet, { listDecks, onProgress: (message: string) => console.log(message) })) as string[]
+      }),
+    ),
+  )
+}
+
+export async function readSheets({ root, game, from, env, onProgress }: ReadOptions): Promise<ReadSnapshot> {
+  const outside = globalThis.fetch
+  globalThis.fetch = localFetch(root, env, outside)
+  let signOut = () => {}
+  try {
+    return await withGame(root, game, async (load) => {
+      const { loadCardData } = await load('/src/lib/data/load.ts')
+      const { collectSnapshot } = await load('/src/pages/collectSnapshot.ts')
+      let api: Record<string, unknown>
+      let sheets: { id: string; name: string; decks?: string[] }[] = [{ id: 'fake-tim', name: 'Pretend sheet' }]
+      if (from) {
+        const { createSheetsApi } = await load('/src/lib/google/sheetsApi.ts')
+        api = createSheetsApi({ getToken: () => from.token })
+        sheets = from.sheets
+      } else {
+        const { createFakeSession } = await load('/src/dev/fakeSession.ts')
+        const session = createFakeSession('?fake=signedin')
+        while (!session.auth.getToken()) await new Promise((done) => setTimeout(done, 50))
+        api = session.api
+        // Its hour-long timer would keep this process running.
+        signOut = () => session.auth.signOut()
+      }
+      return (await collectSnapshot({
+        sheets,
+        data: await loadCardData(),
+        listDecks: api.listDecks,
+        readDeck: api.readDeck,
+        descriptions: api.descriptions,
+        onProgress,
+      })) as ReadSnapshot
+    })
   } finally {
     signOut()
     globalThis.fetch = outside
-    await vite.close()
   }
 }

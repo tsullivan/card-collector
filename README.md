@@ -511,9 +511,10 @@ only changes when you publish again.
 
 1. Stop `npm run dev`, as the command needs its address for the Google sign-in.
 2. Run `npm run pages:publish`. A page opens in Chrome with the sheets you've used in the app. Tick
-   the ones to publish, as many as you like for each game, and sign in. Your choices are remembered.
-   A game with none ticked is left off the site.
-3. The rest happens in the terminal: it refreshes the card data, reads every deck, builds the site,
+   any number of them for each game and sign in. Then tick the decks to publish. Your choices are
+   remembered, and a deck added since is marked **(new)**. All start ticked except `Trash`. A game
+   with no decks ticked is left off the site.
+3. The rest happens in the terminal: it refreshes the card data, reads the decks, builds the site,
    checks it and sends it to GitHub, which takes a minute or two to show it.
 
 To look first, run `npm run pages:publish -- --no-push`, then `npm run pages:preview`. Running
@@ -522,12 +523,12 @@ To look first, run `npm run pages:publish -- --no-push`, then `npm run pages:pre
 If a sheet can't be read, nothing changes. If Google asks it to slow down, it waits and tries again.
 The sign-in is used once and never saved.
 
-**What it reads:** every deck tab in the ticked sheets, which all go in the game's **Deck** menu. If
-two sheets have a deck with the same name, the sheet's name is added, as in `Collection (My
-Wishlist)`. It takes each deck with its description, quantities, conditions and prices, and the card
-data for just those cards. It leaves out sheet IDs, your email, the `Log`, the Notes column and the
-dates added. `src/lib/snapshot.ts` names each field, so a new column stays private until it's added
-there. The last read is kept in `data-cache/pages/`, which git ignores.
+**What it reads:** the ticked decks, which all go in the game's **Deck** menu. If two sheets have a
+deck with the same name, the sheet's name is added, as in `Collection (My Wishlist)`. It takes each
+deck with its description, quantities, conditions and prices, and the card data for just those
+cards. It leaves out sheet IDs, your email, the `Log`, the Notes column and the dates added.
+`src/lib/snapshot.ts` names each field, so a new column stays private until it's added there. The
+last read is kept in `data-cache/pages/`, which git ignores.
 
 **Pictures:** Magic's and Pokémon's load from Scryfall and TCGplayer. Comic covers and Dragon Dice
 icons belong to others (`localPictures` in the game's module), so the site has neither. Comics link

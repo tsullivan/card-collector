@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path'
 import { loadEnv } from 'vite'
 import { GAME_IDS } from '../../src/games/ids.ts'
 import { problemsIn } from './check.ts'
-import { readSheets } from './read.ts'
+import { listDecksOf, readSheets } from './read.ts'
 import { askForSheets } from './signIn.ts'
 import type { Choice } from './signIn.ts'
 
@@ -42,7 +42,7 @@ function remote(): string {
 
 /** Opens Chrome, where the app is used, or else the usual browser. */
 function openPage(address: string): void {
-  console.log(`Choose the sheets and sign in at:\n  ${address}`)
+  console.log(`Choose the sheets and decks, and sign in, at:\n  ${address}`)
   for (const args of [['-a', 'Google Chrome', address], [address]]) {
     try {
       execFileSync('open', args, { stdio: 'ignore' })
@@ -60,7 +60,12 @@ async function read(): Promise<void> {
   if (!fake) {
     const clientId = env.VITE_GOOGLE_CLIENT_ID
     if (!clientId) throw new Error('Google isn’t set up. See “Google sign-in and sheets” in README.md.')
-    choice = await askForSheets({ clientId, publishing: !flags.has('--no-push'), show: openPage })
+    choice = await askForSheets({
+      clientId,
+      publishing: !flags.has('--no-push'),
+      show: openPage,
+      listDecks: (token, sheets) => listDecksOf(ROOT, token, sheets),
+    })
     await mkdir(join(ROOT, 'data-cache'), { recursive: true })
     await writeFile(CHOSEN, JSON.stringify(choice.sheets.map(({ id, name }) => ({ id, name }))))
   }

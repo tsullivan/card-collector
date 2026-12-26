@@ -16,7 +16,7 @@ import type { DeckDescriptions, DeckLister, DeckReader, DeckRow } from '../lib/s
 
 export interface ExportOptions {
   /** Read in this order. Each one's decks follow the last one's. */
-  sheets: { id: string; name: string }[]
+  sheets: { id: string; name: string; /** Only these, if given. */ decks?: string[] }[]
   listDecks: DeckLister
   data: CardData
   readDeck: DeckReader
@@ -37,7 +37,7 @@ type Failed = { type: 'temporary' | 'not_a_deck'; message: string } | { type: 'b
 async function answered<R extends { type: 'ok' } | Failed>(
   ask: (signal: AbortSignal) => Promise<R>,
   what: string,
-  { onProgress, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }: ExportOptions,
+  { onProgress, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }: Pick<ExportOptions, 'onProgress' | 'wait'>,
 ): Promise<Extract<R, { type: 'ok' }>> {
   for (let n = 1; ; n++) {
     const reply = await ask(AbortSignal.timeout(REQUEST_TIMEOUT_MS))
@@ -95,11 +95,20 @@ export function deckNames(decks: { name: string; sheet: string }[]): string[] {
   })
 }
 
+/** The decks a sheet has, to choose from. */
+export async function namesOfDecks(
+  sheet: { id: string; name: string },
+  options: Pick<ExportOptions, 'listDecks' | 'onProgress' | 'wait'>,
+): Promise<string[]> {
+  return (await answered((signal) => options.listDecks(sheet.id, signal), `the tabs of ${sheet.name}`, options)).decks
+}
+
 export async function collectSnapshot(options: ExportOptions): Promise<Snapshot> {
-  const { sheets, listDecks, readDeck, descriptions, onProgress, doFetch = (...args) => fetch(...args) } = options
+  const { sheets, readDeck, descriptions, onProgress, doFetch = (...args) => fetch(...args) } = options
   const decks: { name: string; sheet: string; description: string; rows: DeckRow[] }[] = []
-  for (const { id, name: sheet } of sheets) {
-    const { decks: names } = await answered((signal) => listDecks(id, signal), `the tabs of ${sheet}`, options)
+  for (const { id, name: sheet, decks: only } of sheets) {
+    const all = await namesOfDecks({ id, name: sheet }, options)
+    const names = only ? all.filter((name) => only.some((o) => sameDeck(o, name))) : all
     for (const [i, deck] of names.entries()) {
       onProgress(`Reading ${deck} from ${sheet} (${i + 1} of ${names.length})…`)
       const read = await answered((signal) => readDeck(id, deck, signal), deck, options)
