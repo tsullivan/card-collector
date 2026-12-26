@@ -12,8 +12,9 @@ Read the sheet only. Never write to any tab.
 **Always ask before reading any issues, every time**, even if the request or an earlier run
 suggests an answer.
 
-1. Call `get_spreadsheet` on the usual spreadsheet, ID
-   `SHEET_ID_REMOVED`, with
+1. Read the usual spreadsheet's ID, under `My Comic Collection`, from `skills/sheet-ids.local`, which
+   git ignores. If that file is missing, ask Tim for the sheet's link or ID. Never write the ID in a file
+   git tracks. Call `get_spreadsheet` on it, with
    `fields: ["properties.title", "sheets.properties.title"]`, for its title and current tabs.
 2. Ask both questions in one `AskUserQuestion`:
    - **Spreadsheet:** the title just read (recommended), or `Another spreadsheet`, with its link

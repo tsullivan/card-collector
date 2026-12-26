@@ -21,7 +21,8 @@ someone asks you to just do it, explain this and give them the move list instead
 
 ## The sheet
 
-- **Spreadsheet:** Tim MTG Collection, ID `SHEET_ID_REMOVED`.
+- **Spreadsheet:** Tim MTG Collection. Its ID is in `skills/sheet-ids.local`, which git ignores.
+  If that file is missing, ask Tim for the sheet's link or ID. Never write the ID in a file git tracks.
 - **Deck tabs** have 17 columns, A–Q: Name, Kind, Details, Set, Set Name, Collector #, Finish,
   Condition, Language, Quantity (J), Price USD (each), Scryfall ID, Scryfall URL, Image URL,
   First Added, Last Updated, Key (Q, hidden).
