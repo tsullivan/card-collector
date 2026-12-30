@@ -142,6 +142,28 @@ describe('undoing one card', () => {
     expect(history.undo('t1', 't1#2')).toBeNull()
   })
 
+  test('names the row by its First Added', async () => {
+    const history = make()
+    await history.send({ ...NEW, moves: NEW.moves.map((m, i) => ({ ...m, row: i + 2, added: 5000 + i })) })
+    await history.undo('t1', 't1#2')
+    expect(transfer.mock.calls.at(-1)![0].moves).toEqual([
+      { from: 'Hit List', to: 'Box', key: 'shock|nonfoil|NM|en', quantity: 1, added: 5001, seen: 1 },
+    ])
+  })
+
+  test('undos asked for together are sent one after another', async () => {
+    const history = make()
+    await history.send(NEW)
+    let answer!: (reply: TransferReply) => void
+    transfer.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const both = [history.undo('t1', 't1#1'), history.undo('t1', 't1#2')]
+    expect(history.getSnapshot().records[0].items.map((i) => i.undo?.status)).toEqual(['sending', 'sending'])
+    expect(transfer).toHaveBeenCalledTimes(2)
+    answer(OK)
+    expect(await Promise.all(both)).toEqual([OK, OK])
+    expect(transfer).toHaveBeenCalledTimes(3)
+  })
+
   test('only a transfer that went through can be undone', async () => {
     replies = [{ type: 'temporary', message: 'Timed out', unanswered: true }]
     const history = make()

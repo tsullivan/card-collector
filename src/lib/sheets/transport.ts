@@ -3,6 +3,7 @@ import type { Finish } from '../data/types.ts'
 import type { TransferMove } from '../transfer.ts'
 
 export type Op = 'add' | 'adjust'
+/** `merged` is only in Logs and queues from when an add could join a row that was there already. */
 export type SheetAction = 'appended' | 'merged' | 'adjusted' | 'deleted'
 
 /** Everything the sheet and Recent Entries need. Never re-read from card data. */
@@ -36,11 +37,14 @@ export interface SendRequest {
   id: string
   op: Op
   entry: EntryPayload
+  /** On an adjust: the id of the add it undoes, which says which row to take from. */
+  undoOf?: string
   /** An earlier attempt got no answer, so it may have been applied. */
   retry?: boolean
 }
 
 export type Reply =
+  /** `quantity` is how many of the card the deck now has, over all of its rows. */
   | { type: 'ok'; action: SheetAction; quantity: number }
   /**
    * May or may not have been written, unless `notWritten`. Safe to resend.
@@ -73,7 +77,7 @@ export type DeckLister = (sheetId: string, signal: AbortSignal) => Promise<Decks
 export interface DeckRow {
   /** The sheet's row number, from 2. */
   row: number
-  /** The hidden Key column: Scryfall ID, finish, condition and language. */
+  /** The hidden Key column: Scryfall ID, finish, condition and language. Rows can share one. */
   key: string
   name: string
   kind: string
@@ -137,7 +141,7 @@ export interface TransferRequest {
   retry?: boolean
 }
 
-/** One moved card: its Log id, and both rows' quantities before and after. */
+/** One moved card: its Log id, and how many of it both decks had before and after. */
 export interface MoveResult {
   logId: string
   key: string

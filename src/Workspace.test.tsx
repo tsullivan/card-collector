@@ -565,8 +565,6 @@ describe('+1', () => {
   const options = (name: string) => [...field(name).options].map((o) => o.textContent)
   const image = () => dialog()!.querySelector('img')!
   const says = (text: string) => dialog()!.textContent!.includes(text)
-  const SAME = 'Adds to the same sheet row.'
-  const DIFFERENT = 'Differs from this entry, so it uses a different sheet row.'
 
   test("shows the entry's values, focuses Add and adds nothing yet", async () => {
     const t = setup(versions)
@@ -577,7 +575,7 @@ describe('+1', () => {
     expect(field('Condition').value).toBe('NM')
     expect(field('Language').value).toBe('en')
     expect(says('Price: $1.00')).toBe(true)
-    expect(says(SAME)).toBe(true)
+    expect(says('Adds a new sheet row, dated now.')).toBe(true)
     expect(within(dialog()!).queryByRole('textbox')).toBeNull()
     expect(t.adds()).toHaveLength(1)
   })
@@ -684,23 +682,6 @@ describe('+1', () => {
     expect(localStorage.getItem('mtg-typeahead.preferredSet')).toBe('m10')
     expect(localStorage.getItem('mtg-typeahead.condition')).toBeNull()
     expect(localStorage.getItem('mtg-typeahead.language')).toBeNull()
-  })
-
-  test('says whether the copy goes to the same sheet row', async () => {
-    const t = setup(versions)
-    await openRepeat(t)
-    for (const [name, other, back] of [
-      ['Version', 'm10-400', 'm10-146'],
-      ['Finish', 'foil', 'nonfoil'],
-      ['Condition', 'LP', 'NM'],
-      ['Language', 'fr', 'en'],
-    ]) {
-      await t.user.selectOptions(field(name), other)
-      expect(says(DIFFERENT)).toBe(true)
-      await t.user.selectOptions(field(name), back)
-      // Choosing a language keeps it, even across versions; here it matches again.
-      expect(says(SAME)).toBe(true)
-    }
   })
 
   test('changing version updates the image, price and finishes', async () => {

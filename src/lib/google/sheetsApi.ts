@@ -4,7 +4,8 @@
  *
  * - each deck is a tab, `Collection` is the default, and `Log` records every change;
  * - a deck's description is the note on its tab's first header cell, and isn't logged;
- * - a row is matched by the hidden Key column, and an add to an existing row raises its quantity;
+ * - each add makes a row of its own, with its quantity, so First Added is true of every copy in it.
+ *   Rows can share a Key, the hidden column that says which card it is; First Added tells them apart;
  * - an entry's id goes in `Log` in the same batch as its change. Google applies a batch
  *   all or nothing, so a retry that finds the id knows the change already happened.
  *
@@ -301,10 +302,10 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     return { type: 'temporary', message: `Network error: ${(error as Error).message}`, ...unknown }
   }
 
-  const transport: Transport = async ({ id, op, entry, retry }, signal) => {
+  const transport: Transport = async ({ id, op, entry, undoOf, retry }, signal) => {
     const progress = { writing: false }
     try {
-      return await save(id, op, entry, !!retry, signal, progress)
+      return await save(id, op, entry, undoOf, !!retry, signal, progress)
     } catch (error) {
       return caught(error, entry.sheetId, progress)
     }
@@ -463,7 +464,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       // Rows deleted above this one move it up.
       const above = written.filter((d) => d.deleted && d.tab.sheetId === w.tab.sheetId && d.row < w.row).length
       if (!w.deleted) return keys[w.row - 1 - above] !== w.key
-      return keys.filter((k, i) => i > 0 && k === w.key).length >= w.copies
+      const gone = written.filter((d) => d.deleted && d.tab.sheetId === w.tab.sheetId && d.key === w.key).length
+      return keys.filter((k, i) => i > 0 && k === w.key).length > w.copies - gone
     })
     if (!moved.length) return null
     const decks = [...new Set(moved.map((w) => `“${w.tab.title}”`))].join(' and ')
@@ -477,6 +479,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     id: string,
     op: 'add' | 'adjust',
     entry: EntryPayload,
+    undoOf: string | undefined,
     retry: boolean,
     signal: AbortSignal,
     progress: { writing: boolean },
@@ -540,9 +543,17 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     }
 
     const key = [entry.cardId, entry.finish, entry.condition, entry.language].join('|')
-    const index = keyColumn.indexOf(key, 1)
-    const row = index > 0 ? index + 1 : 0
-    const before = row ? Number(column(quantities)[index]) || 0 : 0
+    const rows = keyColumn.flatMap((k, i) =>
+      i > 0 && k === key ? [{ row: i + 1, quantity: Number(column(quantities)[i]) || 0 }] : [],
+    )
+    // An add never touches a row that's there already.
+    const target =
+      op === 'adjust' && rows.length
+        ? await rowToUndo(sheetId, deckRef, logRef, rows, -entry.quantity, undoOf ? idColumn.indexOf(undoOf) : -1, signal, fresh)
+        : null
+    const row = target?.row ?? 0
+    // The deck's copies of the card, over all of its rows.
+    const before = rows.reduce((sum, r) => sum + r.quantity, 0)
     const clock = sheetTime(now(), book.timeZone)
     const requests: Json[] = []
     if (empty) requests.push(...headerRequests(deck, DECK_COLUMNS, COL.key))
@@ -557,17 +568,22 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
 
     let result: Json
     let after = before
+    let rowAfter = 0
     let reply: Reply
     if (op === 'adjust' && !row) {
-      result = { ok: false, code: 'missing_row', retryable: false, message: 'There is no row to adjust' }
-      reply = { type: 'rejected', code: 'missing_row', message: 'There is no row to adjust' }
+      const message = rows.length
+        ? `The row this added isn’t in “${deck.title}” any more`
+        : 'There is no row to adjust'
+      result = { ok: false, code: 'missing_row', retryable: false, message }
+      reply = { type: 'rejected', code: 'missing_row', message }
     } else {
-      after = Math.max(0, before + entry.quantity)
-      const action = op === 'add' ? (before === 0 ? 'appended' : 'merged') : after === 0 ? 'deleted' : 'adjusted'
+      rowAfter = Math.max(0, (target?.quantity ?? 0) + entry.quantity)
+      after = before - (target?.quantity ?? 0) + rowAfter
+      const action = op === 'add' ? 'appended' : rowAfter === 0 ? 'deleted' : 'adjusted'
       result = { ok: true, action, quantity: after }
       reply = { type: 'ok', action, quantity: after }
       let extras: string[] | null = null
-      if (withExtras && game.details && !row && after > 0) {
+      if (withExtras && game.details && !row) {
         // Read once per comic, so adding a second copy elsewhere doesn't ask again. If the helper
         // can't answer, the row is saved without them: a missing helper mustn't hold up the queue.
         try {
@@ -577,7 +593,7 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
           console.warn(`Saved ${entry.name} without its details: ${(error as Error).message}`)
         }
       }
-      requests.push(...changeRequests(deck, row, entry, key, after, op, clock, extras))
+      requests.push(...changeRequests(deck, row, entry, key, rowAfter, clock, extras))
     }
     const { sheetId: _id, sheetName: _name, ...logged } = entry
     requests.push({
@@ -606,9 +622,42 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     widen.done()
     progress.writing = false
     if (reply.type !== 'ok') return reply
-    const copies = keyColumn.filter((k, i) => i > 0 && k === key).length
-    const written = { id, key, row, after, copies, retry, entry, deck }
+    const written = { id, key, row, after: rowAfter, copies: rows.length, retry, entry, deck }
     return (await checkAfterWrite(sheetId, deckRef, logRef, written, signal)) ?? reply
+  }
+
+  /**
+   * The row an undo takes its copies from: the one its add made, whose First Added is the add's
+   * time in the Log. Null when that row is gone, such as to another deck: the card's other rows
+   * are other copies, with dates of their own.
+   */
+  async function rowToUndo(
+    sheetId: string,
+    deckRef: string,
+    logRef: string,
+    rows: { row: number; quantity: number }[],
+    quantity: number,
+    /** The add's 0-based place in the Log, or -1. */
+    logged: number,
+    signal: AbortSignal,
+    fresh: boolean,
+  ): Promise<{ row: number; quantity: number } | null> {
+    // An add from when copies shared a row, or one the Log lacks, can't say which row it was.
+    const anyRow = rows.find((r) => r.quantity >= quantity) ?? rows[0]
+    if (logged < 1) return anyRow
+    const [log, added] = await batchGet(
+      sheetId,
+      [`${logRef}!A${logged + 1}:I${logged + 1}`, `${deckRef}!O:O`],
+      'ROWS',
+      signal,
+      fresh,
+    )
+    const add = log[0] ?? []
+    const reply = loggedReply(String(add[8] ?? ''))
+    if (reply.type !== 'ok' || reply.action !== 'appended') return anyRow
+    // Within half a second, as the cells hold fractions of a day.
+    const made = rows.filter((r) => Math.abs(Number(added[r.row - 1]?.[0]) - Number(add[1])) < 0.5 / 86_400)
+    return made.find((r) => r.quantity === quantity) ?? made[0] ?? null
   }
 
   /**
@@ -667,27 +716,22 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
     return null
   }
 
-  /** The request(s) that make the row's quantity `after`, which may be a new row or no row. */
+  /** The request(s) that make a row's quantity `after`: a new row when `row` is 0, or no row at zero. */
   function changeRequests(
     deck: Tab,
     row: number,
     entry: EntryPayload,
     key: string,
     after: number,
-    op: 'add' | 'adjust',
     clock: SheetTime,
     /** The cells after the Key for a new row, if its tab has them. */
     extras: string[] | null = null,
   ): Json[] {
     if (after === 0) return row ? [deleteRow(deck, row)] : []
-    const price = entry.priceUsd === '' ? null : Number(entry.priceUsd)
     if (row) {
-      return [
-        cellAt(deck, row, COL.quantity, number(after)),
-        ...(op === 'add' && price !== null ? [cellAt(deck, row, COL.price, number(price))] : []),
-        cellAt(deck, row, COL.updated, date(clock)),
-      ]
+      return [cellAt(deck, row, COL.quantity, number(after)), cellAt(deck, row, COL.updated, date(clock))]
     }
+    const price = entry.priceUsd === '' ? null : Number(entry.priceUsd)
     const values = [
       entry.name, entry.kind, entry.details, entry.set, entry.setName, entry.collectorNumber,
       entry.finish, entry.condition, entry.language, after, price, entry.cardId,

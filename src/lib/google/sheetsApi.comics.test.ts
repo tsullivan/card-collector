@@ -62,13 +62,12 @@ describe('a game with extra columns', () => {
     expect(load).toHaveBeenCalledWith('100')
   })
 
-  test('another copy of the same comic raises the quantity and asks for nothing', async () => {
+  test('another copy of the same comic has a row of its own, with the details too', async () => {
     const api = make()
     await send(api)
-    load.mockClear()
-    expect(await send(api)).toMatchObject({ action: 'merged', quantity: 2 })
-    expect(load).not.toHaveBeenCalled()
-    expect(fake.rows(BOOK)).toHaveLength(1)
+    expect(await send(api)).toMatchObject({ action: 'appended', quantity: 2 })
+    const writers = EXTRA_AT + 1 + original.columns.indexOf('Writers')
+    expect(fake.rows(BOOK).map((r) => r[writers])).toEqual(['Writer of 100', 'Writer of 100'])
   })
 
   test('a comic the helper cannot read is still saved, without its details', async () => {
@@ -176,8 +175,7 @@ describe('a game with extra columns', () => {
     })
 
     test('leaves the Notes on the row when only some of it moves, and copies them to the new row', async () => {
-      await send(make())
-      await send(make())
+      await send(make(), { quantity: 2 })
       fake.rows(BOOK)[0][NOTES] = 'signed'
       await move('Short Box')
       expect(notesIn('Collection')).toEqual(['signed'])

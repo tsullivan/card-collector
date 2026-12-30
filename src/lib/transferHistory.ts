@@ -49,6 +49,8 @@ export interface TransferItem {
   condition: string
   language: string
   quantity: number
+  /** The row's First Added, which it keeps when moved, so an undo finds it. Absent in older transfers. */
+  added?: number | null
   undo: Sending | null
 }
 
@@ -75,7 +77,7 @@ export interface NewTransfer {
   to: string
   moves: TransferMove[]
   /** The card shown for each move, in the same order. */
-  cards: Omit<TransferItem, 'logId' | 'key' | 'quantity' | 'undo'>[]
+  cards: Omit<TransferItem, 'logId' | 'key' | 'quantity' | 'added' | 'undo'>[]
 }
 
 export interface TransferHistoryDeps {
@@ -112,6 +114,8 @@ export class TransferHistory {
   private snapshot!: TransferState
   private listeners = new Set<() => void>()
   private deps: Required<TransferHistoryDeps>
+  /** The last request under way or waiting its turn. */
+  private last: Promise<TransferReply> | null = null
 
   constructor(deps: TransferHistoryDeps) {
     this.deps = { now: Date.now, uuid: () => crypto.randomUUID(), ...deps }
@@ -200,6 +204,7 @@ export class TransferHistory {
         logId: `${id}#${i + 1}`,
         key: move.key,
         quantity: move.quantity,
+        added: move.added,
         undo: null,
       })),
     }
@@ -254,7 +259,22 @@ export class TransferHistory {
     })
   }
 
-  private async attempt(
+  /**
+   * Sends one request at a time. Each reads row numbers and then writes to them, so undoing
+   * several cards at once could delete the wrong rows.
+   */
+  private attempt(locate: () => Sending | undefined, build: (retry: boolean) => TransferRequest): Promise<TransferReply> {
+    const run = () => this.attemptNow(locate, build)
+    const reply = this.last ? this.last.then(run, run) : run()
+    this.last = reply
+    const done = () => {
+      if (this.last === reply) this.last = null
+    }
+    void reply.then(done, done)
+    return reply
+  }
+
+  private async attemptNow(
     locate: () => Sending | undefined,
     build: (retry: boolean) => TransferRequest,
   ): Promise<TransferReply> {
@@ -319,7 +339,7 @@ function undoRequest(record: TransferRecord, item: TransferItem, id: string, ret
     sheetId: record.sheetId,
     from: record.to,
     to: record.from,
-    moves: [{ from: record.to, to: record.from, key: item.key, quantity: item.quantity, seen: item.quantity }],
+    moves: [{ from: record.to, to: record.from, key: item.key, quantity: item.quantity, added: item.added, seen: item.quantity }],
     undoOf: item.logId,
     retry,
   }
