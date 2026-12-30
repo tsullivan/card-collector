@@ -114,6 +114,8 @@ export class TransferHistory {
   private snapshot!: TransferState
   private listeners = new Set<() => void>()
   private deps: Required<TransferHistoryDeps>
+  /** The last request under way or waiting its turn. */
+  private last: Promise<TransferReply> | null = null
 
   constructor(deps: TransferHistoryDeps) {
     this.deps = { now: Date.now, uuid: () => crypto.randomUUID(), ...deps }
@@ -257,7 +259,22 @@ export class TransferHistory {
     })
   }
 
-  private async attempt(
+  /**
+   * Sends one request at a time. Each reads row numbers and then writes to them, so undoing
+   * several cards at once could delete the wrong rows.
+   */
+  private attempt(locate: () => Sending | undefined, build: (retry: boolean) => TransferRequest): Promise<TransferReply> {
+    const run = () => this.attemptNow(locate, build)
+    const reply = this.last ? this.last.then(run, run) : run()
+    this.last = reply
+    const done = () => {
+      if (this.last === reply) this.last = null
+    }
+    void reply.then(done, done)
+    return reply
+  }
+
+  private async attemptNow(
     locate: () => Sending | undefined,
     build: (retry: boolean) => TransferRequest,
   ): Promise<TransferReply> {

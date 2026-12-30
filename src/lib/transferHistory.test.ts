@@ -151,6 +151,19 @@ describe('undoing one card', () => {
     ])
   })
 
+  test('undos asked for together are sent one after another', async () => {
+    const history = make()
+    await history.send(NEW)
+    let answer!: (reply: TransferReply) => void
+    transfer.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const both = [history.undo('t1', 't1#1'), history.undo('t1', 't1#2')]
+    expect(history.getSnapshot().records[0].items.map((i) => i.undo?.status)).toEqual(['sending', 'sending'])
+    expect(transfer).toHaveBeenCalledTimes(2)
+    answer(OK)
+    expect(await Promise.all(both)).toEqual([OK, OK])
+    expect(transfer).toHaveBeenCalledTimes(3)
+  })
+
   test('only a transfer that went through can be undone', async () => {
     replies = [{ type: 'temporary', message: 'Timed out', unanswered: true }]
     const history = make()
