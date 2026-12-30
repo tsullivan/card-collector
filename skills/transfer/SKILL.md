@@ -28,9 +28,12 @@ someone asks you to just do it, explain this and give them the move list instead
   First Added, Last Updated, Key (Q, hidden).
 - **Key** is `scryfallId|finish|condition|language`, such as `abc…|nonfoil|NM|en`. A row is the
   same card in two decks only when the Keys match. Match on Key, not on name.
+- **A deck can have several rows with one Key.** Each add makes its own row, dated in First Added,
+  so add up the quantities of all rows with a Key to count a deck's copies. Older rows may hold
+  copies added at different times.
 - **`Log`** has ID, Time, Operation, Entry, Key, Before, After, Status, Result. A transfer writes
-  one row per moved card: Operation `transfer`, ID `<transfer id>#<n>`, Before/After are the
-  source deck's quantities, and Entry and Result are JSON with both decks.
+  one row per moved row: Operation `transfer`, ID `<transfer id>#<n>`, Before/After are the
+  source deck's copies over all rows with that Key, and Entry and Result are JSON with both decks.
 - Tabs that don't start with the deck header (such as wish lists) aren't decks. The app can't
   move cards into or out of them.
 
@@ -39,7 +42,8 @@ someone asks you to just do it, explain this and give them the move list instead
 1. List the tabs with `get_spreadsheet` (fields `sheets.properties.title`).
 2. Read each deck you need with `get_values` on `'<tab>'!A1:Q`.
 3. Work out the moves. For each one, give the card name, set and collector number, finish,
-   condition, language, and how many to move. Check that the source row has that many.
+   condition, language, and how many to move. Check that the source rows have that many between
+   them. If it matters which copies move, give their First Added too.
 4. Give Tim the list grouped by **source → destination**, with the total number of cards for each
    group. One group is one transfer in the app.
 

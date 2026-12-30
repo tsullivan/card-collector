@@ -143,7 +143,7 @@ seven days after they agree to it, so expect to see this screen again about week
 
 - Entries wait in a queue in the browser's storage and are sent one at a time, each to **its own
   sheet**, whichever sheet is chosen now. Retries reuse the same ID.
-- Each entry is one read and one write. The write adds the entry's row change and its `Log` row in
+- Each entry is one read and one write (an undo reads a little more). The write adds the entry's row change and its `Log` row in
   the same batch, and Google applies a batch all or nothing. A retry that finds its ID in `Log`
   gets the first answer back, so nothing is counted twice, even if a reply was lost. Don't delete
   rows from `Log`.
@@ -154,8 +154,15 @@ seven days after they agree to it, so expect to see this screen again about week
   a card's row, then writes to that row number. If the rows move in between, another card's row
   could be changed or deleted. After changing or deleting a row, the app reads it back. If it held
   a different card, the entry says what to check.
-- Adding the same printing with the same finish, condition and language raises that row's quantity.
-  The hidden `Key` column is how rows are matched, so leave it alone.
+- **Each add makes its own row**, even when the deck already has that card, so **First Added** is
+  right for every copy. An add with a quantity, such as `3x bolt`, is one row of 3. Rows added
+  before this change keep the quantities and dates they had.
+- **Undo** takes away the row its add made. If that row has moved to another deck, Undo fails and says
+  so, and the card's other rows are left alone.
+- The hidden `Key` column says which card a row is, and **First Added** tells a card's rows apart, so
+  leave both alone.
+- The **sheet total** in Recent Entries, and Before and After in the `Log`, count a deck's copies of
+  that card (same finish, condition and language) over all of its rows.
 - Saves are two or three Sheets requests each. Google allows 60 reads and 60 writes a minute per
   user, far more than typing cards uses. If it asks the app to slow down, entries wait and retry.
 - The app only writes to tabs with its header row (`Name … Key`), `Collection` included, or to empty
@@ -265,12 +272,13 @@ until the sheet answers.
 - **Checked first:** the app reads both decks again just before writing. If a row is gone, or has
   fewer cards than the dialog showed, nothing changes and the dialog says why. The deck is read
   again so you can see what changed.
-- **What changes:** a row the destination already has gets the cards added. Otherwise the new row
-  is a copy of the source row (set, links, price, First Added), with its own quantity. A source row
+- **What changes:** the cards get a new row, a copy of the source row (set, links, price, First
+  Added) with its own quantity, even if the destination has other copies. They join a row there only
+  if it has the same First Added, such as when Undo puts some copies back. A source row
   that reaches 0 is deleted. Everything, including the Log rows, is one write that happens
   completely or not at all.
 - **The Log:** each moved card gets its own row, with Operation `transfer` and ID
-  `<transfer id>#<n>`. Before and After are the source deck's quantities. Entry says where the card
+  `<transfer id>#<n>`. Before and After are the source deck's copies of the card, over all of its rows. Entry says where the card
   went, and Result has both decks' quantities before and after. An undo's Entry names the row it
   undoes in `undoOf`.
 - **Recent transfers**, beside the deck, lists each transfer and its cards. **Undo** on a card moves
