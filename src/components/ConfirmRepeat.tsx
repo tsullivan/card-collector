@@ -13,7 +13,6 @@ import type { Condition } from '../lib/cards.ts'
 import type { CardData } from '../lib/data/load.ts'
 import type { Finish, Printing } from '../lib/data/types.ts'
 import { copyPayload } from '../lib/entryPayload.ts'
-import { sheetKey } from '../lib/sheets/queue.ts'
 import type { EntryPayload } from '../lib/sheets/transport.ts'
 import { sameSetVersions, versionLabel } from '../lib/versions.ts'
 import { CONTROL_CLASS } from './controlClass.ts'
@@ -76,7 +75,6 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
   })
   const onlyVersion =
     version && data ? versionLabel(version) : original.collectorNumber && `#${original.collectorNumber}`
-  const sameRow = sheetKey(payload) === sheetKey(original)
 
   const close = () => dialogRef.current?.close()
 
@@ -182,11 +180,7 @@ export function ConfirmRepeat({ original, data, printing, onAdd, onClose }: Prop
                 </span>
               </p>
             )}
-            <p role="status" className="text-sm text-muted">
-              {sameRow
-                ? 'Adds to the same sheet row.'
-                : 'Differs from this entry, so it uses a different sheet row.'}
-            </p>
+            <p className="text-sm text-muted">Adds a new sheet row, dated now.</p>
           </div>
         </div>
         <p

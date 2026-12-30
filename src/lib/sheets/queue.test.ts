@@ -338,10 +338,10 @@ describe('queue', () => {
       q.start()
       q.add(payload({ quantity: 2 }))
       await run()
-      expect(fake.rows('sheet-1')[0][9]).toBe(6)
+      expect(fake.rows('sheet-1').map((r) => r[9])).toEqual([4, 2])
       q.undo(items(q)[0].id)
       await run(EXHAUST)
-      expect(fake.rows('sheet-1')[0][9]).toBe(4)
+      expect(fake.rows('sheet-1').map((r) => r[9])).toEqual([4])
       expect(entry(q).undo).toBe('undone')
     })
   })
@@ -553,7 +553,7 @@ describe('sheet totals and +1', () => {
     expect(totals(q)).toEqual([1, 3])
     await addOne(q)
     expect(totals(q)).toEqual([4, 1, null])
-    expect(statusText(entry(q))).toBe('merged · sheet total 4')
+    expect(statusText(entry(q))).toBe('added · sheet total 4')
   })
 
   test('is hidden while a save for the row is waiting or unconfirmed', async () => {

@@ -36,7 +36,8 @@ const send = (
   op: 'add' | 'adjust' = 'add',
   id = `id-${++n}`,
   retry = false,
-) => api.transport({ id, op, entry: payload({ sheetId: BOOK, ...entry }), retry }, signal())
+  undoOf?: string,
+) => api.transport({ id, op, entry: payload({ sheetId: BOOK, ...entry }), retry, undoOf }, signal())
 
 beforeEach(() => {
   fake = new FakeSheetsApi()
@@ -89,17 +90,73 @@ describe('saving', () => {
     expect(entry.slice(5)).toEqual([0, 2, 'done', '{"ok":true,"action":"appended","quantity":2}'])
   })
 
-  test('adding the same card again raises the quantity and refreshes the price and time', async () => {
+  test('adding the same card again makes a row of its own, with its own quantity, price and date', async () => {
     const api = make()
-    await send(api, { quantity: 2, priceUsd: '1.00' })
+    await send(api, { quantity: 1, priceUsd: '1.00' })
     clock = new Date(NOW.getTime() + 3600_000)
+    // The reply counts the deck's copies, over both rows.
     expect(await send(api, { quantity: 3, priceUsd: '1.50' })).toEqual({
-      type: 'ok', action: 'merged', quantity: 5,
+      type: 'ok', action: 'appended', quantity: 4,
     })
-    expect(fake.rows(BOOK)).toHaveLength(1)
-    const [row] = fake.rows(BOOK)
-    expect([row[QTY], row[PRICE]]).toEqual([5, 1.5])
-    expect(row[UPDATED]).toBeCloseTo(row[14] as number + 1 / 24, 5)
+    const [first, second] = fake.rows(BOOK)
+    expect(fake.rows(BOOK)).toHaveLength(2)
+    expect([first[QTY], first[PRICE], second[QTY], second[PRICE]]).toEqual([1, 1, 3, 1.5])
+    expect(second[KEY]).toBe(first[KEY])
+    expect(first[UPDATED]).toBe(first[ADDED])
+    expect(second[ADDED]).toBeCloseTo((first[ADDED] as number) + 1 / 24, 5)
+    expect(fake.logRows(BOOK)[1].slice(5, 7)).toEqual([1, 4])
+  })
+
+  describe('undoing one of several adds of a card', () => {
+    const undo = (api: ReturnType<typeof make>, undoOf: string, quantity = 1, id = `undo-${undoOf}`) =>
+      send(api, { quantity: -quantity }, 'adjust', id, false, undoOf)
+    const later = (hours: number) => (clock = new Date(NOW.getTime() + hours * 3600_000))
+    const added = () => fake.rows(BOOK).map((r) => Math.round(((r[ADDED] as number) - sheetSerial(NOW, 'America/Phoenix')) * 24))
+
+    test('takes away the row that add made, whichever it is', async () => {
+      const api = make()
+      for (const [i, id] of ['a', 'b', 'c'].entries()) {
+        later(i)
+        await send(api, {}, 'add', id)
+      }
+      later(5)
+      expect(await undo(api, 'b')).toEqual({ type: 'ok', action: 'deleted', quantity: 2 })
+      expect(added()).toEqual([0, 2])
+      expect(await undo(api, 'a')).toEqual({ type: 'ok', action: 'deleted', quantity: 1 })
+      expect(added()).toEqual([2])
+    })
+
+    test('of two made in the same second, takes the one with its quantity', async () => {
+      const api = make()
+      await send(api, { quantity: 3 }, 'add', 'a')
+      await send(api, { quantity: 1 }, 'add', 'b')
+      expect(await undo(api, 'b')).toMatchObject({ type: 'ok', quantity: 3 })
+      expect(fake.rows(BOOK).map((r) => r[QTY])).toEqual([3])
+    })
+
+    test('leaves the card’s other rows alone when its own is gone', async () => {
+      const api = make()
+      await send(api, {}, 'add', 'a')
+      later(1)
+      await send(api, {}, 'add', 'b')
+      fake.tab(BOOK, 'Collection')!.rows.pop()
+      expect(await undo(api, 'b')).toMatchObject({ type: 'rejected', code: 'missing_row' })
+      expect(added()).toEqual([0])
+    })
+
+    test('an add from when copies shared a row is taken from a row with enough', async () => {
+      const api = make()
+      await send(api, { quantity: 4 }, 'add', 'a')
+      later(1)
+      await send(api, { quantity: 2 }, 'add', 'old')
+      // As the app used to do it.
+      const rows = fake.tab(BOOK, 'Collection')!.rows
+      rows.pop()
+      rows[1][QTY] = 6
+      fake.tab(BOOK, 'Log')!.rows[2][8] = '{"ok":true,"action":"merged","quantity":6}'
+      expect(await undo(api, 'old', 2)).toEqual({ type: 'ok', action: 'adjusted', quantity: 4 })
+      expect(fake.rows(BOOK).map((r) => r[QTY])).toEqual([4])
+    })
   })
 
   test('a different finish, condition, language or deck is its own row', async () => {
@@ -156,11 +213,11 @@ describe('saving', () => {
     const lost = await send(api, { quantity: 2 }, 'add', 'retry-me')
     expect(lost).toMatchObject({ type: 'temporary' })
     // It really was applied, and the retry finds that out.
-    expect(fake.rows(BOOK)[0][QTY]).toBe(6)
+    expect(fake.rows(BOOK).map((r) => r[QTY])).toEqual([4, 2])
     expect(await send(api, { quantity: 2 }, 'add', 'retry-me')).toEqual({
-      type: 'ok', action: 'merged', quantity: 6,
+      type: 'ok', action: 'appended', quantity: 6,
     })
-    expect(fake.rows(BOOK)[0][QTY]).toBe(6)
+    expect(fake.rows(BOOK).map((r) => r[QTY])).toEqual([4, 2])
   })
 
   test('names that look like formulas stay text', async () => {
@@ -175,13 +232,12 @@ describe('saving', () => {
     expect(tab.formats['1:14']).toBe('DATE_TIME')
   })
 
-  test('a blank price leaves the cell empty, and an add to a row keeps the old price', async () => {
+  test('a blank price leaves the cell empty, and an add leaves the other rows’ prices alone', async () => {
     const api = make()
     await send(api, { priceUsd: '' })
     expect(fake.rows(BOOK)[0][PRICE]).toBeNull()
     await send(api, { priceUsd: '3.00' })
-    await send(api, { priceUsd: '' })
-    expect(fake.rows(BOOK)[0][PRICE]).toBe(3)
+    expect(fake.rows(BOOK).map((r) => r[PRICE])).toEqual([null, 3])
   })
 
   test('dates are written as the clock reads in the sheet’s time zone', async () => {
@@ -217,8 +273,7 @@ describe('saving', () => {
     const at = (entry: Partial<EntryPayload>) => send(api, { sheetId: 'other', ...entry })
     await at({ deck: "Mom's Deck" })
     await at({ deck: "mom's deck" })
-    expect(fake.rows('other', "Mom's Deck")).toHaveLength(1)
-    expect(fake.rows('other', "Mom's Deck")[0][QTY]).toBe(2)
+    expect(fake.rows('other', "Mom's Deck")).toHaveLength(2)
     expect(fake.books.get('other')!.tabs.map((t) => t.title)).toEqual(['Collection', 'Log', "Mom's Deck"])
   })
 
@@ -289,12 +344,12 @@ describe('saving', () => {
     expect(fake.rows('henry')[0][QTY]).toBe(5)
   })
 
-  test('uses few requests: the tab list is reused, a new row is a read and a write, a changed row adds a check', async () => {
+  test('uses few requests: the tab list is reused, an add is a read and a write, a changed row adds a check', async () => {
     const api = make()
     await send(api)
     fake.requests.length = 0
-    await send(api, { cardId: 'other' })
     await send(api, { quantity: 2 })
+    await send(api, { quantity: -1 }, 'adjust')
     expect(fake.requests.map((r) => `${r.method} ${r.url.pathname.split('/').pop()}`)).toEqual([
       'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate',
       'GET values:batchGet', 'POST ' + BOOK + ':batchUpdate', 'GET values:batchGet',
@@ -312,14 +367,14 @@ describe('changes made in the sheet while saving', () => {
 
   test('a change that landed on another card’s row says what to check', async () => {
     const api = make()
-    await send(api, { name: 'Moopsy', cardId: 'moopsy' })
+    await send(api, { name: 'Moopsy', cardId: 'moopsy', quantity: 3 })
     await send(api, { name: 'Haunted Dead', cardId: 'haunted' })
     fake.beforeNextBatch = sortTab
-    const reply = await send(api, { name: 'Moopsy', cardId: 'moopsy', quantity: 2 })
+    const reply = await send(api, { name: 'Moopsy', cardId: 'moopsy', quantity: -1 }, 'adjust')
     expect(reply).toMatchObject({ type: 'needs_check', message: expect.stringContaining('Check Moopsy') })
     expect(reply).toMatchObject({ message: expect.stringContaining('changed') })
     // Haunted Dead's row was changed instead, which is why it needs a look.
-    expect(fake.rows(BOOK).map((r) => [name(r), r[QTY]])).toEqual([['Haunted Dead', 3], ['Moopsy', 1]])
+    expect(fake.rows(BOOK).map((r) => [name(r), r[QTY]])).toEqual([['Haunted Dead', 2], ['Moopsy', 3]])
   })
 
   test('a delete that landed on another card’s row says what to check', async () => {
@@ -360,7 +415,7 @@ describe('changes made in the sheet while saving', () => {
         return fake.fetch(input, init)
       },
     })
-    expect(await send(checkFails, { quantity: 1 })).toEqual({ type: 'ok', action: 'merged', quantity: 5 })
+    expect(await send(checkFails, { quantity: -1 }, 'adjust')).toEqual({ type: 'ok', action: 'adjusted', quantity: 3 })
     expect(reads).toBe(2)
   })
 })

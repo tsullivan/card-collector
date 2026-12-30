@@ -102,8 +102,8 @@ export interface Entry {
   /** Whether "+1" makes sense: the entry still counts as added. */
   canRepeat: boolean
   /**
-   * The sheet row's quantity from the latest save. Only on the newest entry for
-   * that row, and only while it can be trusted.
+   * How many of the card its deck has, from the latest save. Only on the newest entry for
+   * that card, and only while it can be trusted.
    */
   sheetTotal: number | null
 }
@@ -382,7 +382,7 @@ export class SheetQueue {
   private send(item: QueueItem): Promise<Reply> {
     return this.request((signal) =>
       this.deps.transport!(
-        { id: item.id, op: item.op, entry: item.payload, retry: item.maybeSent },
+        { id: item.id, op: item.op, entry: item.payload, undoOf: item.undoOf, retry: item.maybeSent },
         signal,
       ),
     )
@@ -632,8 +632,8 @@ function undoState(add: QueueItem, adjust: QueueItem | undefined): UndoState | n
   return add.status === 'unknown' ? 'undo_unconfirmed' : 'undoing'
 }
 
-/** Identifies a sheet row: its spreadsheet and deck tab, plus the Key column's value. */
-export function sheetKey(payload: EntryPayload): string {
+/** Identifies a card in a deck: its spreadsheet and deck tab, plus the Key column's value. */
+function sheetKey(payload: EntryPayload): string {
   return [
     payload.sheetId,
     payload.deck,
@@ -645,7 +645,7 @@ export function sheetKey(payload: EntryPayload): string {
 }
 
 /**
- * The quantity in each sheet row, from the replies. A row is left out when the
+ * How many of each card a deck has, from the replies. A card is left out when the
  * latest reply may not match the sheet any more.
  */
 function sheetTotals(items: QueueItem[]): Map<string, number> {
@@ -702,7 +702,7 @@ export function recentEntries(items: QueueItem[]): Entry[] {
       canRepeat: undo === null && item.status !== 'failed' && item.payload.sheetId !== '',
       sheetTotal: totals.get(key) ?? null,
     })
-    // Only the newest entry for a row shows its total.
+    // Only the newest entry for a card shows its total.
     totals.delete(key)
   }
   return entries
