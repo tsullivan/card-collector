@@ -840,8 +840,8 @@ describe('transferring', () => {
         from: 'Collection',
         to: 'Burn',
         moves: [
-          { from: 'Collection', to: 'Burn', key: 'm10-146|nonfoil|NM|en', quantity: 4, seen: 4 },
-          { from: 'Collection', to: 'Burn', key: 'm10-50|nonfoil|NM|en', quantity: 2, seen: 2 },
+          { from: 'Collection', to: 'Burn', key: 'm10-146|nonfoil|NM|en', quantity: 4, row: expect.any(Number), added: null, seen: 4 },
+          { from: 'Collection', to: 'Burn', key: 'm10-50|nonfoil|NM|en', quantity: 2, row: expect.any(Number), added: null, seen: 2 },
         ],
         retry: false,
       },
@@ -910,7 +910,7 @@ describe('transferring', () => {
       expect.objectContaining({
         from: 'Burn',
         to: 'Collection',
-        moves: [{ from: 'Burn', to: 'Collection', key: 'm10-50|nonfoil|NM|en', quantity: 2, seen: 2 }],
+        moves: [{ from: 'Burn', to: 'Collection', key: 'm10-50|nonfoil|NM|en', quantity: 2, added: null, seen: 2 }],
         undoOf: 't1#2',
       }),
       expect.any(AbortSignal),

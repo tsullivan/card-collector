@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeSheetsApi } from '../../test/fakeSheetsApi.ts'
 import { payload } from '../../test/fixtures.ts'
 import type { EntryPayload, Reply, TransferRequest } from '../sheets/transport.ts'
+import type { TransferMove } from '../transfer.ts'
 import { COLLECTION_COLUMNS, createSheetsApi, DECK_COLUMNS } from './sheetsApi.ts'
-import { sheetSerial } from './sheetTime.ts'
+import { sheetInstant, sheetSerial } from './sheetTime.ts'
 
 const BOOK = 'sheet-1'
 const NAME = 0
 const QTY = 9
 const PRICE = 10
+const ADDED = 14
 const UPDATED = 15
 const KEY = 16
 const NOW = new Date('2026-11-29T05:20:49Z')
@@ -647,7 +649,7 @@ describe('transferring', () => {
   ]
   const key = (id: string) => `${id}|nonfoil|NM|en`
   const transfer = (
-    moves: { key: string; quantity: number; seen: number }[],
+    moves: Omit<TransferMove, 'from' | 'to'>[],
     extra: Partial<TransferRequest> = {},
     api = make(),
   ) =>
@@ -675,7 +677,7 @@ describe('transferring', () => {
     fake.put(MOVES, 'Hit List', [COLLECTION_COLUMNS, card('Shock', 'shock', 2, '50')])
   })
 
-  test('moves cards in one batch: adds to a row, copies a new one, deletes an emptied one', async () => {
+  test('moves cards in one batch: adds to a row with the same date, copies a new one, deletes an emptied one', async () => {
     expect(
       await transfer([
         { key: key('bolt'), quantity: 3, seen: 4 },
@@ -696,6 +698,72 @@ describe('transferring', () => {
     expect(bolt.slice(0, 9)).toEqual(['Bolt', 'Card', '', 'm10', 'Magic 2010', '146', 'nonfoil', 'NM', 'en'])
     expect([bolt[PRICE], bolt[14], bolt[KEY]]).toEqual([1.5, 46000, key('bolt')])
     expect(bolt[UPDATED]).toBeCloseTo(sheetSerial(NOW, 'America/Phoenix'))
+  })
+
+  describe('a card with several rows', () => {
+    const dated = (quantity: number, added: number) => {
+      const cells = card('Bolt', 'bolt', quantity, '146')
+      cells[ADDED] = added
+      return cells
+    }
+    const instant = (serial: number) => sheetInstant(serial, 'America/Phoenix')
+    const rowsIn = (tab: string) => fake.rows(MOVES, tab).map((r) => [r[QTY], r[ADDED]])
+    beforeEach(() => {
+      fake.put(MOVES, 'Box', [COLLECTION_COLUMNS, dated(1, 46000), dated(1, 46010), dated(3, 46020)])
+      fake.put(MOVES, 'Hit List', [COLLECTION_COLUMNS, dated(1, 45000)])
+    })
+
+    test('moves the row that was picked, which keeps its date beside the deck’s own copies', async () => {
+      expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 1, row: 3, added: instant(46010) }])).toEqual({
+        type: 'ok',
+        // Both decks' copies of the card, over all of its rows.
+        moves: [{ logId: 't1#1', key: key('bolt'), from: { before: 5, after: 4 }, to: { before: 1, after: 2 } }],
+      })
+      expect(rowsIn('Box')).toEqual([[1, 46000], [3, 46020]])
+      expect(rowsIn('Hit List')).toEqual([[1, 45000], [1, 46010]])
+    })
+
+    test('finds the row by its date after rows above it are gone', async () => {
+      fake.tab(MOVES, 'Box')!.rows.splice(1, 1)
+      expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 1, row: 3, added: instant(46010) }])).toMatchObject({ type: 'ok' })
+      expect(rowsIn('Box')).toEqual([[3, 46020]])
+    })
+
+    test('refuses when the picked row is gone, though the card has others', async () => {
+      expect(await transfer([{ key: key('bolt'), quantity: 1, seen: 1, row: 3, added: instant(46015) }])).toMatchObject({
+        type: 'rejected', code: 'missing_row',
+      })
+    })
+
+    test('moves several of its rows at once, each to a row of its own', async () => {
+      expect(
+        await transfer([
+          { key: key('bolt'), quantity: 1, seen: 1, row: 2, added: instant(46000) },
+          { key: key('bolt'), quantity: 1, seen: 1, row: 3, added: instant(46010) },
+          { key: key('bolt'), quantity: 2, seen: 3, row: 4, added: instant(46020) },
+        ]),
+      ).toMatchObject({ type: 'ok', moves: [{}, {}, { from: { before: 3, after: 1 }, to: { before: 3, after: 5 } }] })
+      expect(rowsIn('Box')).toEqual([[1, 46020]])
+      expect(rowsIn('Hit List')).toEqual([[1, 45000], [1, 46000], [1, 46010], [2, 46020]])
+    })
+
+    test('two rows with one date are both moved', async () => {
+      fake.put(MOVES, 'Box', [COLLECTION_COLUMNS, dated(1, 46000), dated(1, 46000)])
+      const both = [2, 3].map((row) => ({ key: key('bolt'), quantity: 1, seen: 1, row, added: instant(46000) }))
+      expect(await transfer(both)).toMatchObject({ type: 'ok' })
+      expect(rowsIn('Box')).toEqual([])
+      expect(rowsIn('Hit List')).toEqual([[1, 45000], [1, 46000], [1, 46000]])
+    })
+
+    test('moving some copies back puts them in the row they came from', async () => {
+      const api = make()
+      const move = { key: key('bolt'), quantity: 2, added: instant(46020) }
+      await transfer([{ ...move, seen: 3, row: 4 }], {}, api)
+      expect(rowsIn('Hit List')).toEqual([[1, 45000], [2, 46020]])
+      expect(await transfer([{ ...move, seen: 2 }], { id: 't2', from: 'Hit List', to: 'Box' }, api)).toMatchObject({ type: 'ok' })
+      expect(rowsIn('Box')).toEqual([[1, 46000], [1, 46010], [3, 46020]])
+      expect(rowsIn('Hit List')).toEqual([[1, 45000]])
+    })
   })
 
   test('a copied row’s dates are each named for what the zone was then', async () => {

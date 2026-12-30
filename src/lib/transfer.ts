@@ -12,6 +12,9 @@ export interface TransferMove {
   /** The row's Key column. */
   key: string
   quantity: number
+  /** The source row's number and First Added, as rows can share a Key. Moves saved before that lack them. */
+  row?: number
+  added?: number | null
   /** How many the source row had when the move was planned. Fewer by the time it's written, and it's refused. */
   seen: number
 }
@@ -47,7 +50,7 @@ export function planTransfer(from: string, to: string, lines: TransferLine[]): T
     if (quantity > MAX_PER_MOVE) {
       return { ok: false, problem: `Move at most ${MAX_PER_MOVE} of one ${words().card} at a time.` }
     }
-    moves.push({ from, to, key: card.key, quantity, seen: card.quantity })
+    moves.push({ from, to, key: card.key, quantity, row: card.row, added: card.firstAdded, seen: card.quantity })
     cards += quantity
   }
   return { ok: true, moves, cards }

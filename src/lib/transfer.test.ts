@@ -12,13 +12,13 @@ const [bolt, shock] = ownedCards(
 )
 
 describe('planning a transfer', () => {
-  test('one move per row, with the Key and quantity', () => {
+  test('one move per row, with the Key, quantity, and what tells it from the card’s other rows', () => {
     expect(planTransfer('Box', 'Hit List', [{ card: bolt, quantity: 3 }, { card: shock, quantity: 1 }])).toEqual({
       ok: true,
       cards: 4,
       moves: [
-        { from: 'Box', to: 'Hit List', key: 'm10-146|nonfoil|NM|en', quantity: 3, seen: 4 },
-        { from: 'Box', to: 'Hit List', key: 'm10-50|nonfoil|NM|en', quantity: 1, seen: 1 },
+        { from: 'Box', to: 'Hit List', key: 'm10-146|nonfoil|NM|en', quantity: 3, row: bolt.row, added: bolt.firstAdded, seen: 4 },
+        { from: 'Box', to: 'Hit List', key: 'm10-50|nonfoil|NM|en', quantity: 1, row: 3, added: shock.firstAdded, seen: 1 },
       ],
     })
   })

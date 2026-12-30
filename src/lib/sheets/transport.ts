@@ -137,7 +137,7 @@ export interface TransferRequest {
   retry?: boolean
 }
 
-/** One moved card: its Log id, and both rows' quantities before and after. */
+/** One moved card: its Log id, and how many of it both decks had before and after. */
 export interface MoveResult {
   logId: string
   key: string

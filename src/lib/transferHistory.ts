@@ -49,6 +49,8 @@ export interface TransferItem {
   condition: string
   language: string
   quantity: number
+  /** The row's First Added, which it keeps when moved, so an undo finds it. Absent in older transfers. */
+  added?: number | null
   undo: Sending | null
 }
 
@@ -75,7 +77,7 @@ export interface NewTransfer {
   to: string
   moves: TransferMove[]
   /** The card shown for each move, in the same order. */
-  cards: Omit<TransferItem, 'logId' | 'key' | 'quantity' | 'undo'>[]
+  cards: Omit<TransferItem, 'logId' | 'key' | 'quantity' | 'added' | 'undo'>[]
 }
 
 export interface TransferHistoryDeps {
@@ -200,6 +202,7 @@ export class TransferHistory {
         logId: `${id}#${i + 1}`,
         key: move.key,
         quantity: move.quantity,
+        added: move.added,
         undo: null,
       })),
     }
@@ -319,7 +322,7 @@ function undoRequest(record: TransferRecord, item: TransferItem, id: string, ret
     sheetId: record.sheetId,
     from: record.to,
     to: record.from,
-    moves: [{ from: record.to, to: record.from, key: item.key, quantity: item.quantity, seen: item.quantity }],
+    moves: [{ from: record.to, to: record.from, key: item.key, quantity: item.quantity, added: item.added, seen: item.quantity }],
     undoOf: item.logId,
     retry,
   }

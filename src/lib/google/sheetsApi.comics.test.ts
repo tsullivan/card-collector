@@ -176,8 +176,7 @@ describe('a game with extra columns', () => {
     })
 
     test('leaves the Notes on the row when only some of it moves, and copies them to the new row', async () => {
-      await send(make())
-      await send(make())
+      await send(make(), { quantity: 2 })
       fake.rows(BOOK)[0][NOTES] = 'signed'
       await move('Short Box')
       expect(notesIn('Collection')).toEqual(['signed'])

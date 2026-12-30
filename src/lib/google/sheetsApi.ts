@@ -463,7 +463,8 @@ export function createSheetsApi(deps: SheetsApiDeps): SheetsApi {
       // Rows deleted above this one move it up.
       const above = written.filter((d) => d.deleted && d.tab.sheetId === w.tab.sheetId && d.row < w.row).length
       if (!w.deleted) return keys[w.row - 1 - above] !== w.key
-      return keys.filter((k, i) => i > 0 && k === w.key).length >= w.copies
+      const gone = written.filter((d) => d.deleted && d.tab.sheetId === w.tab.sheetId && d.key === w.key).length
+      return keys.filter((k, i) => i > 0 && k === w.key).length > w.copies - gone
     })
     if (!moved.length) return null
     const decks = [...new Set(moved.map((w) => `“${w.tab.title}”`))].join(' and ')
