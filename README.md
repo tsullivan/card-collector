@@ -228,7 +228,7 @@ the two modes: an eye for Search, and a hand offering a card for Trade. The app 
     which Search lists but doesn't open. **Search for set** opens the card's whole set instead. Back
     returns to the deck. They're also plain links, so ⌘/Ctrl-click or a middle click opens the same
     view in a new tab. Search's side panel has the set link, and a recent entry's details have both.
-  - Sorted under headings (by set, series or species), every copy has a tile and a checkbox of its
+  - Sorted under headings (by set, series or species, or Pokémon’s energy and card type), every copy has a tile and a checkbox of its
     own. The other orders show a row once, with its number of copies, such as **4×**. If only some
     of those copies are checked, its box shows a dash.
   - Hover over a card, or move to it with the keyboard, to show its checkbox. Checked cards keep
@@ -385,6 +385,7 @@ Optional:
 | Member | What it does | Used by |
 |---|---|---|
 | `typeSortLabel`, `typeGroup`, `compareTypeGroups` | Group and sort by set, series or species | All four |
+| `kindSort` | A second grouping, offered as another sort ("Energy / Card type") | Pokémon |
 | `compareInTypeGroup`, `typeSubgroup` | The order within a group, if not by name, and smaller headings | Dragon Dice |
 | `filterText` | More words the filters find a printing by | All four |
 | `matchesDate` | Filter by date | Pokémon, Comics |
