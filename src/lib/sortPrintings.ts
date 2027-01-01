@@ -5,9 +5,10 @@ import { compareNames } from './data/lookup.ts'
 import type { SetMap } from './data/sets.ts'
 import type { Printing } from './data/types.ts'
 import { readPref } from './prefs.ts'
-import { canSortBy, compareGroups, compareInGroup, typeGroupOf } from './sortOwned.ts'
+import { canSortBy, compareGroups, compareInGroup, compareKindGroups, kindGroupOf, typeGroupOf } from './sortOwned.ts'
+import type { Typed } from '../games/game.ts'
 
-export type PrintingSortId = 'best' | 'name' | 'name-desc' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
+export type PrintingSortId = 'best' | 'name' | 'name-desc' | 'released' | 'released-old' | 'price' | 'price-low' | 'type' | 'kind'
 
 const ALL_SORTS: { id: PrintingSortId; label: string }[] = [
   { id: 'best', label: 'Best match' },
@@ -18,6 +19,7 @@ const ALL_SORTS: { id: PrintingSortId; label: string }[] = [
   { id: 'price', label: 'Price (high to low)' },
   { id: 'price-low', label: 'Price (low to high)' },
   { id: 'type', label: game.typeSortLabel ?? 'Card type' },
+  { id: 'kind', label: game.kindSort?.label ?? '' },
 ]
 
 export const PRINTING_SORTS = ALL_SORTS.filter((s) => canSortBy(s.id))
@@ -28,8 +30,10 @@ export function savedPrintingSort(): PrintingSortId {
   return PRINTING_SORTS.some((s) => s.id === saved) ? (saved as PrintingSortId) : 'best'
 }
 
-export const printingTypeGroup = (p: Printing, sets: SetMap): string =>
-  typeGroupOf({ kind: p.kind, printing: p, set: p.set, setName: sets.get(p.set)?.name })
+const typed = (p: Printing, sets: SetMap): Typed => ({ kind: p.kind, printing: p, set: p.set, setName: sets.get(p.set)?.name })
+
+export const printingTypeGroup = (p: Printing, sets: SetMap): string => typeGroupOf(typed(p, sets))
+export const printingKindGroup = (p: Printing, sets: SetMap): string => kindGroupOf(typed(p, sets))
 
 const priceOf = (p: Printing): number | null => {
   const n = Number(priceFor(p, defaultFinish(p)))
@@ -69,6 +73,10 @@ export function sortPrintings(printings: Printing[], sort: PrintingSortId, sets:
       return [...printings].sort(byValue(priceOf, true, num))
     case 'price-low':
       return [...printings].sort(byValue(priceOf, false, num))
+    case 'kind':
+      return [...printings].sort(
+        (a, b) => compareKindGroups(printingKindGroup(a, sets), printingKindGroup(b, sets)) || compareNames(a.name, b.name),
+      )
     case 'type':
       return [...printings].sort(
         (a, b) =>

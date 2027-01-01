@@ -24,7 +24,7 @@ import type { CardSearch, DeckTile } from './lib/owned.ts'
 import { needsAttention } from './lib/sheets/queue.ts'
 import type { QueueState } from './lib/sheets/queue.ts'
 import type { DeckDescriptions, DeckReader, DeckRow, TransferReply } from './lib/sheets/transport.ts'
-import { savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from './lib/sortOwned.ts'
+import { isGrouped, kindGroupOf, savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from './lib/sortOwned.ts'
 import type { SortId } from './lib/sortOwned.ts'
 import { writePref } from './lib/prefs.ts'
 import { transferText } from './lib/transfer.ts'
@@ -113,7 +113,7 @@ export function TradeMode({
     [owned, filter, data, sort],
   )
   // Under headings, each copy has a tile of its own. In the other orders a row's copies share one.
-  const apart = sort === 'type'
+  const apart = isGrouped(sort)
   const tiles = useMemo(() => deckTiles(visible, apart), [visible, apart])
   // Nothing is highlighted until you pick a card. When the highlighted copy isn't shown, such as
   // after changing the order, its card stays picked.
@@ -375,8 +375,8 @@ export function TradeMode({
           </div>
         }
         items={tiles}
-        groupOf={apart ? (t) => typeGroupOf(t.card) : undefined}
-        subgroupOf={(t) => typeSubgroupOf(t.card.printing)}
+        groupOf={apart ? (t) => (sort === 'kind' ? kindGroupOf : typeGroupOf)(t.card) : undefined}
+        subgroupOf={sort === 'type' ? (t) => typeSubgroupOf(t.card.printing) : undefined}
         colorsOf={(t) => t.card.printing?.colors}
         isChecked={(t) => (t.copy === null ? picked.has(t.card.id) : selected.has(t.id))}
         sort={{

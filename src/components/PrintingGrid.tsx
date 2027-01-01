@@ -4,7 +4,7 @@ import { game } from '../games/current.ts'
 import type { SetMap } from '../lib/data/sets.ts'
 import type { Printing, SetInfo } from '../lib/data/types.ts'
 import { typeSubgroupOf } from '../lib/sortOwned.ts'
-import { PRINTING_SORTS, printingTypeGroup } from '../lib/sortPrintings.ts'
+import { PRINTING_SORTS, printingKindGroup, printingTypeGroup } from '../lib/sortPrintings.ts'
 import type { PrintingSortId } from '../lib/sortPrintings.ts'
 import { CardGrid } from './CardGrid.tsx'
 import { CardTile } from './CardTile.tsx'
@@ -79,8 +79,15 @@ export function PrintingGrid(props: Props) {
         )
       }
       items={printings}
-      groupOf={props.sort === 'type' ? (p) => printingTypeGroup(p, props.sets) : undefined}
-      subgroupOf={typeSubgroupOf}
+      groupOf={
+        props.sort === 'type'
+          ? (p) => printingTypeGroup(p, props.sets)
+          : props.sort === 'kind'
+            ? (p) => printingKindGroup(p, props.sets)
+            : undefined
+      }
+      // The smaller headings belong to the type sort's groups.
+      subgroupOf={props.sort === 'type' ? typeSubgroupOf : undefined}
       colorsOf={(p) => p.colors}
       sort={{ value: props.sort, options: PRINTING_SORTS, onChange: (id) => props.onSortChange(id as PrintingSortId) }}
       getId={(p) => p.id}

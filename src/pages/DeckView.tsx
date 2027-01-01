@@ -15,7 +15,7 @@ import { cardCount, deckTiles, filterOwned, ownedCards } from '../lib/owned.ts'
 import { writePref } from '../lib/prefs.ts'
 import { deckRowOf } from '../lib/snapshot.ts'
 import type { SnapshotDeck } from '../lib/snapshot.ts'
-import { savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from '../lib/sortOwned.ts'
+import { isGrouped, kindGroupOf, savedSort, SORTS, sortOwned, typeGroupOf, typeSubgroupOf } from '../lib/sortOwned.ts'
 import type { SortId } from '../lib/sortOwned.ts'
 import { NO_TERMS } from '../lib/viewHistory.ts'
 import type { Terms } from '../lib/viewHistory.ts'
@@ -55,7 +55,7 @@ export function DeckView({ deck, data, startTerms, restoreRef, focusFilterRef, o
 
   const visible = useMemo(() => sortOwned(filterOwned(owned, filter, data.sets), sort), [owned, filter, data, sort])
   // Under headings, each copy has a tile of its own. In the other orders a row's copies share one.
-  const apart = sort === 'type'
+  const apart = isGrouped(sort)
   const tiles = useMemo(() => deckTiles(visible, apart), [visible, apart])
   const highlighted =
     tiles.find((t) => t.id === highlightedId) ??
@@ -120,8 +120,8 @@ export function DeckView({ deck, data, startTerms, restoreRef, focusFilterRef, o
               </>
             }
             items={tiles}
-            groupOf={apart ? (t) => typeGroupOf(t.card) : undefined}
-            subgroupOf={(t) => typeSubgroupOf(t.card.printing)}
+            groupOf={apart ? (t) => (sort === 'kind' ? kindGroupOf : typeGroupOf)(t.card) : undefined}
+            subgroupOf={sort === 'type' ? (t) => typeSubgroupOf(t.card.printing) : undefined}
             colorsOf={(t) => t.card.printing?.colors}
             sort={{
               value: sort,
