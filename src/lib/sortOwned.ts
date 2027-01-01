@@ -5,7 +5,7 @@ import { readPref } from './prefs.ts'
 import type { Printing } from './data/types.ts'
 import type { OwnedCard } from './owned.ts'
 
-export type SortId = 'name' | 'name-desc' | 'added' | 'added-old' | 'released' | 'released-old' | 'price' | 'price-low' | 'type'
+export type SortId = 'name' | 'name-desc' | 'added' | 'added-old' | 'released' | 'released-old' | 'price' | 'price-low' | 'type' | 'kind'
 
 const ALL_SORTS: { id: SortId; label: string }[] = [
   { id: 'name', label: 'Name (A to Z)' },
@@ -17,10 +17,13 @@ const ALL_SORTS: { id: SortId; label: string }[] = [
   { id: 'price', label: 'Price (high to low)' },
   { id: 'price-low', label: 'Price (low to high)' },
   { id: 'type', label: game.typeSortLabel ?? 'Card type' },
+  // Only offered by a game that has it.
+  { id: 'kind', label: game.kindSort?.label ?? '' },
 ]
 
 /** Whether the game has what an order goes by. */
 export const canSortBy = (id: string): boolean =>
+  !(id === 'kind' && !game.kindSort) &&
   !(game.noPrices && id.startsWith('price')) && !(game.noReleaseDates && id.startsWith('released'))
 
 export const SORTS = ALL_SORTS.filter((s) => canSortBy(s.id))
@@ -39,6 +42,18 @@ export function typeGroupOf(card: Typed): string {
 /** The order of two groups' headings. */
 export function compareGroups(a: string, b: string): number {
   return Number(a === 'Other') - Number(b === 'Other') || (game.compareTypeGroups?.(a, b) ?? a.localeCompare(b))
+}
+
+/** Whether an order lists cards under headings. */
+export const isGrouped = (sort: string): boolean => sort === 'type' || sort === 'kind'
+
+/** The group a card is under in the game's second grouping. */
+export function kindGroupOf(card: Typed): string {
+  return game.kindSort?.group(card) ?? 'Other'
+}
+
+export function compareKindGroups(a: string, b: string): number {
+  return Number(a === 'Other') - Number(b === 'Other') || (game.kindSort?.compareGroups(a, b) ?? 0)
 }
 
 /** The game's order within a group, with a row the card data lacks last. */
@@ -89,6 +104,7 @@ export function sortOwned(cards: OwnedCard[], sort: SortId): OwnedCard[] {
   else if (sort === 'released-old') compare = byValue(releasedOf, false)
   else if (sort === 'price') compare = byValue(priceOf, true)
   else if (sort === 'price-low') compare = byValue(priceOf, false)
+  else if (sort === 'kind') compare = (a, b) => compareKindGroups(kindGroupOf(a), kindGroupOf(b))
   else compare = (a, b) => compareGroups(typeGroupOf(a), typeGroupOf(b)) || compareInGroup(a.printing, b.printing)
   // Array.prototype.sort is stable.
   return [...cards].sort(compare)

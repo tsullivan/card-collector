@@ -6,7 +6,8 @@ import { prepareCardData } from '../../lib/data/load.ts'
 import { findBySetNumber } from '../../lib/data/lookup.ts'
 import { SCHEMA_VERSION } from '../../lib/data/types.ts'
 import { ownedCards } from '../../lib/owned.ts'
-import { sortOwned, typeGroupOf } from '../../lib/sortOwned.ts'
+import { kindGroupOf, sortOwned, typeGroupOf } from '../../lib/sortOwned.ts'
+import { sortPrintings } from '../../lib/sortPrintings.ts'
 import { filterPrintings, suggest } from '../../lib/suggestions.ts'
 import { deckRow } from '../../test/fixtures.ts'
 import { printing } from './fixtures.ts'
@@ -106,4 +107,17 @@ test('the type sort groups cards by set name, with a row of no known set last', 
   expect(sorted.map((c) => [typeGroupOf(c), c.name])).toEqual([
     ['Paldea Evolved', 'Iono'], ['Scarlet & Violet 151', 'Squirtle'], ['Other', 'Lost'],
   ])
+})
+
+test('the energy and card type sort groups Pokémon by type, with Trainers and Energy apart', () => {
+  const rows = [
+    deckRow({ row: 9, name: 'Lost', cardId: 'gone', set: 'x', quantity: 1 }),
+    row(energy), row(iono), row(squirtle), row(charizard),
+  ]
+  const sorted = sortOwned(ownedCards(rows, data), 'kind')
+  expect(sorted.map((c) => [kindGroupOf(c), c.name])).toEqual([
+    ['Fire', 'Charizard ex'], ['Water', 'Squirtle'], ['Trainer', 'Iono'], ['Energy', 'Fire Energy'], ['Other', 'Lost'],
+  ])
+  const printings = sortPrintings(index.printings, 'kind', data.sets)
+  expect(printings.map((p) => p.name)).toEqual(['Charizard ex', 'Squirtle', 'Iono', 'Fire Energy'])
 })

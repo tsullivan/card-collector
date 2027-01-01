@@ -6,6 +6,10 @@ import { deckInfo } from './deckInfo.ts'
 import logoUrl from './logo.svg'
 import { meta } from './meta.ts'
 import watermarkUrl from './watermark.svg'
+import { ENERGY_TYPES } from './transform.ts'
+
+/** Energy types, then a Pokémon of no listed type, then the cards that aren't Pokémon. */
+const KIND_GROUPS = [...ENERGY_TYPES, 'Pokémon', 'Trainer', 'Energy']
 
 export const game: Game = {
   ...meta,
@@ -43,6 +47,16 @@ export const game: Game = {
   typeSortLabel: 'Set name',
   typeGroup: (card) => card.setName || 'Other',
   compareTypeGroups: compareNames,
+  // A Pokémon goes by its first type. Trainers are apart, and so is Energy, basic or not.
+  kindSort: {
+    label: 'Energy / Card type',
+    group({ printing }) {
+      if (!printing) return 'Other'
+      const supertype = printing.type.split(' — ')[0]!
+      return supertype === 'Pokémon' ? (printing.colors?.[0] ?? supertype) : supertype
+    },
+    compareGroups: (a, b) => KIND_GROUPS.indexOf(a) - KIND_GROUPS.indexOf(b),
+  },
   text: {
     words: CARD_WORDS,
     searchLabel: 'Search cards',

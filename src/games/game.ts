@@ -168,6 +168,13 @@ export interface Game extends GameMeta {
   typeGroup?(card: Typed): string
   /** The order of two groups. By name if left out. "Other" is always last. */
   compareTypeGroups?(a: string, b: string): number
+  /** A second way to group, offered after the type sort, such as by a Pokémon's energy type. */
+  kindSort?: {
+    label: string
+    group(card: Typed): string
+    /** The order of two groups. "Other" is always last. */
+    compareGroups(a: string, b: string): number
+  }
   /** The order within a group, such as a species' dice by class and size. Ties go by name, as all do if left out. */
   compareInTypeGroup?(a: Printing, b: Printing): number
   /** A smaller heading within a group, such as a die's class, or '' for none. `compareInTypeGroup` keeps each together. */
